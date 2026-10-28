@@ -1,0 +1,20 @@
+{
+  "name": "@muneris/ra-cli",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "description": "Oracle Reporting and Analytics portal CLI: multi-company authentication and report foundation",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "ra": "bin/ra.js" },
+  "files": ["bin/", "dist/", "README.md", "LICENSE", "docs/"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:package": "npm run build && node scripts/package-smoke.mjs",
+    "prepack": "npm run build",
+    "start": "node bin/ra.js"
+  },
+  "dependencies": { "commander": "^14.0.0", "tough-cookie": "^6.0.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.9.0" }
+}

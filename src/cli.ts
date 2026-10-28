@@ -1,0 +1,134 @@
+import { Command, CommanderError } from 'commander';
+import { readFileSync } from 'node:fs';
+import { readFile as readFileAsync } from 'node:fs/promises';
+import { StateStore, baseUrl, validateCompanies, tokenSummary, activeState, emptyState, type State } from './state.js';
+import { registerCompanies, loginCompany, refreshCompanies } from './companies.js';
+import { DEFAULT_CLIENT_ID } from './auth.js';
+import { environments, environment } from './environments.js';
+import { promptPassword } from './password.js';
+import { registerReports } from './reports.js';
+import { CliError, Exit, localResult, reportError } from './output.js';
+const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+export function network(command: Command): Command {
+  return command.option('--quiet', 'Suppress HTTP diagnostics')
+    .option('--timeout <seconds>', 'Positive timeout, at most 300 seconds', value => {
+      const seconds = Number(value);
+      if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 300) throw new CliError(Exit.usage, 'Timeout must be greater than zero and at most 300');
+      return seconds;
+    }, 30);
+}
+function nonblank(value: string, flag: string): string {
+  if (!value.trim() || /[\u0000-\u001f\u007f]/.test(value)) throw new CliError(Exit.usage, `${flag} must be nonblank without control characters`);
+  return value;
+}
+export function createProgram(store = new StateStore(), setExit: (code: number) => void = code => { process.exitCode = code; }): Command {
+  const root = new Command('ra').description('Oracle Reporting and Analytics portal CLI. Initial auth and report foundation, not the licensed BI API or iQuery CLI.')
+    .version(version).exitOverride().configureOutput({ writeErr: () => {} });
+  root.addHelpText('after', `
+Start: ra auth status, then ra auth config --help.
+Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.
+Before network reads, renew due profiles; expired token sets require login.
+Help/local/dry-run stay offline. Data responses remain verbatim.
+`);
+  root.action(() => { root.outputHelp(); });
+  registerCompanies(root, store);
+  root.command('version').description('[read-only][local] Installed version').action(() => localResult('version', { version, node: process.version }));
+  const auth = root.command('auth').description('Oracle authorization-code + PKCE S256, ID tokens and scheduled company renewal');
+  const status = async () => {
+    const registry = await store.loadCompanies();
+    const state = registry.activeCompany ? activeState(registry) : registry.pending ?? emptyState();
+    const tokens = tokenSummary(state.tokens);
+    localResult('auth status', { configured: !!(state.auth.authUrl && state.auth.clientId && state.auth.orgName && state.auth.username),
+      apiConfigured: !!state.auth.apiUrl, configPath: store.file,
+      state: !tokens.hasIdToken ? 'no-tokens' : tokens.expired === undefined ? 'unknown-expiry' : tokens.expired ? 'expired' : tokens.secondsRemaining !== undefined && tokens.secondsRemaining < 300 ? 'expiring-soon' : 'valid', tokens,
+      activeCompany: registry.activeCompany, pendingConfiguration: !!registry.pending,
+      refreshAfter: registry.activeCompany ? registry.companies[registry.activeCompany]?.refreshAfter : undefined, serverValidated: false });
+  };
+  auth.action(status);
+  auth.command('status').description('[read-only][local] Token presence/expiry, not server-side validation').action(status);
+  auth.command('show').description('[read-only][local] Saved configuration and token summary, never token values').action(async () => {
+    const registry = await store.loadCompanies();
+    const state = registry.pending ?? (registry.activeCompany ? activeState(registry) : emptyState());
+    localResult('auth show', { configPath: store.file, config: state.auth, tokens: tokenSummary(state.tokens),
+      activeCompany: registry.activeCompany, pendingConfiguration: !!registry.pending });
+  });
+  auth.command('env').description('[read-only][local] List available environment URL presets')
+    .action(() => localResult('auth env', { environments }));
+  auth.command('config').description('[writes-state][local] Prepare RA login configuration; saved companies/tokens remain unchanged')
+    .option('--env <name>', 'Apply an explicit environment preset (mte5); URL flags override it')
+    .option('--auth-url <url>', 'Oracle IDM HTTPS origin; overrides the environment preset')
+    .option('--api-url <url>', 'RA portal HTTPS origin; overrides the environment preset')
+    .option('--username <user>', 'Oracle portal username; case is preserved')
+    .option('--client-id <id>', 'Optional client registration override; defaults to the iQuery registration')
+    .option('--org <shortname>', 'Explicit enterprise shortname; do not infer it from a RA client ID')
+    .addHelpText('after', '\nExamples (replace placeholders):\n  ra auth config --env mte5 --username "<user>" --org "<shortname>"\n  ra auth config --env mte5 --auth-url https://idm.example.com --api-url https://portal.example.com\n  ra auth config --auth-url https://idm.example.com --api-url https://portal.example.com --username "<user>" --org "<shortname>"\nPrecedence: saved configuration, then explicit preset, then explicit URL overrides.\nThe resolved URLs are saved, not looked up again during login/refresh/data calls.\nNo environment is selected by default. Omitting --env retains existing URLs.\nPasswords are not configuration. Successful login saves/selects the company.\nConfig stages changes without changing saved tokens. For an existing same-user\nprofile, explicitly log out before login to apply changed configuration.\n')
+    .action(async opts => {
+      if (!Object.keys(opts).length) { const state = await store.load(); localResult('auth config', { configPath: store.file, config: state.auth }); return; }
+      const preset = opts.env === undefined ? {} : environment(opts.env);
+      await store.mutateCompanies(async registry => {
+        const current = registry.activeCompany ? activeState(registry) : undefined;
+        const state: State = { schemaVersion: 1, auth: { clientId: DEFAULT_CLIENT_ID, ...(registry.pending?.auth ?? current?.auth ?? {}), ...preset } };
+        for (const [option, field] of [['authUrl', 'authUrl'], ['apiUrl', 'apiUrl'], ['username', 'username'], ['clientId', 'clientId'], ['org', 'orgName']] as const) {
+          if (opts[option] !== undefined) {
+            const value = nonblank(opts[option], option);
+            state.auth[field] = ['authUrl', 'apiUrl'].includes(option) ? baseUrl(value) : value;
+          }
+        }
+        if (JSON.stringify(state.auth) === JSON.stringify(current?.auth)) delete registry.pending;
+        else registry.pending = state;
+      });
+      localResult('auth config', { updated: true, configPath: store.file });
+    });
+  network(auth.command('login').description('[writes-state][network] Fresh Oracle login; password is used for login only'))
+    .option('--password <password>', 'Password used for login only; never saved (argument may be visible to shell/OS)')
+    .option('--interactive', 'Prompt for a hidden password in a local terminal; never echo or save it')
+    .option('--username <user>', 'Override the saved username for this login (saved only on success)')
+    .addHelpText('after', '\nPreferred local login: ra auth login --interactive\nExplicit argument alternative: ra auth login --password "<password>"\nThese options are mutually exclusive. Interactive input requires a terminal and expires\nafter five minutes; Ctrl+C cancels without a login request. Existing valid same-user\ntokens are reused without prompting. Refresh needs no password. Never echo credentials.\nShell history/process listings can expose password arguments. HTTP 401 alone is not\nproof of password expiry; only an explicit Oracle expiry response establishes that.\n')
+    .action(async opts => {
+      if (opts.interactive && opts.password !== undefined) throw new CliError(Exit.usage, 'Choose --interactive or --password, not both');
+      const username = opts.username === undefined ? undefined : nonblank(opts.username, '--username');
+      localResult('auth login', await loginCompany(store, opts.password, username, opts.timeout, opts.quiet,
+        opts.interactive ? () => promptPassword() : undefined));
+    });
+  network(auth.command('refresh').description('[writes-state][network] Renew all unexpired company profiles now; persist rotations separately'))
+    .addHelpText('after', '\nExplicit refresh bypasses cooldown but never renews expired tokens.\nSuccess schedules +24 hours; failure +1 hour while retaining valid tokens.\nNo daemon or retries. Active selection is unchanged.\n')
+    .action(async opts => {
+      const companies = await refreshCompanies(store, false, opts.timeout, opts.quiet);
+      setExit(companies.find(result => result.code)?.code ?? (companies.length ? Exit.ok : Exit.noTokens));
+      localResult('auth refresh', { companies, activeCompany: (await store.loadCompanies()).activeCompany, configPath: store.file });
+    });
+  auth.command('logout').description('[writes-state][local] Remove active-company tokens only; no Oracle revocation').action(async () => {
+    await store.mutateCompanies(async registry => {
+      const profile = registry.activeCompany ? activeState(registry) : registry.pending;
+      if (profile) { delete profile.tokens; if ('refreshAfter' in profile) delete profile.refreshAfter; }
+    });
+    localResult('auth logout', { cleared: true, configPath: store.file });
+  });
+  auth.command('restore').description('[writes-state][local] Restore a private RaCli.json; never import STS tokens')
+    .requiredOption('--file <path>', 'Saved RA state or complete recovery file')
+    .option('--force', 'Replace already-configured RA state')
+    .action(async opts => {
+      let imported;
+      try { imported = validateCompanies(JSON.parse((await readFileAsync(opts.file, 'utf8')).replace(/^\uFEFF/, ''))); }
+      catch { throw new CliError(Exit.state, 'Cannot import this file as RA state; credentials and parser details withheld'); }
+      await store.mutateCompanies(async registry => {
+        if (!opts.force && (Object.keys(registry.companies).length || registry.pending)) throw new CliError(Exit.state, 'RA state already configured; explicitly use --force to replace it');
+        for (const key of Object.keys(registry)) delete (registry as unknown as Record<string, unknown>)[key];
+        Object.assign(registry, imported);
+      });
+      localResult('auth restore', { restored: true, configPath: store.file });
+    });
+  registerReports(root, store, setExit);
+  return root;
+}
+export async function main(argv = process.argv, store = new StateStore()): Promise<number> {
+  let code: number = Exit.ok;
+  try { await createProgram(store, result => { code = result; }).parseAsync(argv); return code; }
+  catch (error) {
+    if (error instanceof CommanderError) {
+      if (error.exitCode === 0) return Exit.ok;
+      return reportError(new CliError(Exit.usage, 'Invalid command or arguments; run ra --help'));
+    }
+    return reportError(error);
+  }
+}

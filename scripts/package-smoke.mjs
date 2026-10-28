@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { execFileSync, execSync } from 'node:child_process';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const root = process.cwd();
+const temp = await mkdtemp(path.join(tmpdir(), 'ra-package-'));
+const npm = process.env.npm_execpath;
+assert.ok(npm, 'Run through npm run test:package');
+const runNpm = (args,cwd) => execFileSync(process.execPath,[npm,...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+try {
+  const [pack] = JSON.parse(runNpm(['pack','--json','--ignore-scripts','--pack-destination',temp],root));
+  for(const file of pack.files){
+    assert.ok(/^(bin\/ra\.js|dist\/[\w.-]+|docs\/[A-Z-]+\.md|README\.md|LICENSE|package\.json)$/.test(file.path), `Unexpected package file: ${file.path}`);
+    assert.ok(!/\.map$/.test(file.path), 'Source maps not intended for this scaffold package');
+  }
+  runNpm(['install','--ignore-scripts','--no-audit','--no-fund',path.join(temp,pack.filename)],temp);
+  const shim=path.join(temp,'node_modules','.bin',process.platform==='win32'?'ra.cmd':'ra');
+  const help=execSync(`"${shim}" --help`,{cwd:temp,encoding:'utf8'});
+  assert.match(help,/reports/);assert.match(help,/company/);assert.match(help,/auth/);
+  const version=execSync(`"${shim}" --version`,{cwd:temp,encoding:'utf8'}).trim();
+  assert.equal(version,JSON.parse(await readFile(path.join(root,'package.json'),'utf8')).version);
+  console.log(`Package allowlist and installed ra shim passed (${pack.files.length} files). No live API or user state used.`);
+} finally { await rm(temp,{recursive:true,force:true}); }

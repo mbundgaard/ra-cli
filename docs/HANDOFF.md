@@ -1,0 +1,339 @@
+# RaCli development handoff
+
+## Resume here
+
+The TypeScript scaffold exists and runs at `D:/Source/OracleCli/RaCli`.
+The next milestone is a real TypeScript login, token renewal, one or two narrowly
+scoped iQuery subject queries, and one RA report-section execution. Do not expand
+features until that foundation is verified.
+
+Read `AGENTS.md`, `README.md`, `docs/AUTHENTICATION.md`,
+`docs/DEVELOPMENT.md`, and `docs/LIVE-TEST-PLAN.md` first.
+
+```powershell
+cd D:\Source\OracleCli\RaCli
+node bin/ra.js auth status
+node bin/ra.js auth show
+```
+
+These are local metadata-only commands. Never read or print raw token-state files.
+At handoff, configuration was saved, but no TypeScript login had completed and
+there were no saved tokens. Check status again because the user may log in between sessions.
+
+## User intent and product boundaries
+
+The user wants a small, functional foundation before broad endpoint coverage.
+Follow the conventions of their TypeScript STS, BI and CC CLIs, especially multi-company
+configuration, token renewal, explicit requests, and verbatim response delivery.
+
+Terminology:
+
+- **iQuery API**: `/query-service/v1/...`, metadata-driven analytical queries.
+- **RA API**: endpoints called by the Reporting and Analytics portal, including
+  `/{org}/reports/v1/...` and enterprise/configuration families.
+- **BI API**: distinct licensed Business Intelligence service, already covered by BiCli.
+
+The user describes RA as broadly available without the expensive BI API license,
+but does not want to frame RA as merely a reduced BI product. Treat licensing as
+user-provided context, not a verified entitlement guarantee.
+
+The user explicitly requested **two separate CLIs**, RaCli and IQueryCli, rather than
+one combined public CLI. IQueryCli has not been created. To test common authentication,
+RaCli currently has an unpackaged developer iQuery smoke script. It is not an installed
+`ra iquery` command and does not read another product's saved credentials.
+
+## Workspace and reference projects
+
+Sibling TypeScript repositories cloned under `D:/Source/OracleCli`:
+
+| Directory | Package | Purpose |
+| --- | --- | --- |
+| `StsCli` | `@muneris/sts-cli` | Transaction Services Gen2 |
+| `BiCli` | `@muneris/bi-cli` | Licensed Business Intelligence API |
+| `CcCli` | `@muneris/cc-cli` | Configuration and Content |
+| `RaCli` | `@muneris/ra-cli` | New local scaffold, private/unpublished |
+
+RaCli was created locally, not cloned. The user subsequently authorized creation of
+private GitHub repository `https://github.com/mbundgaard/ra-cli` and the initial push.
+Local branch is `main`, with that repository configured as `origin`. Check git status
+and remote state when resuming. No releases or npm publication were performed.
+The sibling repositories were not modified.
+
+Older C# references, distinct from the newly cloned TypeScript siblings:
+
+- `D:/Source/RA/src/RA/src/RA`: original iQuery-oriented RA CLI.
+- `D:/Source/StsCli`: older C# STS CLI, not the TypeScript version.
+
+Investigation workspace:
+
+- `D:/Source/RA-Test/docs/README.md`: index of portal/network findings.
+- `D:/Source/RA-Test/docs/cli-iquery-comparison.md`: comparison with C# RA source.
+- `D:/Source/RA-Test/ra_auth.py`: Python authentication proof.
+- `D:/Source/RA-Test/scripts/test_login.py`: user-run Python cross-API test.
+
+The investigation docs contain real business identifiers. They are local references,
+not fixtures or content to copy into RaCli source, tests, npm packages, or public docs.
+Do not inspect old saved C# session files or reuse their credentials. Previously found
+sessions belonged to a different environment/company and were deliberately not used.
+
+## What is implemented
+
+Package version: `0.1.0-dev.0`, `private: true`. Node.js 22+, TypeScript ESM,
+Commander 14, tough-cookie 6. Node executes compiled `dist/`; this is not a C# wrapper
+or runtime invocation of the Python prototype.
+
+### Commands
+
+```text
+ra version
+ra auth env
+ra auth config
+ra auth status
+ra auth show
+ra auth login --interactive
+ra auth login --password <value>
+ra auth refresh
+ra auth logout
+ra auth restore --file <private-recovery-file> [--force]
+ra company list
+ra company status
+ra company select <exact-key>
+ra company delete <exact-key>
+ra reports show <report-id>
+ra reports filters <report-id> [--context myreports|checksearch]
+ra reports run <report-id> --section <section-id> --parameters <file>
+```
+
+Report commands have `--dry-run`, `--quiet`, and bounded `--timeout` options.
+There is no assumed report-list endpoint, automatic section fan-out, report assembly,
+location-ID resolver, convenience journal/receipt command, administration write,
+update checker, feedback service or release workflow.
+
+### Module map
+
+| File | Responsibility |
+| --- | --- |
+| `src/auth.ts` | Public iQuery client registration, PKCE, Oracle cookie jar, ID-token login/refresh |
+| `src/environments.ts` | Verified environment URL presets, currently MTE5 only |
+| `src/state.ts` | RA-only company registry, validation, fixed paths, locks, atomic recovery |
+| `src/companies.ts` | Company commands, duplicate-safe login, renewal scheduling |
+| `src/password.ts` | Hidden terminal password prompt; cancellation and timeout |
+| `src/cli.ts` | Auth/company command tree and local version |
+| `src/reports.ts` | Definitions, filter configuration, explicit single-section generation |
+| `src/execute.ts` | Input validation, pinned company selection, renewal, bearer execution |
+| `src/transport.ts` | TLS-verified HTTP, compression decoding, no redirects/retries |
+| `src/responses.ts` | Byte-preserving inline/private-file response delivery |
+| `src/output.ts` | Local result envelopes and error/exit codes |
+| `scripts/iquery-smoke.mjs` | Unpackaged cross-API development probe |
+| `scripts/package-smoke.mjs` | Package allowlist and actual installed npm-shim test |
+
+Core auth/state/transport/response modules were adapted from the MIT-licensed BiCli
+implementation as independent copies. They do not import sibling runtime code or state.
+
+## Environment selection
+
+The user's sign-in and post-login portal URLs match the original C# RA MTE5 mapping:
+
+```text
+mte5.authUrl = https://ors-idm.mte5.oraclerestaurants.com
+mte5.apiUrl  = https://simphony-home.mte5.oraclerestaurants.com
+```
+
+The agent should check `ra auth env`. If the user says they are provisioned in MTE5,
+use `--env mte5`. If no known environment is supplied, ask for the sign-in and post-login
+portal URLs. Never guess hostname substitutions or send credentials to an inferred host.
+Other keys such as `mtu1` or `mte4` are intended conventions but are not registered yet.
+
+```powershell
+node bin/ra.js auth config --env mte5 --org "<shortname>" --username "<user>"
+node bin/ra.js auth config --env mte5 --auth-url https://idm.example.com --api-url https://portal.example.com
+```
+
+Precedence is saved configuration, then explicit preset, then explicit overrides.
+Both concrete URLs are persisted; the preset is not re-resolved on each call. Config
+changes are staged and do not rewrite existing tokens/company profiles until login.
+Omitting `--env` retains existing URLs. Reapplying it resets both before overrides.
+
+A separate hostname initially supplied by the user returned 404 for iQuery discovery.
+That did not establish its purpose. The known MTE5 RA host returned 200 from the public
+`/query-service/v1/info/opURL` discovery endpoint and confirmed the IDM URL above.
+
+## Authentication and state contract
+
+- Authorization-code flow with S256 PKCE, `openid` scope.
+- Built-in public iQuery client ID, callback `iquery://login`.
+- TypeScript first GETs authorize, then POSTs signin, preserving only cookies Oracle
+  returned. No synthetic OAuth cookies or automatic redirects.
+- Token exchange selects `id_token`; STS's `access_token` is not a substitute.
+- Refresh sends `client_id`, `grant_type=refresh_token`, and `refresh_token`, matching
+  the inspected C# iQuery refresh logic. It does not resend the verifier/redirect/scope.
+- Password used only during login, never persisted. No raw auth-response logging.
+- New login requires ID token and refresh token. Rotation is persisted atomically.
+- Interactive prompt has echo disabled, requires a terminal, cancels on Ctrl+C/EOF,
+  and expires after five minutes. It skips prompting for a saved valid same-user token.
+- Browser SSO/MFA continuation is not implemented. Do not claim it is.
+- Data requests currently use Bearer and Accept, plus JSON content type for POST.
+  No browser cookies or `clientsessionid` are added to RA/iQuery data requests.
+
+State is stored in fixed per-user RaCli application data, separate from other products:
+Windows `~/AppData/Roaming/RaCli/RaCli.json`, macOS
+`~/Library/Application Support/RaCli/RaCli.json`, Linux `~/.config/RaCli/RaCli.json`.
+It is a JSON token registry, not an encrypted OS credential vault. Protect ACLs/backups.
+No user-facing directory override. Tests inject isolated stores internally.
+
+Registry marker is `product: ra`, schema 2. Foreign products and untagged legacy files
+are rejected. Company keys are explicit `enterpriseShortname@lowercaseAuthHostname`.
+Username/organization/client-ID characters are preserved; do not decode organization
+from the iQuery client ID.
+
+### Renewal and company behavior
+
+- Validate data input before network and pin the active company key.
+- Before API calls, maintain all due profiles under locks.
+- Success schedules +24 hours; failure +1 hour while retaining valid credentials.
+- Known-expired token sets are removed without refresh; configuration is retained.
+- Unknown expiry is not guessed or automatically renewed.
+- Explicit refresh bypasses cooldown but still does not renew expired tokens.
+- No daemon, automatic login, data retry after 401 or automatic company fallback.
+- Same-user unexpired duplicate login reports saved tokens without changing selection.
+- Config stages changes; failed login leaves saved profiles and active selection intact.
+- Same-user configuration replacement requires explicit logout then login.
+- A complete recovery copy survives a persistence/rename failure after rotation.
+  Do not retry with stale tokens; repair/restore the private recovery copy first.
+
+This renewal schedule follows the sibling policy, not live RA lifetime evidence.
+Review actual token lifetime after login: a token shorter-lived than 24 hours can
+expire before scheduled renewal and require login under this policy. Do not silently
+change the contract; discuss evidence and intended behavior with the user.
+
+## Verification: exact status at handoff
+
+### Passed locally
+
+```powershell
+npm test
+npm run test:package
+node bin/ra.js auth login --help
+```
+
+- **47 offline tests pass** using synthetic loopback mocks.
+- TypeScript compilation passes.
+- Installed-package allowlist and actual `ra` shim help/version checks pass.
+- Tests cover PKCE/cookie preservation, rotation/backoff, state isolation and recovery,
+  pinned selection, environment override precedence/persistence, response byte/line
+  boundaries, explicit report parameter preservation, and hidden-prompt behavior.
+- Prompt tests simulate terminal streams; they are not a claim that a human has completed
+  the real Windows prompt/login yet.
+- Packaging was verified on this Windows machine, not every supported platform.
+
+### Earlier Python live result (user-reported execution)
+
+One Python login and authorization-code exchange succeeded, then the same ID-token bearer
+returned HTTP 200 for:
+
+1. iQuery saved reports (list containing 4 items).
+2. iQuery metadata (object).
+3. RA report 50 definition (object).
+
+That Python script kept tokens in memory, saved no session, and exited. It synthesized
+authorization-context cookies for signin, unlike the TypeScript authorize-cookie flow.
+Do not treat the Python result as live verification of the new TypeScript implementation.
+
+### Still NOT live-verified
+
+- TypeScript login and persistence.
+- TypeScript refresh and renewal rotation.
+- Any actual iQuery subject query execution through TypeScript.
+- RA report generation through TypeScript.
+- Multi-company live permission boundaries.
+
+At handoff, `auth status` reported configured=true, apiConfigured=true,
+pendingConfiguration=true, activeCompany=null, state=no-tokens. Only the user's
+explicitly supplied environment/organization/username configuration had been staged.
+No password was saved, no TypeScript token issued, and no live account/report mutation
+was performed by this implementation session.
+
+## Next-session procedure
+
+1. Check `auth status` and `auth show` without reading raw state. Reuse valid tokens
+   if the user has since logged in; do not needlessly issue another login.
+2. If still no tokens, ask the user to run locally:
+
+   ```powershell
+   cd D:\Source\OracleCli\RaCli
+   node bin/ra.js auth login --interactive
+   ```
+
+   Never repeat a previously supplied password in tools/chat or ask for credentials in
+   agent-visible arguments. Do not return bearer/refresh tokens in chat; report presence,
+   expiry and actual probe status only.
+3. Verify login result and `company status`. Then explicitly test one refresh while
+   unexpired. Do not retry an uncertain refresh or persistence failure blindly.
+4. With authorized scope, use the developer probes:
+
+   ```powershell
+   node scripts/iquery-smoke.mjs metadata
+   node scripts/iquery-smoke.mjs reports
+   node scripts/iquery-smoke.mjs query --file <private-query-file> --dry-run
+   node scripts/iquery-smoke.mjs query --file <private-query-file>
+   ```
+
+   Select one or two subjects from actual metadata. Agree a location and business date;
+   do not query all companies/locations. C# `Query/TransactionalFilters.cs` documents
+   quarter-hour and open/closed-date filters for transactional subjects. Keep real query
+   files and outputs outside the repository. No assumptions about location-ID equivalence.
+5. Test the RA report definition and filters, then one explicitly selected section:
+
+   ```powershell
+   node bin/ra.js reports show 50
+   node bin/ra.js reports filters 50
+   node bin/ra.js reports run 50 --section 12209 --parameters <private-parameters-file> --dry-run
+   node bin/ra.js reports run 50 --section 12209 --parameters <private-parameters-file>
+   ```
+
+   Review exact filters before execution. The implementation forwards the JSON bytes
+   unchanged and does not invent audit/performance metadata. Determine from real evidence
+   whether those fields are needed. A definition read does not establish generation access.
+6. Record sanitized outcomes and update the verification status. Expand only after these
+   milestones work. Separate IQueryCli scaffolding remains future work unless redirected.
+
+## Observed endpoint reference
+
+These are observations, not a guaranteed public Oracle integration contract:
+
+```text
+GET  /query-service/v1/metadata
+GET  /query-service/v1/locations
+GET  /query-service/v1/reports
+POST /query-service/v1/reports/execute
+
+GET  /{org}/reports/v1/reports/{idOrName}
+GET  /{org}/reports/v1/reports/filters/myreports/{id}
+GET  /{org}/reports/v1/reports/filters/checksearch/{id}
+POST /{org}/reports/v1/reports/generate/{reportId}/{sectionId}
+POST /{org}/reports/v1/checkSearch/11130
+```
+
+Known portal IDs: Tender Media 50 (sections 12209/12206/12205/12208/12207), Closed Checks
+125 (11474/11473/11475), Check Detail 119, Journal 118 (11435/11434), Receipt 117 (11428).
+Named definitions include `CheckDetail_RPTGRP`, `CheckJournalReport_RPTGRP`, and
+`CheckCustomerView_RPTGRP`. The scaffold's public report argument currently accepts
+numeric IDs only. Do not silently assume saved iQuery report IDs share this namespace.
+
+Journal/receipt drill-downs use `additionalParams` with `busdate`, `locid` and
+`guestcheckid`, not just the displayed check number. Reports 50/125 use structured
+businessDateSelection/locationSelection/rvcSelection, plus report-specific fields.
+Precise schemas, section mappings, pagination and data reconciliation remain incomplete.
+
+## Safety and scope reminders
+
+- Follow local AGENTS.md and keep help/docs/tests synchronized.
+- Do not commit, create a remote, push or publish without explicit authorization.
+- The user's earlier password was present in conversation; it is intentionally not
+  reproduced in this handoff or any project file. Do not search old logs for it.
+- No real tenant identities, credentials or API captures in tests/packages/public docs.
+- No automatic account changes, transaction writes, API-account token issuance or deletion.
+- Raw data responses may contain sensitive business data. Large bodies are saved privately;
+  inspect only what is required and do not dump them wholesale into agent context.
+- Report facts separately from hypotheses. HTTP 200 is not proof of business correctness,
+  complete data, cross-account permissions, or a supported/public endpoint contract.
