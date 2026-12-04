@@ -127,6 +127,26 @@ export class ColumnFrame {
   }
 }
 
+const INSTRUCTIONS = 'Filter, aggregate, or read selected portions of this file instead of loading it all into context. Keep it private and delete it when no longer needed.';
+
+// Delivers bytes this CLI already holds (a lookup list just fetched, or its saved copy)
+// by the same rule as a response: unchanged on stdout when small, otherwise in a
+// private file with a receipt. `receipt` adds where the bytes came from.
+export async function deliverBytes(body: Buffer, operation: string, baseDirectory: string, receipt: Record<string, unknown>): Promise<void> {
+  const collector = new ResponseCollector(baseDirectory);
+  let delivery: Delivery;
+  try {
+    await new Promise<void>((resolve, reject) => { collector.once('error', reject); collector.end(body, () => resolve()); });
+    delivery = await collector.complete();
+  } catch (error) { await collector.discard(); throw error; }
+  const output = delivery.kind === 'inline' ? delivery.body : JSON.stringify({
+    delivery: 'file', path: delivery.path, uri: delivery.uri, bytes: delivery.bytes, lines: delivery.lines, sha256: delivery.sha256, ...receipt,
+    description: `Large Oracle RA response for ${operation}, saved verbatim.`, instructions: INSTRUCTIONS,
+  }) + '\n';
+  try { await new Promise<void>((resolve, reject) => process.stdout.write(output, error => error ? reject(error) : resolve())); }
+  catch { throw new CliError(1, 'Cannot write RA response delivery to stdout', delivery.kind === 'file' ? `Completed response retained at ${delivery.path}` : undefined); }
+}
+
 // The one data-response boundary for current and future task areas. Output-mode
 // switches, agent detection, token persistence and response interpretation do not belong here.
 export async function deliverResponse(input: HttpRequest, operation: string, baseDirectory = stateDirectory(), quiet = false, frame?: ColumnFrame): Promise<number> {
@@ -150,7 +170,7 @@ export async function deliverResponse(input: HttpRequest, operation: string, bas
       description: frame?.applied
         ? `Large Oracle RA result for ${operation}: the requested column names, then Oracle's rows unchanged.`
         : `Large Oracle RA response for ${operation}, saved verbatim.`,
-      instructions: 'Filter, aggregate, or read selected portions of this file instead of loading it all into context. Keep it private and delete it when no longer needed.',
+      instructions: INSTRUCTIONS,
     }) + '\n';
     try {
       await new Promise<void>((resolve, reject) => process.stdout.write(output, error => error ? reject(error) : resolve()));

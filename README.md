@@ -14,8 +14,9 @@ This package is private and unpublished. Source repository: https://github.com/m
 - Local company list/status/select/delete and auth config/status/show/login/refresh/logout/restore.
 - Read a numeric RA report definition and its filter configuration.
 - Generate one explicitly selected report section from an exact JSON parameter file.
-- List the iQuery subjects available to the logged-in account, show one subject's columns,
-  and query a subject by chosen columns, date range and sort.
+- List and search the iQuery subjects available to the logged-in account, show one
+  subject's columns and filters, look up filter IDs, and query a subject with columns,
+  aggregates, filters and sort.
 - Developer-only iQuery probes, not part of the packaged command surface.
 
 No automatic report discovery, multi-section assembly, location mapping, journal convenience
@@ -100,23 +101,39 @@ Local commands emit JSON envelopes; diagnostics go to stderr. No retries or redi
 
 ```sh
 node bin/ra.js subjects list
-node bin/ra.js subjects list --raw
+node bin/ra.js subjects find tip
 node bin/ra.js subjects show 1
-node bin/ra.js subjects query 1 --columns majorGrp,slsTtl:sum --date busDate=2026-01-31 --sort majorGrp
+node bin/ra.js subjects lookup majorgroups
+node bin/ra.js subjects query 1 --columns majorGrp,slsNetVatAftDisc:sum --filter "busDate range 2026-01-31" --sort majorGrp
 ```
 
 A subject is an iQuery data set you query by column; it is not an RA portal report, and
-the IDs are separate. Both commands read Oracle's metadata once and print a curated view
-for building queries, not Oracle's bytes. `list` gives id, name and usable column count.
-`show` gives one line per column: name, type, how it is filtered (`role`), display
-`format`, and whether it can be aggregated. The columns `financialQuarter`,
-`financialPeriod` and `financialYear` are never queried and are only named under
-`omitted`. `list --raw` delivers Oracle's complete metadata verbatim instead.
+the IDs are separate. The verbs follow the steps of a query:
 
-`query` returns `{"columns":[...],"rows":[...]}`: the column names from the request,
-then Oracle's rows unchanged. It needs a `--date` range on subjects that have a business
-date, and supports no other filters yet. Large results are saved to a private file as
-described under Reports. See [subjects](docs/SUBJECTS.md).
+- `list` gives each subject's id, name and usable column count.
+- `find` lists the subjects whose name or column names contain a word, with the matching
+  columns.
+- `show` gives one line per column: name, type, the filter class it accepts, display
+  format and whether it can be aggregated. It also states the filters every query on the
+  subject must include, the syntax of each filter class, and short guidance.
+- `lookup` lists the IDs and names that an `id` filter takes, such as locations.
+- `query` takes `--columns` (optionally `name:sum`, `count`, `avg`, `max`, `min`), any
+  number of `--filter "<column> <operator> [value]"`, and `--sort`. It returns
+  `{"columns":[...],"rows":[...]}`: the column names from the request, then Oracle's
+  rows unchanged.
+
+`list`, `find` and `show` print a curated view of Oracle's metadata; `list --raw` delivers
+it verbatim. The columns `financialQuarter`, `financialPeriod` and `financialYear` are
+never queried. Large results are saved to a private file as described under Reports.
+
+Oracle's subject metadata and the `locations` and `revenuecenters` lookup lists are saved
+per company, in `subjects/` in the RaCli state directory, and reused for a week. `list`,
+`find` and `show` then need no network, and `query` sends only the query. They are
+fetched again after a week, after `ra auth login`, or with `--refresh`. Query results and
+the other lookup lists are never saved or reused.
+
+The full guide, with the filter rules and examples for the most used subjects, is
+[docs/SUBJECTS.md](docs/SUBJECTS.md). `ra subjects query --help` carries the essentials.
 
 ## Developer iQuery checks
 
@@ -131,16 +148,17 @@ These explicitly use the active RA profile for cross-API foundation testing. Met
 access is not query execution. Choose one or two subjects from live metadata and build
 narrow date/location requests. Transactional subjects may need additional filters.
 The script is excluded from the package. It predates `ra subjects` and remains only for
-sending a hand-written query body that `ra subjects query` cannot express yet.
+sending a hand-written request body when investigating Oracle's behaviour.
 
 ## Validation status
 
 Offline tests use synthetic local mocks. Live-verified through this TypeScript CLI on
 2026-12-04, for one MTE2 company: login, one refresh shortly before expiry,
-`subjects list`, `subjects show`, one `subjects query` (one subject, one business date),
-and renewal after the 15-minute ID token had expired, without a new login. Not yet
-live-verified: how long a refresh token lives, other subjects or multi-day queries, report
-definitions, filters and section generation. Report work
+the `subjects` verbs with every filter class and aggregate (see
+[docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md) for what was and was not covered), and
+renewal after the 15-minute ID token had expired, without a new login. Not yet
+live-verified: other environments, how long a refresh token lives, report definitions,
+filters and section generation. No figure has been reconciled against Oracle's reports. Report work
 is paused pending a rethink.
 
 See [development](docs/DEVELOPMENT.md) and [live test plan](docs/LIVE-TEST-PLAN.md).

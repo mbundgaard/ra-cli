@@ -7,8 +7,8 @@ This section supersedes anything below that contradicts it.
 - **Decision:** subjects (iQuery) live inside RaCli. There is no separate IQueryCli and no
   runtime dependency on another project. Terms: reports, subjects, saved queries.
 - **Live-verified through TypeScript, one MTE2 company:** login, one refresh shortly
-  before expiry, `ra subjects list`, `ra subjects show <id>`, and one `ra subjects query`
-  (subject 1, two plain columns and one `sum`, one business date, one sort; HTTP 200).
+  before expiry, and the `subjects` verbs with every filter class and aggregate.
+  What was and was not covered is in `docs/SUBJECTS-NOTES.md`.
 - **Renewal (owner policy, 2026-12-04, final):** renew only when needed. Before a data
   call, the company in use has its ID token renewed with the saved refresh token if it
   has run out. If Oracle does not renew, the user is told to run `ra auth login`. No
@@ -26,14 +26,23 @@ This section supersedes anything below that contradicts it.
 - **Decision:** subject commands parse Oracle's response and print a curated view for an
   agent, not Oracle's bytes. `financialQuarter`, `financialPeriod` and `financialYear` are
   never queried and are left out, as in the owner's export backend.
-- **Decision:** no metadata cache. Query results carry the column names taken from the
-  request in the same run, in front of Oracle's rows, which are not parsed or changed.
+- **Decision:** subject metadata and the locations and revenue centres lookup lists are
+  saved per company for a week (this replaces the earlier "no metadata cache" decision,
+  same day). Query results and the other lookup lists are never saved or reused. RaCli
+  does not model the location hierarchy; that belongs to Simphony's own APIs. Query results carry the column names taken from the request, in
+  front of Oracle's rows, which are not parsed or changed.
 - **Fix:** Oracle's load balancer sets a route cookie for a foreign domain on the MTE2
   sign-in host. `src/auth.ts` now discards such cookies like a browser instead of failing.
-- **New:** `mte2` environment preset, `ra subjects list [--raw]`, `ra subjects show <id>`,
-  `ra subjects query <id>` (columns, date ranges, sort), `src/query.ts`, `src/subjects.ts`,
-  `executeJson` in `src/execute.ts`, and `docs/SUBJECTS.md` with query-building notes.
-- **Next:** lookup-ID filters, location first. See `docs/SUBJECTS.md`.
+- **New:** `mte2` environment preset and the `subjects` noun: `list [--raw]`, `find <text>`,
+  `show <id>`, `lookup <list>` and `query <id>` with `--columns` (aggregates), generic
+  `--filter` and `--sort`. Code in `src/subjects.ts`, `src/filters.ts`, `src/query.ts`,
+  `src/metadata.ts`. `docs/SUBJECTS.md`
+  is the agent guide; `docs/SUBJECTS-NOTES.md` holds the protocol and the live evidence.
+- **Filter rules:** each column gets one filter class from Oracle's `isMeasure` flag,
+  lookup key and type. Every class was checked live. Six named subjects also require a
+  location ID.
+- **Next:** nothing is queued for subjects. Open points are listed at the end of
+  `docs/SUBJECTS-NOTES.md`.
 - **Committed locally, not pushed:** the changes above.
 
 ## Resume here
@@ -158,6 +167,7 @@ update checker, feedback service or release workflow.
 | `src/execute.ts` | Input validation, pinned company selection, renewal, bearer execution |
 | `src/transport.ts` | TLS-verified HTTP, compression decoding, no redirects/retries |
 | `src/responses.ts` | Byte-preserving inline/private-file response delivery |
+| `src/metadata.ts` | Saved subject metadata and locations/revenue centres lists, per company, used for a week |
 | `src/output.ts` | Local result envelopes and error/exit codes |
 | `scripts/iquery-smoke.mjs` | Unpackaged cross-API development probe |
 | `scripts/package-smoke.mjs` | Package allowlist and actual installed npm-shim test |

@@ -24,7 +24,7 @@ function renderRows(value: unknown, pad: string): string {
   if (scalar(value)) return JSON.stringify(value);
   const inner = pad + '  ';
   if (Array.isArray(value)) {
-    if (!value.length || value.every(scalar)) return oneLine(value);
+    if (!value.length || (value.every(scalar) && oneLine(value).length <= 100)) return oneLine(value);
     return `[\n${value.map(item => inner + (row(item) ? oneLine(item) : renderRows(item, inner))).join(',\n')}\n${pad}]`;
   }
   const entries = Object.entries(value as object).filter(([, item]) => item !== undefined);
@@ -32,7 +32,7 @@ function renderRows(value: unknown, pad: string): string {
   return `{\n${entries.map(([key, item]) => `${inner}${JSON.stringify(key)}: ${renderRows(item, inner)}`).join(',\n')}\n${pad}}`;
 }
 // Same envelope and valid JSON as localResult, laid out for tables: a list of plain
-// records prints one record per line, and a list of scalars stays on one line.
+// records prints one record per line, and a short list of scalars stays on one line.
 export function tableResult(command: string, data: unknown): void {
   process.stdout.write(renderRows({ ok: true, command, data }, '') + '\n');
 }

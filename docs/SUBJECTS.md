@@ -1,249 +1,389 @@
-# Subjects
+# Querying subjects
 
-RaCli reads two different things with one login:
+A **subject** is a data set in Oracle Reporting and Analytics that you query by column:
+daily sales totals, tenders, guest checks and so on. You choose the columns, add filters,
+and optionally total the number columns. This guide is written for an agent using the
+`ra` command. The evidence behind each rule is in [SUBJECTS-NOTES.md](SUBJECTS-NOTES.md).
 
-| Term | API | What it is |
-| --- | --- | --- |
-| **Report** | RA portal API, `/{org}/reports/v1/...` | A predefined portal report, run one section at a time. |
-| **Subject** | iQuery API, `/query-service/v1/...` | A data set described by metadata. You choose columns and filters. |
-| **Saved query** | iQuery API, `/query-service/v1/reports` | A stored subject query. Oracle calls these "reports"; RaCli does not, to avoid confusion with RA reports. |
+Subjects are not RA portal reports. Subject IDs and report IDs are unrelated.
 
-Subject IDs, saved-query IDs and RA report IDs are separate namespaces.
-
-Owner decision, 2026-12-04: subjects live inside RaCli. There is no separate iQuery CLI,
-and RaCli has no runtime dependency on any other project. The notes below record what was
-learned from the owner's other projects; nothing is imported from them.
-
-## Implemented
+## The four steps
 
 ```sh
-ra subjects list            # id, name, usable column count, copyOf
-ra subjects show <id>       # one subject: one line per column, curated
-ra subjects query <id> --columns <list> [--date <column=range>]... [--sort <list>]
-ra subjects list --raw      # Oracle's complete metadata, verbatim
-ra subjects list --dry-run  # offline: method and URL only (also for show and query)
+ra subjects list                      # 1. find the subject and its ID
+ra subjects find <text>               #    or find it by a word in a subject or column name
+ra subjects show <id>                 # 2. its columns, their filters, what a query needs
+ra subjects lookup <list>             # 3. IDs for columns whose filter is "id"
+ra subjects query <id> --columns ...  # 4. run the query
 ```
 
-`list` and `show` call `GET /query-service/v1/metadata` once per run; nothing is cached
-(owner decision: no metadata cache). Owner decision, 2026-12-04: they parse Oracle's response and print a curated view for an
-agent to build queries from, not Oracle's bytes. `list --raw` remains the verbatim escape
-hatch. Non-2xx bodies are written verbatim. Seeing a subject is not proof that the
-account may query it.
+Do step 2 before every new kind of query. Column names differ between subjects, and
+`show` is the only place that says which filters a column takes and which filters the
+subject requires. Step 3 is only needed when you filter on a location, revenue centre or
+another lookup column.
 
-`show` prints the subject's `id`, `name`, `copyOf` when it is a copy, the `aggregates`
-names, and `columns` in metadata order. Each column has:
+## Finding the right subject
 
-| Field | Meaning |
-| --- | --- |
-| `name`, `type` | As Oracle gives them. |
-| `role` | How the column is filtered, derived from Oracle's `lookup` key. Absent for ordinary columns. |
-| `format` | Oracle's display hint, such as `hour-min-sec`, `temperature` or `percent`. |
-| `aggregatable` | `true` when every name in `aggregates` may be applied. |
-| `aggregates` | Shown instead of `aggregatable` when only some may be applied. |
-
-| `role` | Oracle `lookup` | Filtered by |
-| --- | --- | --- |
-| `businessDate` | `BUS.DATE`, `OPT.BUS.DATE` | Date range |
-| `businessTime` | `BUS.TIME` | Date-time range |
-| `quarterHour` | `FX.PRD` | Quarter-hour range, 1 to 96 |
-| `businessHour` | `BUS.HR`, `BUS.HOUR` | Hour range, 0 to 23 |
-| `location` | `LOC.NAME` | Location IDs |
-| `revenueCenter` | `RVC.NAME` | Revenue-centre IDs |
-| `menuItem` | `MENU.NAME` | Menu-item IDs |
-| `familyGroup` | `FAM.GRP` | Family-group IDs |
-| `majorGroup` | `MAJ.GRP` | Major-group IDs |
-| `orderType` | `ORDER.NAME` | Order-type IDs |
-| `orderChannel` | `ORDER.CHANNEL.NAME` | Order-channel IDs |
-
-`show` also prints a short `guidance` list next to the subject, so an agent reads it at
-the point where it chooses what to query: select only the columns needed, starting with a
-few, and keep results small with a narrow business-date range and other filters. The text
-is `QUERY_GUIDANCE` in `src/subjects.ts`. Add a line only if it holds for every subject.
-
-### Query
+`ra subjects list` gives every subject's ID and name. When you know what you are looking
+for but not where it is, search:
 
 ```sh
-ra subjects query 1 --columns majorGroupNum,majorGrp,slsNetVatAftDisc:sum --date busDate=2026-01-31 --sort majorGroupNum
+ra subjects find tip
 ```
-
-- `--columns`: output order, comma-separated, `name` or `name:aggregate`. A column may
-  be named once.
-- `--date`: inclusive range on a date column, `column=yyyy-MM-dd` for one day or
-  `column=from..to`. Repeatable, once per column.
-- `--sort`: selected columns, `name`, `name:asc` or `name:desc`.
-
-One run makes two reads: the metadata, to turn the subject ID into the name Oracle
-expects and to check the request, then `POST /query-service/v1/reports/execute`. Syntax
-is checked offline. Unknown or omitted columns, an aggregate the column does not offer,
-a `--date` on a non-date column and a `--sort` on an unselected column stop after the
-metadata read, before any query is sent. Nothing is retried.
-
-Application rule, not an Oracle rule: a subject that has `businessDate` columns must be
-given a `--date` range on one of them, so a result is always bounded in time.
-
-Result (owner decision, 2026-12-04): the column names are taken from the request in the
-same run and written in front of Oracle's rows, which are not parsed or changed.
-
-```json
-{"columns":["majorGroupNum","majorGrp","slsNetVatAftDisc:sum"],"rows":[[1,"Food",12.50]]}
-```
-
-An aggregated column is labelled `name:aggregate` in the subject's spelling of the
-aggregate. Only a 2xx body that begins with a JSON array is wrapped. An empty 2xx body or
-HTTP 204 gives `"rows":[]`. Any other body, and every error, is printed as Oracle sent
-it. The usual delivery rule applies to the whole result (the same rule as BiCli): up to
-16 KiB and 500 lines inline, anything larger saved to a private file with a short receipt
-telling the agent to filter or read parts of the file instead of loading it all.
-
-Not supported yet: every filter other than a date range, so no location, revenue-centre
-or quarter-hour filters. Transaction-level subjects are expected to be rejected by Oracle
-until those exist.
-
-Dropped from the curated view: `isMeasure`, `numericNullsAsEmpty`, `transKey`,
-`altFieldName`, `permissions`, every other `lookup` key, and per-column aggregate lists
-that merely repeat the full set.
-
-Omitted columns: `financialQuarter`, `financialPeriod` and `financialYear` are never
-queried, on any subject or environment (owner policy, same as the export backend).
-`show` leaves them out of `columns` and names them under `omitted`; `list` does not count
-them. `financialWeek` stays.
-
-Copies: a subject declared as a copy of another (`copies: "<subject name>"`) has no column
-list of its own. Its columns come from the named subject only when exactly one subject
-with its own columns matches that name, case-insensitively. Copies of copies are not
-followed. Otherwise `list` reports `null` and `show` fails rather than guessing.
-
-Metadata that does not have the expected shape fails the command instead of being
-partly shown. An unknown subject ID exits 6 after the read.
-
-Live status, one MTE2 company, 2026-12-04: `subjects list` and the curated `subjects show`
-returned HTTP 200. One `subjects query` returned HTTP 200: subject 1, two plain columns
-and one `sum`, a single business date, ascending sort on one column. It gave one row per
-value of the plain columns, in the requested order, which is consistent with grouping by
-the plain columns and with the sort being applied. No other combination, no multi-day
-range and no other subject has been run live, and the figures were not reconciled.
-
-## Observed metadata shape
-
-Root: `version`, `iQueryVersion`, `translationPrefix`, `aggregates` (lowercase names such
-as `sum`), `subjects`, `allSubjectAreaAailable` (Oracle's spelling).
-
-Subject: `id`, `name`, `permissions`, and either `columns` or `copies`.
-
-Column: `name`, `type`, `numericNullsAsEmpty`, and optionally `lookup`, `isMeasure`,
-`aggregates` (uppercase names such as `SUM`), `format`, `altFieldName`, `transKey`.
-Observed types: `string`, `integer`, `decimal2`, `decimal4`, `date`, `date-time`,
-`period-start`, `bus-hour`.
-
-The metadata declares no filter operators, required filters, sortability or paging.
-
-## Notes for building queries
-
-Sources: static research of Oracle's Excel iQuery plugin, the owner's earlier C# RA CLI,
-and the owner's export backend. Evidence levels are stated because most of this is what a
-client sends, not what the server is proven to do.
-
-### Request
-
-`POST /query-service/v1/reports/execute`, bearer ID token, JSON body. The response is an
-array of row arrays in selected-column order, with no column names, paging or total count.
 
 ```json
 {
-  "subjectName": "<subject name from metadata>",
-  "columns": [{ "name": "<column>", "index": 0, "aggregate": "<optional>" }],
-  "filters": [
-    { "index": 0, "filters": [ { "filterName": "dateRangeFilter", "columnName": "<date column>", "start": "2026-01-31", "end": "2026-01-31", "index": 0 } ] },
-    { "index": 100, "filters": [ { "filterName": "relationalFilter", "columnName": "<column>", "index": 0, "logic": "AND", "comparison": "GREATER_THAN", "data": "12" } ] }
-  ],
-  "orders": [{ "name": "<selected column>", "index": 0, "direction": "ASC" }]
+  "text": "tip",
+  "count": 2,
+  "subjects": [
+    { "id": 10, "name": "Employee Daily Total", "columns": [ "tipAmt", "tipPaidAmt" ] },
+    { "id": 12, "name": "Guest Checks", "columns": [ "tipAmt" ] }
+  ]
 }
 ```
 
-The subject is addressed by **name**, not ID. Column, filter and order indices are
-separate zero-based sequences.
+It lists each subject whose name or column names contain the text, with the matching
+columns. Upper and lower case are treated alike. A subject that matches only by its name
+has an empty `columns` list.
 
-### Columns and aggregates
+Column names are Oracle's abbreviations, so search for short fragments and try more than
+one: `tip`, `disc` (discount), `srvc` (service charge), `tndr` (tender), `tax`, `guest`,
+`void`, `chk` (check), `sls` (sales). A full phrase such as `service charge` only matches
+subject names. There are no column descriptions; judge a column by its name and by a
+small query.
 
-- A selection is `name`, `index` and an optional `aggregate`. There are no aliases,
-  expressions or computed columns.
-- An aggregate must be offered by both the root list and the column's own list, compared
-  case-insensitively. The plugin sends the root spelling.
-- There is no GROUP BY or HAVING. Mixing plain columns with aggregated ones appears to
-  group by the plain columns. The export backend's notes record live runs of two plain
-  columns, one `sum`, one business date and one sort that returned a few rows, which is
-  consistent with that. The grouping rule itself is not proven.
-- Never add an aggregate the caller did not ask for.
-- The export backend never queries `financialQuarter`, `financialPeriod` or
-  `financialYear`, on any subject or environment. Its reason code is
-  `known_source_query_incompatibility`; its notes do not record what Oracle does when
-  they are queried. "All columns" leaves them out, and naming one in a selection, filter
-  or sort is rejected before any request. `financialWeek` stays allowed. RaCli applies
-  the same omission in `subjects list` and `show`; a query command must also reject them.
+The same figure often exists in several subjects at different levels of detail. Prefer a
+"Daily Total" subject for totals per day, a "Fixed Period Total" subject for time of day,
+and Guest Checks or a "Transaction Details" subject only when you need single checks or
+lines.
 
-### Filters
+## What is saved and reused
 
-| `filterName` | Extra fields | Used for |
-| --- | --- | --- |
-| `dateRangeFilter` | `start`, `end` as `yyyy-MM-dd` | Date columns, lookups `BUS.DATE` and `OPT.BUS.DATE`. Treated as inclusive; only single-day runs are recorded live. |
-| `dateTimeRangeFilter` | `start`, `end` as `yyyy-MM-dd HH:mm:ss`, no zone | Plugin lookup `BUS.TIME`, which was not in the observed metadata. Zone and end-bound behaviour unknown. |
-| `fpRangeFilter` | `start`, `end` as strings `"1"`..`"96"` | Quarter-hour columns, lookup `FX.PRD`. Not a decimal range. |
-| `busHrRangeFilter` | `start`, `end` as strings `"0"`..`"23"` | Business hour. The plugin keys on lookup `BUS.HOUR` and column `busHour`; the observed metadata uses lookup `BUS.HR`. |
-| `stringFilter` | `filterItems`: strings | Exact match on any listed value. |
-| `longFilter` | `filterItems`: integers | Lookup IDs, see below. Not a general integer filter. |
-| `relationalFilter` | `comparison`, `logic`, optional `data` (always a string) | `EQUAL`, `NOT_EQUAL`, `GREATER_THAN`, `GREATER_THAN_EQ`, `LESS_THAN`, `LESS_THAN_EQ`, `LIKE`, `IS_NULL`, `IS_NOT_NULL`. |
+Three things are fetched from Oracle once and then saved for a week, per company:
 
-- Ordinary filters go in group index 0. Relational filters go in group index 100 with
-  `logic` `AND` or `OR`. How mixed AND/OR and the two groups combine is unknown, so only
-  plain AND is safe to offer.
-- `LIKE` is labelled "starts with" in the plugin, but no wildcard is added. Semantics unknown.
-- `IS_NULL` and `IS_NOT_NULL` omit `data`.
+- **The subject metadata**: the subjects and their columns. `list`, `find` and `show`
+  therefore normally answer without contacting Oracle, and `query` sends only the query
+  itself.
+- **The `locations` lookup list.**
+- **The `revenuecenters` lookup list.**
 
-### Lookups
+How to tell, and how to get a fresh copy:
 
-A `longFilter` takes numeric IDs from a lookup endpoint chosen by the column's `lookup`
-value. Each endpoint returns an `items` list with an ID and a name per entry.
+- The output of `list`, `find` and `show` says where the metadata came from:
+  `"metadata": { "from": "cache", "fetchedAt": "2026-01-31T08:00:00.000Z" }`, or
+  `"from": "oracle"` when it was just fetched.
+- `lookup` prints Oracle's list unchanged, so it says so on stderr instead:
+  `[ra subjects lookup] locations from cache, fetched ...`.
+- Everything saved is fetched again after a week and after `ra auth login`.
+- Add `--refresh` to `list`, `find`, `show`, `lookup` or `query` to fetch it now. Do that
+  when a subject, column, location or revenue centre you expect is missing, or when
+  Oracle rejects a query that the CLI accepted.
 
-| `lookup` | Endpoint |
+Query results are never saved or reused: every query asks Oracle. So do the other lookup
+lists (`menuitems`, `familygroups`, `majorgroups`, `ordertypes`, `orderchannels`).
+
+## Reading `ra subjects show`
+
+```json
+{
+  "id": 12,
+  "name": "Guest Checks",
+  "requires": [ "busDate range", "locName id" ],
+  "aggregates": [ "sum", "count", "avg", "max", "min" ],
+  "columns": [
+    { "name": "locName", "type": "string", "filter": "id", "lookup": "locations" },
+    { "name": "busDate", "type": "date", "filter": "businessDate" },
+    { "name": "chkNum", "type": "integer", "filter": "integer" },
+    { "name": "opnTime", "type": "date-time", "filter": "dateTime" },
+    { "name": "chkTtl", "type": "decimal2", "filter": "decimal", "aggregatable": true }
+  ],
+  "filters": { "businessDate": "range <yyyy-MM-dd> | range <from>..<to>. Both days are included." }
+}
+```
+
+| Field | Meaning |
 | --- | --- |
-| `LOC.NAME` | `/query-service/v1/locations` |
-| `RVC.NAME` | `/query-service/v1/revenuecenters` |
-| `MENU.NAME` | `/query-service/v1/menuitems` |
-| `FAM.GRP` | `/query-service/v1/familygroups` |
-| `MAJ.GRP` | `/query-service/v1/majorgroups` |
-| `ORDER.NAME` | `/query-service/v1/ordertypes` |
-| `ORDER.CHANNEL.NAME` | `/query-service/v1/orderchannels` |
+| `requires` | Filters every query on this subject must include, as `<column> <operator>`. The CLI refuses a query without them. |
+| `aggregates` | The aggregate names you may put on a column. |
+| `columns[].name` | The name to use in `--columns`, `--filter` and `--sort`. |
+| `columns[].filter` | The column's filter class. Look the class up under `filters` for the exact syntax. No `filter` means the column cannot be filtered. |
+| `columns[].lookup` | For filter class `id`: the list to fetch IDs from with `ra subjects lookup`. |
+| `columns[].format` | Oracle's display hint, for example `hour-min-sec`. |
+| `columns[].aggregatable` | `true` when every aggregate may be applied. If only some may, `aggregates` lists them instead. |
+| `omitted` | Columns that exist but are never queried (`financialQuarter`, `financialPeriod`, `financialYear`). |
+| `filters` | The syntax for each filter class this subject uses. |
+| `guidance` | The same short rules as in "How Oracle answers" below. |
 
-So a location is filtered with its numeric lookup ID on the `locName` column. That ID is
-not the location's display name and not its `locNum` code. The C# CLI's export path
-filtered the string column `locNum` with `stringFilter` instead.
+## Columns and aggregates
 
-### Transactional subjects
+`--columns` lists the columns in output order, separated by commas.
 
-The C# CLI records that these subjects fail with `RESOURCE_FETCH_FAILED` unless extra
-filters are sent, and that the Excel plugin always sends them:
+- `name` selects the column as it is.
+- `name:aggregate` applies `sum`, `count`, `avg`, `max` or `min`. Only columns marked
+  `aggregatable` accept one.
+- A column may be listed once plain and once per aggregate:
+  `chkTtl:count,chkTtl:sum,chkTtl:avg`.
 
-- Check grain (Guest Checks, Tax Guest Checks): a second date range on `clsdBusDate`, plus
-  `fpRangeFilter` `"1"`..`"96"` on `clsdQtrHr` and `opnQtrHr`. Tax Guest Checks has no
-  `busDate`; its primary date column is `opnBusDate`.
-- Line grain (Menu Item, Discount, Service Charge, Tender/Media and Non Sales Transaction
-  Details, SPI Payment Details): `fpRangeFilter` `"1"`..`"96"` on `qtrHr`.
-- The C# CLI also required a location for these subjects.
+### How Oracle answers
 
-This is a hardcoded recipe by subject name, not something the metadata declares. Treat it
-as a hint to verify per subject, and make any such filter visible to the caller.
+1. **Plain columns give distinct rows.** A query with only plain columns returns one row
+   per distinct combination of their values. Identical rows are merged. Do not add up a
+   plain number column yourself: two records with the same amount appear once.
+2. **Aggregates give one row per group.** When any column has an aggregate, the plain
+   columns define the groups and each row is one group. `majorGrp,slsNetVatAftDisc:sum`
+   gives one row per major group.
+3. **Only aggregates gives one grand-total row.**
+4. **`count` counts the underlying records** in each group.
+5. **Filters apply before aggregates.** A filter selects records; totals are calculated
+   from what is left. `--filter "chkTtl gte 100"` with `chkTtl:sum` totals only the checks
+   of 100 or more. There is no filter on a total.
 
-### Unknown or absent
+So for totals, always aggregate. For a list of records, select enough plain columns to
+tell the records apart, such as a check number.
 
-- No paging, limit, offset, DISTINCT or total count. HTTP 200 does not prove the result
-  is complete.
-- No joins across subjects.
-- Sort order of nulls and ties is unknown.
-- Which filters a subject requires is not discoverable from metadata.
+## Filters
 
-## Suggested next steps
+```sh
+--filter "<column> <operator> [value]"
+```
 
-1. Add lookup-ID filters (location first), then quarter-hour ranges and comparisons, one
-   at a time, each verified live.
-2. Confirm grouping with a matching run without the aggregate, then add a guidance line
-   recommending aggregates.
+Give one filter per `--filter` and repeat the option for more. **All filters must match.**
+There is no OR between filters; within one column, `in` and `id` take several values.
+
+Use only the operators that `show` lists for the column's filter class.
+
+| Filter class | Operators and values | Example |
+| --- | --- | --- |
+| `businessDate` | `range <yyyy-MM-dd>` or `range <from>..<to>`, both days included | `"busDate range 2026-01-01..2026-01-31"` |
+| `quarterHour` | `range <n>` or `range <from>..<to>`, quarter hours 1–96 counted from 00:00, both ends included | `"qtrHr range 45..56"` (11:00 to 13:59) |
+| `businessHour` | `range <n>` or `range <from>..<to>`, hours 0–23, both ends included | `"busHour range 11..13"` |
+| `id` | `id <n>[,<n>...]`, IDs from `ra subjects lookup` | `"locName id 12,15"` |
+| `text` | `in <value>`, `eq <value>`, `ne <value>`, `empty`, `notEmpty` | `"tndrName in Cash"` |
+| `integer` | `in <n>[,<n>...]`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte <n>`, `empty`, `notEmpty` | `"itemNum in 101,102"` |
+| `decimal` | `eq`, `ne`, `gt`, `gte`, `lt`, `lte <number>`, `empty`, `notEmpty` | `"chkTtl gte 100"` |
+| `date` | `gt`, `gte`, `lt`, `lte <yyyy-MM-dd>`, `empty`, `notEmpty` | `"transDate gte 2026-01-31"` |
+| `dateTime` | `eq`, `ne`, `gt`, `gte`, `lt`, `lte <yyyy-MM-dd HH:mm:ss>`, `empty`, `notEmpty` | `"opnTime gte 2026-01-31 12:00:00"` |
+
+Rules that matter:
+
+- **Quote the whole filter.** Everything after the one space that follows the operator is
+  the value, exactly as written: `--filter "itemName eq Coffee, large"`.
+- **Text is exact and case-sensitive.** Copy the value from a query result. Some names
+  carry leading or trailing spaces and only match with them; the value you write keeps
+  its spaces.
+- **`in` for text takes one value per `--filter`.** Repeat it to add values:
+  `--filter "tndrName in Cash" --filter "tndrName in Visa"`. Whole numbers and IDs may be
+  comma-separated in one filter.
+- **`id` takes IDs from a lookup list, not the column's values.** `locName` is filtered
+  with a location ID from `ra subjects lookup locations`, never with the location's name.
+  A major group's ID is not its `majorGroupNum`.
+- **A lookup column accepts only `id`.** To filter by the visible number or name instead,
+  use the neighbouring plain column, such as `majorGroupNum`, `rvcNum` or `locNum`.
+- **A `date` column can hold a time of day.** A date value means 00:00 on that day. For
+  one day use two filters: `"transDate gte 2026-01-31"` and `"transDate lt 2026-02-01"`.
+- **A range is given once per column.**
+- **You may filter on a column you do not select.**
+
+### Required filters
+
+`show` lists them under `requires`.
+
+- **Business date.** Every subject that has a business date needs a `range` on its first
+  business-date column, normally `busDate`. This is a rule of this CLI, so that a result
+  is always bounded in time. A range on a different business-date column, such as
+  `clsdBusDate`, does not replace it.
+- **Location.** Guest Checks, Tax Guest Checks and the Menu Item, Discount, Service
+  Charge and Tender/Media Transaction Details subjects need `locName id <id>`. Oracle
+  rejects them otherwise.
+
+### Lookup lists
+
+```sh
+ra subjects lookup locations
+```
+
+Lists: `locations`, `revenuecenters`, `menuitems`, `familygroups`, `majorgroups`,
+`ordertypes`, `orderchannels`. The response is Oracle's, unchanged:
+
+```json
+{"items":[{"id":12,"name":"Example location"}],"count":1}
+```
+
+The lists are flat: a revenue centre does not say which location it belongs to. To see
+the pairs, query a subject that has both, for example
+`--columns locName,rvc,rvcNum` on Operations Daily Total.
+
+`locations` and `revenuecenters` are saved for a week (see "What is saved and reused").
+If one you expect is missing, run the lookup again with `--refresh`.
+
+## Sorting
+
+`--sort` takes selected columns, comma-separated: `name`, `name:asc` or `name:desc`.
+Sorting on an aggregated column works: `--sort slsNetVatAftDisc:desc`. Without `--sort`
+the row order is not defined.
+
+## The result
+
+```json
+{"columns":["majorGrp","slsNetVatAftDisc:sum"],"rows":[["Food",1234.5],["Wine",18]]}
+```
+
+- `columns` repeats what you asked for. An aggregated column is labelled
+  `name:aggregate`.
+- `rows` are Oracle's rows, unchanged: one array per row, values in column order.
+  Missing values are `null`. Dates are text such as `"2026-01-31"`, date-times
+  `"2026-01-31 12:34:56"`.
+- No matching records gives `"rows":[]` and exit code 0.
+- A result over 16 KiB or 500 lines is saved to a private file. The command then prints
+  a short receipt with the file's path instead. Read or filter that file; do not load all
+  of it.
+- If Oracle rejects the query, its error is printed unchanged and the exit code is 11.
+  `RESOURCE_FETCH_FAILED` usually means a required filter is missing or a filter does
+  not fit its column.
+
+Add `--dry-run` to check a query without contacting Oracle. With saved metadata it checks
+everything the real run would: column names, aggregates, filters and required filters.
+
+## Examples
+
+The dates and IDs are placeholders. Each query shape below was run against a live
+company. Get real IDs from `ra subjects lookup` and real column names from
+`ra subjects show`, because subjects differ.
+
+### Menu Item Daily Total (subject 1): what was sold
+
+Net sales per major group for one day:
+
+```sh
+ra subjects query 1 --columns majorGrp,slsNetVatAftDisc:sum --filter "busDate range 2026-01-31" --sort majorGrp
+```
+
+One total for the day:
+
+```sh
+ra subjects query 1 --columns slsNetVatAftDisc:sum,slsCnt:sum --filter "busDate range 2026-01-31"
+```
+
+Best-selling items in two major groups over a month (IDs from
+`ra subjects lookup majorgroups`):
+
+```sh
+ra subjects query 1 --columns itemName,slsCnt:sum,slsNetVatAftDisc:sum --filter "busDate range 2026-01-01..2026-01-31" --filter "majorGrp id 501,502" --sort slsCnt:desc
+```
+
+Sales per family group in one revenue centre:
+
+```sh
+ra subjects query 1 --columns rvc,familyGrp,slsNetVatAftDisc:sum --filter "busDate range 2026-01-31" --filter "rvc id 4321" --sort familyGrp
+```
+
+### Operations Daily Total (subject 6): the day's key figures
+
+Net sales, guests and checks per day:
+
+```sh
+ra subjects query 6 --columns busDate,netSls:sum,guestCnt:sum,chksCnt:sum --filter "busDate range 2026-01-01..2026-01-31" --sort busDate
+```
+
+The same per revenue centre for one day:
+
+```sh
+ra subjects query 6 --columns rvc,netSls:sum,chksCnt:sum --filter "busDate range 2026-01-31" --sort rvc
+```
+
+### Tender Daily Total (subject 16): how guests paid
+
+```sh
+ra subjects query 16 --columns tndrName,tndrTtl:sum,tndrCnt:sum --filter "busDate range 2026-01-01..2026-01-31" --sort tndrTtl:desc
+```
+
+Two tenders by number, per day:
+
+```sh
+ra subjects query 16 --columns busDate,tndrName,tndrTtl:sum --filter "busDate range 2026-01-01..2026-01-31" --filter "tndrNum in 1,2" --sort busDate
+```
+
+### Discount Daily Total (subject 4)
+
+```sh
+ra subjects query 4 --columns discName,discCnt:sum,discAmt:sum --filter "busDate range 2026-01-01..2026-01-31" --sort discName
+```
+
+### Menu Item Fixed Period Total (subject 3): sales by time of day
+
+Sales per hour:
+
+```sh
+ra subjects query 3 --columns busHour,slsNetVatAftDisc:sum --filter "busDate range 2026-01-31" --sort busHour
+```
+
+Lunch, per quarter hour:
+
+```sh
+ra subjects query 3 --columns qtrHr,slsNetVatAftDisc:sum,slsCnt:sum --filter "busDate range 2026-01-31" --filter "busHour range 11..13" --sort qtrHr
+```
+
+### Guest Checks (subject 12): individual checks
+
+This subject requires a location (ID from `ra subjects lookup locations`).
+
+Checks of 100 or more, largest first:
+
+```sh
+ra subjects query 12 --columns chkNum,opnTime,clsdTime,chkTtl --filter "busDate range 2026-01-31" --filter "locName id 12" --filter "chkTtl gte 100" --sort chkTtl:desc
+```
+
+Number of checks, total and average:
+
+```sh
+ra subjects query 12 --columns chkTtl:count,chkTtl:sum,chkTtl:avg --filter "busDate range 2026-01-31" --filter "locName id 12"
+```
+
+Checks opened between 12:00 and 15:00:
+
+```sh
+ra subjects query 12 --columns chkNum,opnTime,chkTtl --filter "busDate range 2026-01-31" --filter "locName id 12" --filter "opnTime gte 2026-01-31 12:00:00" --filter "opnTime lt 2026-01-31 15:00:00" --sort opnTime
+```
+
+Checks and total per employee:
+
+```sh
+ra subjects query 12 --columns employeeName,chkTtl:count,chkTtl:sum --filter "busDate range 2026-01-31" --filter "locName id 12" --sort employeeName
+```
+
+### Menu Item Transaction Details (subject 41): lines on checks
+
+This subject also requires a location. Items sold between 11:00 and 13:59:
+
+```sh
+ra subjects query 41 --columns itemName,chkLineCnt:sum,chkLineTtl:sum --filter "busDate range 2026-01-31" --filter "locName id 12" --filter "qtrHr range 45..56" --sort itemName
+```
+
+The lines of one check:
+
+```sh
+ra subjects query 41 --columns chkNum,itemName,chkLineCnt,chkLineTtl --filter "busDate range 2026-01-31" --filter "locName id 12" --filter "chkNum eq 1234"
+```
+
+## When something goes wrong
+
+| What you see | Likely cause | What to do |
+| --- | --- | --- |
+| `Subject N needs --filter "busDate range ..."` | A required filter is missing. | Add it. See `requires` in `show`. |
+| `column X does not accept eq; it accepts id` | The operator does not fit the column. | Use an operator the message lists, or filter the neighbouring number column. |
+| `column X cannot be filtered` | The column has no `filter` in `show`. | Filter another column, or filter the result yourself. |
+| `subject N has no column X` | Wrong name for this subject. | Run `ra subjects show N`, or `ra subjects find X` to see which subjects have it. If it should exist, add `--refresh`. |
+| `"rows":[]` when you expected data | A text value is not exact, an ID is from the wrong list or no longer exists, or there is no data. | Run the query without that filter and copy the value from the result. For an ID, run the lookup with `--refresh`. |
+| `RESOURCE_FETCH_FAILED` from Oracle | A filter Oracle needs is missing, or it cannot apply one. | Add a location filter, remove filters one at a time, or retry once with `--refresh`. |
+| `Oracle did not renew the saved login` | The saved login has lapsed. | Ask the user to run `ra auth login`. |
+
+## What is not possible
+
+- OR between filters, or filtering on a total.
+- "Starts with" or "contains" on text.
+- Filtering a lookup column by its name, or a column without a `filter`.
+- Joining subjects, or paging through a result. Narrow the query instead.
+- Counting records without naming an aggregatable column.
+
+A result is what Oracle returned for the query. It is not checked against Oracle's own
+reports, and nothing says whether it is complete.

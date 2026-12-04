@@ -21,11 +21,17 @@ considered later rather than coupling three existing CLIs during this experiment
 - companies.ts: exact-key commands, duplicate login and renewal when needed.
 - cli.ts: small auth/company command surface and local version.
 - execute.ts: validate first, pin company, maintain due profiles, build bearer request.
-  executeRead delivers verbatim; executeJson returns parsed JSON for a local summary;
-  pinCompany, openSession and readJson are the same steps for a command that makes two reads.
+  executeRead delivers verbatim. pinCompany, openSession and readJson are the same steps
+  taken one at a time, for commands that parse a response or may not need the network.
+- metadata.ts: the saved copies of Oracle's subject metadata and of the locations and
+  revenue centres lookup lists: one file each per company under `subjects/` in the state
+  directory, used for a week. They hold Oracle's response, never the curated view, so a
+  change to the curation rules needs no cache handling.
 - reports.ts: numeric definitions, filter configuration, explicit single-section generation.
-- subjects.ts: curated iQuery subject list and per-subject columns from metadata,
-  including the omitted-column policy, and the query command. See SUBJECTS.md.
+- subjects.ts: the five subjects verbs (list, find, show, lookup, query), the curated
+  view of metadata, omitted columns, required filters and the agent-facing help.
+- filters.ts: the filter class each column accepts and Oracle's filter objects.
+  See SUBJECTS.md for use and SUBJECTS-NOTES.md for the evidence behind every rule.
 - query.ts: query syntax, checks against the curated subject, Oracle request body.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
   puts the requested column names in front of a row result without touching the rows.

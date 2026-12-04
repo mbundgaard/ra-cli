@@ -59,11 +59,12 @@ export async function executeRead(store: StateStore, operation: string,
 }
 
 export const JSON_MAX_BYTES = 16 * 1024 * 1024;
-export interface JsonRead { exit: number; company?: string; value?: unknown }
-// Reads an already authorized request for a command that interprets the response locally.
-// A successful JSON body is parsed in memory and returned as `value`. Any other status
-// is still written verbatim, like deliverResponse, and only an exit code is returned.
-export async function readJson(request: HttpRequest, operation: string, quiet = false): Promise<JsonRead> {
+export interface JsonRead { exit: number; value?: unknown }
+export interface BodyRead { exit: number; status?: number; body?: Buffer }
+// Reads an already authorized request into memory for a command that handles the
+// response itself. A 2xx body is returned as `body`. Any other status is still written
+// verbatim, like deliverResponse, and only an exit code is returned.
+export async function readBody(request: HttpRequest, operation: string, quiet = false): Promise<BodyRead> {
   const chunks: Buffer[] = [];
   let bytes = 0, tooLarge = false;
   const sink = new Writable({ write(chunk: Buffer, _encoding, done) {
@@ -84,13 +85,12 @@ export async function readJson(request: HttpRequest, operation: string, quiet = 
     await new Promise<void>((resolve, reject) => process.stdout.write(body, error => error ? reject(error) : resolve()));
     return { exit: httpExit(status) };
   }
+  return { exit: Exit.ok, status, body };
+}
+// As readBody, with a successful JSON body parsed and returned as `value`.
+export async function readJson(request: HttpRequest, operation: string, quiet = false): Promise<JsonRead> {
+  const { exit, body } = await readBody(request, operation, quiet);
+  if (body === undefined) return { exit };
   try { return { exit: Exit.ok, value: JSON.parse(body.toString('utf8')) as unknown }; }
   catch { throw new CliError(Exit.api, `Oracle returned a non-JSON body for ${operation}; contents withheld`, 'Use the --raw option, where available, to save the response verbatim.'); }
-}
-export async function executeJson(store: StateStore, operation: string,
-  build: (state: State) => HttpRequest, options: Options): Promise<JsonRead> {
-  const prepared = await prepare(store, operation, build, options);
-  if (!prepared) return { exit: Exit.ok };
-  const read = await readJson(prepared.request, operation, options.quiet);
-  return read.value === undefined ? read : { ...read, company: prepared.key };
 }

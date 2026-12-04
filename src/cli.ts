@@ -30,9 +30,12 @@ Start: ra auth status, then ra auth config --help.
 Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.
 Log in once. A data call renews the active company's ID token when it has run out,
 using the saved refresh token. If Oracle no longer renews it, run ra auth login.
-Help/local/dry-run stay offline. Report responses remain verbatim. subjects list and show
-print a curated view of Oracle's metadata (subjects list --raw for the verbatim body).
+Help/local/dry-run stay offline. Report responses remain verbatim. subjects list, find
+and show print a curated view of Oracle's subject metadata. That metadata and the
+locations and revenuecenters lookup lists are saved per company for a week (--refresh
+fetches them again; subjects list --raw gives the metadata verbatim).
 subjects query returns the requested column names, then Oracle's rows unchanged.
+To query data, start with ra subjects --help.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);

@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { AuthClient } from './auth.js';
 import { StateStore, companyKey, tokenSummary, type AuthConfig, type TokenSet } from './state.js';
+import { dropSaved } from './metadata.js';
 import { CliError, Exit, localResult } from './output.js';
 
 // A call needs an ID token that outlives it. Oracle issues short-lived ID tokens, so the
@@ -42,6 +43,7 @@ export function registerCompanies(root: Command, store: StateStore): void {
         if (registry.pending?.auth.orgName && registry.pending.auth.authUrl && companyKey(registry.pending.auth) === key) delete registry.pending;
         if (registry.activeCompany === key) registry.activeCompany = null;
       });
+      await dropSaved(store.directory, key);
       localResult('company delete', { deleted: key, activeCompany: (await store.loadCompanies()).activeCompany });
     });
 }
@@ -67,6 +69,8 @@ export async function loginCompany(store: StateStore, password: string | undefin
     registry.companies[key] = { schemaVersion: 1, auth, tokens };
     registry.activeCompany = key; delete registry.pending; savedKey = key;
   });
+  // A new login may be a different user, who may see other subjects and locations.
+  if (!alreadyStored) await dropSaved(store.directory, savedKey);
   const registry = await store.loadCompanies();
   return { saved: !alreadyStored, alreadyStored, company: savedKey, activeCompany: registry.activeCompany,
     ...(alreadyStored ? { message: 'A token is already saved for this company/environment and username. No login request was sent; active company was not changed. Use company select with the exact key to use it.' } : {}),

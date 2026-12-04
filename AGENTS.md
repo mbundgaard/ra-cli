@@ -7,8 +7,10 @@ on any other project. Terms: reports (RA portal), subjects (iQuery), saved queri
 iQuery calls reports). No live APIs are
 called merely to validate code; get explicit account, location/date and operation scope.
 
-- Keep scope small: authentication, companies, renewal and subjects (see docs/SUBJECTS.md
-  before adding query features). Report work is paused by the owner (2026-12-04) pending a
+- Keep scope small: authentication, companies, renewal and subjects. docs/SUBJECTS.md is the
+  agent-facing guide and must stay true to the commands; docs/SUBJECTS-NOTES.md records the
+  live evidence. A filter rule is only added or changed with live evidence, recorded there.
+  Use the terms noun and verb for the command words. Report work is paused by the owner (2026-12-04) pending a
   rethink towards PDF output: leave the existing `ra reports` commands untouched.
 - Preserve sibling multi-company semantics: exact keys, staged config, duplicate-safe login,
   pinned selection, locked atomic persistence and complete recovery after rename failures.

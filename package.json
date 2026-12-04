@@ -2,7 +2,7 @@
   "name": "@muneris/ra-cli",
   "version": "0.1.0-dev.0",
   "private": true,
-  "description": "Oracle Reporting and Analytics portal CLI: multi-company authentication and report foundation",
+  "description": "Oracle Reporting and Analytics CLI: multi-company authentication, iQuery subject queries and RA report foundation",
   "type": "module",
   "license": "MIT",
   "bin": { "ra": "bin/ra.js" },
