@@ -18,21 +18,31 @@ considered later rather than coupling three existing CLIs during this experiment
 
 - auth.ts: iQuery client registration, Oracle cookie jar, PKCE, ID-token login/refresh.
 - state.ts: RA-only company registry, validation, fixed paths, locks and atomic recovery.
-- companies.ts: exact-key commands, duplicate login and scheduled maintenance.
+- companies.ts: exact-key commands, duplicate login and renewal when needed.
 - cli.ts: small auth/company command surface and local version.
 - execute.ts: validate first, pin company, maintain due profiles, build bearer request.
+  executeRead delivers verbatim; executeJson returns parsed JSON for a local summary;
+  pinCompany, openSession and readJson are the same steps for a command that makes two reads.
 - reports.ts: numeric definitions, filter configuration, explicit single-section generation.
-- responses.ts: byte-preserving inline/file delivery with private storage.
+- subjects.ts: curated iQuery subject list and per-subject columns from metadata,
+  including the omitted-column policy, and the query command. See SUBJECTS.md.
+- query.ts: query syntax, checks against the curated subject, Oracle request body.
+- responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
+  puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.
-- output.ts: local output and exit codes.
+- output.ts: local output and exit codes. tableResult prints one record per line.
 - scripts/iquery-smoke.mjs: unpackaged cross-API development probe.
 
 The package is private and has no publish workflow, update checker, feedback service,
-remote setup or release automation. No iQuery CLI is created by this scaffold.
+remote setup or release automation. iQuery subjects are part of this CLI; there is no
+separate iQuery CLI and no runtime dependency on another project.
 
 ## Contracts
 
-Local output is JSON. Data/error bodies remain opaque bytes. Keep parameter files byte-exact
+Local output is JSON. Data/error bodies remain opaque bytes, except that `subjects list`
+and `subjects show` parse Oracle's metadata and print a curated view (`subjects list --raw`
+keeps it verbatim), and `subjects query` adds the requested column names around Oracle's
+unchanged rows. Keep parameter files byte-exact
 including unknown fields and large integers. No implicit dates, locations, endpoint discovery
 or multi-section calls. Server-side permissions are not inferred from HTTP success elsewhere.
 

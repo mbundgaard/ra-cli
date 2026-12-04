@@ -18,7 +18,7 @@ try {
   runNpm(['install','--ignore-scripts','--no-audit','--no-fund',path.join(temp,pack.filename)],temp);
   const shim=path.join(temp,'node_modules','.bin',process.platform==='win32'?'ra.cmd':'ra');
   const help=execSync(`"${shim}" --help`,{cwd:temp,encoding:'utf8'});
-  assert.match(help,/reports/);assert.match(help,/company/);assert.match(help,/auth/);
+  assert.match(help,/reports/);assert.match(help,/subjects/);assert.match(help,/company/);assert.match(help,/auth/);
   const version=execSync(`"${shim}" --version`,{cwd:temp,encoding:'utf8'}).trim();
   assert.equal(version,JSON.parse(await readFile(path.join(root,'package.json'),'utf8')).version);
   console.log(`Package allowlist and installed ra shim passed (${pack.files.length} files). No live API or user state used.`);

@@ -7,6 +7,7 @@ import { DEFAULT_CLIENT_ID } from './auth.js';
 import { environments, environment } from './environments.js';
 import { promptPassword } from './password.js';
 import { registerReports } from './reports.js';
+import { registerSubjects } from './subjects.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export function network(command: Command): Command {
@@ -22,27 +23,29 @@ function nonblank(value: string, flag: string): string {
   return value;
 }
 export function createProgram(store = new StateStore(), setExit: (code: number) => void = code => { process.exitCode = code; }): Command {
-  const root = new Command('ra').description('Oracle Reporting and Analytics portal CLI. Initial auth and report foundation, not the licensed BI API or iQuery CLI.')
+  const root = new Command('ra').description('Oracle Reporting and Analytics CLI: authentication, RA portal reports and iQuery subjects. Not the licensed BI API.')
     .version(version).exitOverride().configureOutput({ writeErr: () => {} });
   root.addHelpText('after', `
 Start: ra auth status, then ra auth config --help.
 Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.
-Before network reads, renew due profiles; expired token sets require login.
-Help/local/dry-run stay offline. Data responses remain verbatim.
+Log in once. A data call renews the active company's ID token when it has run out,
+using the saved refresh token. If Oracle no longer renews it, run ra auth login.
+Help/local/dry-run stay offline. Report responses remain verbatim. subjects list and show
+print a curated view of Oracle's metadata (subjects list --raw for the verbatim body).
+subjects query returns the requested column names, then Oracle's rows unchanged.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
   root.command('version').description('[read-only][local] Installed version').action(() => localResult('version', { version, node: process.version }));
-  const auth = root.command('auth').description('Oracle authorization-code + PKCE S256, ID tokens and scheduled company renewal');
+  const auth = root.command('auth').description('Oracle authorization-code + PKCE S256, ID tokens and renewal when needed');
   const status = async () => {
     const registry = await store.loadCompanies();
     const state = registry.activeCompany ? activeState(registry) : registry.pending ?? emptyState();
     const tokens = tokenSummary(state.tokens);
     localResult('auth status', { configured: !!(state.auth.authUrl && state.auth.clientId && state.auth.orgName && state.auth.username),
       apiConfigured: !!state.auth.apiUrl, configPath: store.file,
-      state: !tokens.hasIdToken ? 'no-tokens' : tokens.expired === undefined ? 'unknown-expiry' : tokens.expired ? 'expired' : tokens.secondsRemaining !== undefined && tokens.secondsRemaining < 300 ? 'expiring-soon' : 'valid', tokens,
-      activeCompany: registry.activeCompany, pendingConfiguration: !!registry.pending,
-      refreshAfter: registry.activeCompany ? registry.companies[registry.activeCompany]?.refreshAfter : undefined, serverValidated: false });
+      state: !tokens.hasIdToken ? 'no-tokens' : tokens.expired === undefined ? 'unknown-expiry' : tokens.expired ? (tokens.hasRefreshToken ? 'renews-on-next-call' : 'expired') : tokens.secondsRemaining !== undefined && tokens.secondsRemaining < 300 ? 'expiring-soon' : 'valid', tokens,
+      activeCompany: registry.activeCompany, pendingConfiguration: !!registry.pending, serverValidated: false });
   };
   auth.action(status);
   auth.command('status').description('[read-only][local] Token presence/expiry, not server-side validation').action(status);
@@ -55,7 +58,7 @@ Help/local/dry-run stay offline. Data responses remain verbatim.
   auth.command('env').description('[read-only][local] List available environment URL presets')
     .action(() => localResult('auth env', { environments }));
   auth.command('config').description('[writes-state][local] Prepare RA login configuration; saved companies/tokens remain unchanged')
-    .option('--env <name>', 'Apply an explicit environment preset (mte5); URL flags override it')
+    .option('--env <name>', 'Apply an explicit environment preset (mte2, mte5); URL flags override it')
     .option('--auth-url <url>', 'Oracle IDM HTTPS origin; overrides the environment preset')
     .option('--api-url <url>', 'RA portal HTTPS origin; overrides the environment preset')
     .option('--username <user>', 'Oracle portal username; case is preserved')
@@ -90,17 +93,17 @@ Help/local/dry-run stay offline. Data responses remain verbatim.
       localResult('auth login', await loginCompany(store, opts.password, username, opts.timeout, opts.quiet,
         opts.interactive ? () => promptPassword() : undefined));
     });
-  network(auth.command('refresh').description('[writes-state][network] Renew all unexpired company profiles now; persist rotations separately'))
-    .addHelpText('after', '\nExplicit refresh bypasses cooldown but never renews expired tokens.\nSuccess schedules +24 hours; failure +1 hour while retaining valid tokens.\nNo daemon or retries. Active selection is unchanged.\n')
+  network(auth.command('refresh').description('[writes-state][network] Renew every saved company now; persist rotations separately'))
+    .addHelpText('after', '\nNormally unnecessary: a data call renews the active company when its ID token has run out.\nThis renews every saved company now, including ones whose ID token has expired.\nA failed renewal keeps the saved tokens. No schedule, daemon or retries.\nActive selection is unchanged.\n')
     .action(async opts => {
-      const companies = await refreshCompanies(store, false, opts.timeout, opts.quiet);
+      const companies = await refreshCompanies(store, undefined, opts.timeout, opts.quiet);
       setExit(companies.find(result => result.code)?.code ?? (companies.length ? Exit.ok : Exit.noTokens));
       localResult('auth refresh', { companies, activeCompany: (await store.loadCompanies()).activeCompany, configPath: store.file });
     });
   auth.command('logout').description('[writes-state][local] Remove active-company tokens only; no Oracle revocation').action(async () => {
     await store.mutateCompanies(async registry => {
       const profile = registry.activeCompany ? activeState(registry) : registry.pending;
-      if (profile) { delete profile.tokens; if ('refreshAfter' in profile) delete profile.refreshAfter; }
+      if (profile) delete profile.tokens;
     });
     localResult('auth logout', { cleared: true, configPath: store.file });
   });
@@ -119,6 +122,7 @@ Help/local/dry-run stay offline. Data responses remain verbatim.
       localResult('auth restore', { restored: true, configPath: store.file });
     });
   registerReports(root, store, setExit);
+  registerSubjects(root, store, setExit);
   return root;
 }
 export async function main(argv = process.argv, store = new StateStore()): Promise<number> {

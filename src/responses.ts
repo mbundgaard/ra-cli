@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Writable } from 'node:stream';
+import { Transform, Writable } from 'node:stream';
 import { requestInto, httpExit, type HttpRequest } from './transport.js';
 import { stateDirectory } from './state.js';
 import { CliError, Exit } from './output.js';
@@ -95,9 +95,41 @@ export class ResponseCollector extends Writable {
   }
 }
 
+// Adds the column names the caller asked for to a successful row result, without parsing
+// or changing Oracle's rows: {"columns":[...],"rows":<Oracle's bytes>}. Only a 2xx body
+// that starts with a JSON array is wrapped; an empty 2xx body becomes "rows":[]. Any
+// other body, and every non-2xx response, passes through verbatim.
+export class ColumnFrame {
+  applied = false;
+  constructor(private readonly columns: readonly string[]) {}
+  transform(status: number): Transform | undefined {
+    if (status < 200 || status >= 300) return undefined;
+    const prefix = Buffer.from(`{"columns":${JSON.stringify(this.columns)},"rows":`);
+    const held: Buffer[] = [];
+    let state: 'pending' | 'wrapped' | 'plain' = 'pending';
+    const frame = this;
+    return new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        if (state !== 'pending') { done(null, chunk); return; }
+        const first = chunk.find(byte => byte !== 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d);
+        if (first === undefined) { held.push(chunk); done(); return; }
+        state = first === 0x5b ? 'wrapped' : 'plain';
+        if (state === 'wrapped') { frame.applied = true; this.push(prefix); }
+        for (const earlier of held) this.push(earlier);
+        done(null, chunk);
+      },
+      flush(done) {
+        if (state === 'pending') { frame.applied = true; this.push(prefix); this.push('[]'); }
+        if (state !== 'plain') this.push('}\n');
+        done();
+      },
+    });
+  }
+}
+
 // The one data-response boundary for current and future task areas. Output-mode
 // switches, agent detection, token persistence and response interpretation do not belong here.
-export async function deliverResponse(input: HttpRequest, operation: string, baseDirectory = stateDirectory(), quiet = false): Promise<number> {
+export async function deliverResponse(input: HttpRequest, operation: string, baseDirectory = stateDirectory(), quiet = false, frame?: ColumnFrame): Promise<number> {
   const collector = new ResponseCollector(baseDirectory);
   const cancellation = new AbortController();
   const cancel = () => cancellation.abort();
@@ -105,7 +137,7 @@ export async function deliverResponse(input: HttpRequest, operation: string, bas
   const signal = input.signal ? AbortSignal.any([input.signal, cancellation.signal]) : cancellation.signal;
   let published = false;
   try {
-    const response = await requestInto({ ...input, signal }, collector);
+    const response = await requestInto({ ...input, signal }, collector, frame ? status => frame.transform(status) : undefined);
     signal.throwIfAborted();
     const delivery = await collector.complete();
     signal.throwIfAborted();
@@ -115,7 +147,9 @@ export async function deliverResponse(input: HttpRequest, operation: string, bas
     const output = delivery.kind === 'inline' ? delivery.body : JSON.stringify({
       delivery: 'file', path: delivery.path, uri: delivery.uri, bytes: delivery.bytes,
       lines: delivery.lines, sha256: delivery.sha256, httpStatus: response.status,
-      description: `Large Oracle RA response for ${operation}, saved verbatim.`,
+      description: frame?.applied
+        ? `Large Oracle RA result for ${operation}: the requested column names, then Oracle's rows unchanged.`
+        : `Large Oracle RA response for ${operation}, saved verbatim.`,
       instructions: 'Filter, aggregate, or read selected portions of this file instead of loading it all into context. Keep it private and delete it when no longer needed.',
     }) + '\n';
     try {

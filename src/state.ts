@@ -13,7 +13,7 @@ export interface TokenSet {
 }
 // Builders consume a single RA profile, never the company registry.
 export interface State { schemaVersion: 1; auth: AuthConfig; tokens?: TokenSet }
-export interface Company extends State { refreshAfter?: string }
+export type Company = State;
 export interface CompanyState {
   schemaVersion: 2; product: 'ra'; activeCompany: string | null;
   companies: Record<string, Company>; pending?: State;
@@ -71,9 +71,6 @@ export function companyKey(auth: AuthConfig): string {
   if (!auth.orgName?.trim() || !auth.authUrl) throw new CliError(Exit.notConfigured, 'Enterprise shortname and auth URL are required to identify a RA company');
   return `${auth.orgName}@${new URL(baseUrl(auth.authUrl)).hostname.toLowerCase()}`;
 }
-function scheduleLegacy(profile: Company): void {
-  if (profile.tokens && profile.refreshAfter === undefined) profile.refreshAfter = new Date(Date.parse(profile.tokens.obtainedAt) + DAY).toISOString();
-}
 export function validateCompanies(value: unknown): CompanyState {
   if (!object(value)) fail('Invalid RA company state');
   // New product: no untagged legacy import. BI and RA profile shapes overlap.
@@ -85,8 +82,10 @@ export function validateCompanies(value: unknown): CompanyState {
     const { refreshAfter, ...snapshot } = item;
     const profile = validateState(snapshot);
     if (companyKey(profile.auth) !== key) fail('Company key does not match its enterprise shortname/auth hostname');
+    // Retired: renewal is no longer scheduled. Files saved by earlier builds may still
+    // carry the field; it is accepted and dropped on the next save.
     if (refreshAfter !== undefined && (typeof refreshAfter !== 'string' || !timestamp(refreshAfter))) fail('Invalid refreshAfter timestamp');
-    scheduleLegacy(item as unknown as Company);
+    delete item.refreshAfter;
   }
   if (value.activeCompany !== null && !Object.hasOwn(value.companies, value.activeCompany as string)) fail('Active company is absent from the registry');
   if (value.pending !== undefined) validateState(value.pending);
@@ -97,9 +96,7 @@ export function activeState(registry: CompanyState): Company {
   return registry.companies[registry.activeCompany]!;
 }
 function configurationState(registry: CompanyState): State {
-  const profile = registry.pending ?? (registry.activeCompany ? activeState(registry) : emptyState());
-  const { refreshAfter: _schedule, ...state } = profile as Company;
-  return state;
+  return { ...(registry.pending ?? (registry.activeCompany ? activeState(registry) : emptyState())) };
 }
 export class StateStore {
   readonly file: string;
@@ -117,9 +114,8 @@ export class StateStore {
     validateState(state);
     const registry = await this.loadCompanies();
     if (state.auth.orgName && state.auth.authUrl) {
-      const key = companyKey(state.auth), profile: Company = { ...state };
-      scheduleLegacy(profile);
-      registry.companies[key] = profile;
+      const key = companyKey(state.auth);
+      registry.companies[key] = { ...state };
       registry.activeCompany = key; delete registry.pending;
     } else registry.pending = state;
     await this.saveCompanies(registry);
@@ -156,14 +152,12 @@ export class StateStore {
       if (registry.pending || !registry.activeCompany) {
         validateState(state);
         if (state.auth.orgName && state.auth.authUrl) {
-          const key = companyKey(state.auth), profile: Company = { ...state };
-          scheduleLegacy(profile);
-          registry.companies[key] = profile; registry.activeCompany = key; delete registry.pending;
+          const key = companyKey(state.auth);
+          registry.companies[key] = { ...state }; registry.activeCompany = key; delete registry.pending;
         } else registry.pending = state;
       } else {
         if (companyKey(state.auth) !== registry.activeCompany) throw new CliError(Exit.usage, 'Use auth config/login to change company identity');
-        const prior = registry.companies[registry.activeCompany]!;
-        registry.companies[registry.activeCompany] = { ...state, ...(prior.refreshAfter ? { refreshAfter: prior.refreshAfter } : {}) };
+        registry.companies[registry.activeCompany] = state;
       }
       return result;
     });
@@ -178,6 +172,6 @@ export function tokenSummary(tokens?: TokenSet, now = Date.now()) {
 }
 export function bearerToken(state: State): string {
   if (!state.tokens?.idToken) throw new CliError(Exit.noTokens, 'No RA ID token saved; run ra auth login');
-  if (tokenSummary(state.tokens).expired) throw new CliError(Exit.auth, 'RA ID token expired; run ra auth login');
+  if (tokenSummary(state.tokens).expired) throw new CliError(Exit.auth, 'RA ID token expired and could not be renewed', 'Try again. If renewal keeps failing, run ra auth login.');
   return state.tokens.idToken;
 }

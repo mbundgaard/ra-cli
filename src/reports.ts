@@ -12,7 +12,7 @@ function prefix(state: State): string {
   if (!state.auth.orgName || !/^[A-Za-z0-9_-]+$/.test(state.auth.orgName)) throw new CliError(Exit.usage, 'Enterprise shortname must contain only letters, numbers, underscores or hyphens');
   return `/${state.auth.orgName}/reports/v1/reports`;
 }
-function options(command: Command): Command {
+export function readOptions(command: Command): Command {
   return command.option('--dry-run', 'Validate and show method/URL without network or renewal')
     .option('--quiet', 'Suppress HTTP diagnostics')
     .option('--timeout <seconds>', 'Positive timeout, at most 300 seconds', value => {
@@ -35,19 +35,19 @@ export async function readParameters(file: string): Promise<string> {
 export function registerReports(root: Command, store: StateStore, setExit: (code: number) => void): void {
   const reports = root.command('reports').description('RA portal reports, not saved iQuery report IDs');
   reports.addHelpText('after', '\nExamples:\n  ra reports show 50\n  ra reports filters 50\n  ra reports run 50 --section 12209 --parameters ./parameters.json --dry-run\nOnly one section is run. Supply exact authorized date/location parameters; no All/today defaults.\nNo report listing endpoint is assumed. Data and errors remain verbatim.\n');
-  options(reports.command('show <id>').description('[read-only][network] Fetch a numeric report definition'))
+  readOptions(reports.command('show <id>').description('[read-only][network] Fetch a numeric report definition'))
     .action(async (value: string, opts: Options) => {
       const reportId = id(value);
       setExit(await executeRead(store, 'reports show', state => apiRequest(state, `${prefix(state)}/${reportId}`, undefined, opts.timeout), opts));
     });
-  options(reports.command('filters <id>').description('[read-only][network] Fetch report filter configuration'))
+  readOptions(reports.command('filters <id>').description('[read-only][network] Fetch report filter configuration'))
     .option('--context <context>', 'myreports or checksearch', 'myreports')
     .action(async (value: string, opts: Options & { context: string }) => {
       const reportId = id(value);
       if (!['myreports', 'checksearch'].includes(opts.context)) throw new CliError(Exit.usage, 'Context must be myreports or checksearch');
       setExit(await executeRead(store, 'reports filters', state => apiRequest(state, `${prefix(state)}/filters/${opts.context}/${reportId}`, undefined, opts.timeout), opts));
     });
-  options(reports.command('run <id>').description('[read-only][network] Generate exactly one RA report section with explicit parameters'))
+  readOptions(reports.command('run <id>').description('[read-only][network] Generate exactly one RA report section with explicit parameters'))
     .requiredOption('--section <id>', 'Report section ID from the definition')
     .requiredOption('--parameters <file>', 'Exact JSON request object; forwarded unchanged')
     .action(async (value: string, opts: Options & { section: string; parameters: string }) => {

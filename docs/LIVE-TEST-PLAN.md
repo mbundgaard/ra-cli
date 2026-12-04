@@ -19,6 +19,12 @@ Do not expand features until these narrow milestones are verified.
 8. Configure/select a second company only when authorized; verify state separation. Mock
    coverage of multi-company isolation is not permission to query other companies live.
 
-Current live evidence is limited to the prior Python proof of iQuery report-list/metadata
-and RA report-definition access. The TypeScript scaffold and renewal behavior are not live-verified.
+Status 2026-12-04, one MTE2 company, through the TypeScript CLI: steps 1 and 2 passed.
+Step 3 passed before and after ID-token expiry, with no password; each refresh returned a
+new refresh token and it was persisted. The ID token lasts 15 minutes; the refresh token's
+lifetime is not known.
+Step 4's metadata read passed through `ra subjects list` and `show`. Step 5 passed once
+through `ra subjects query` (one daily-total subject, one business date, no location
+filter); figures were not reconciled. Steps 6 and 7 are paused with the report work.
+Step 8 is not done.
 Keep all live query files/results outside the repository; never commit credentials or tenant data.

@@ -4,17 +4,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';
 import { setup, tokens } from './helpers.mjs';
-import { DAY, HOUR } from '../dist/state.js';
 import { refreshCompanies } from '../dist/companies.js';
 import { ResponseCollector, INLINE_MAX_BYTES } from '../dist/responses.js';
 import { executeRead, apiRequest } from '../dist/execute.js';
 
 test('save failure after refresh retains full registry recovery; no second auth attempt',async t=>{
   const s=await setup(t,(_,res)=>res.end(JSON.stringify({id_token:'rotated-id',refresh_token:'rotated-refresh',expires_in:3600})));
-  await s.store.mutate(async p=>{p.tokens=tokens();});
-  await s.store.mutateCompanies(async r=>{r.companies[r.activeCompany].refreshAfter=new Date(Date.now()-HOUR).toISOString();});
+  // The ID token has run out, so a call for this company renews it.
+  await s.store.mutate(async p=>{p.tokens={...tokens(),obtainedAt:'2000-01-01T00:00:00.000Z'};});
+  const key=(await s.store.loadCompanies()).activeCompany;
   t.mock.method(fs,'rename',async()=>{throw Error('synthetic disk failure');});syncBuiltinESMExports();
-  try{await assert.rejects(refreshCompanies(s.store,true,30,true),e=>e.exitCode===12);}
+  try{await assert.rejects(refreshCompanies(s.store,key,30,true),e=>e.exitCode===12);}
   finally{t.mock.restoreAll();syncBuiltinESMExports();}
   assert.equal(s.calls.length,1);
   const file=(await fs.readdir(s.directory)).find(n=>n.endsWith('.tmp'));assert.ok(file);

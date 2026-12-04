@@ -12,9 +12,14 @@ untagged legacy files, unknown fields and malformed state are rejected, not rese
 - Auth: `https://ors-idm.mte5.oraclerestaurants.com`
 - API: `https://simphony-home.mte5.oraclerestaurants.com`
 
-The user's stated MTE5 provisioning is sufficient to select this preset. If the
+`auth config --env mte2` sets:
+
+- Auth: `https://ors-idm.mte2.oraclerestaurants.com`
+- API: `https://simphony-home.mte2.oraclerestaurants.com`
+
+The user's stated MTE2 or MTE5 provisioning is sufficient to select that preset. If the
 provisioning environment is unspecified or unsupported, ask for the sign-in and
-post-login portal URLs instead of guessing. Only MTE5 is currently included.
+post-login portal URLs instead of guessing. Only MTE2 and MTE5 are currently included.
 
 Explicit `--auth-url` and `--api-url` flags override the preset, independently and
 regardless of argument order. Both concrete URLs are persisted, not derived again
@@ -54,18 +59,55 @@ and selects the company. Failed login preserves prior profiles and selection. Sa
 unexpired duplicate login reports saved credentials without another Oracle call or
 changing selection. To replace configuration, deliberately log out/select as help describes.
 
-Before a data call, the selected key is pinned. All due saved companies are maintained:
+## Renewal
 
-- Success schedules renewal +24 hours.
-- Failure schedules +1 hour while retaining still-valid credentials.
-- Known-expired token sets are removed without attempting renewal; configuration remains.
+Owner policy, 2026-12-04: renew only when needed. There is no schedule, no timer and no
+tracking of how old the saved login is.
+
+Before a data call, the selected company key is pinned. If that company's ID token has
+less than a minute left, it is renewed once with the saved refresh token, and the call
+then runs with the new ID token. Oracle's ID token lasts 15 minutes, so this happens at
+most once per 15 minutes of use. Nothing else is renewed: other saved companies are not
+touched until they are the company in use.
+
+- Success saves the returned ID token and refresh token.
+- If Oracle does not renew, the saved tokens are kept, no data request is sent, and the
+  user is told to log in again (see below). The next call tries once more.
+- Saved tokens are never removed because an ID token expired. Only `auth logout`,
+  `company delete`, a new login or `auth restore` replace or remove them.
 - Unknown expiry is retained and never guessed or automatically renewed.
-- Explicit `auth refresh` bypasses schedules but still does not renew expired tokens.
-- No daemon and no data retry after 401. The original response is delivered.
+- Explicit `auth refresh` renews every saved company now. It is never required.
+- No data retry after 401. The original response is delivered.
 
-These match sibling policy. They are not inferred from RA token lifetimes; live expiry
-metadata should be reviewed before relying on unattended RA use. Tokens shorter-lived
-than the renewal schedule can expire and require login under this policy.
+Observed live on MTE2, 2026-12-04:
+
+- The ID token's own `exp` claim is 900 seconds after `iat`, matching `expires_in`.
+- A read sent 32 seconds after that expiry was refused with HTTP 401.
+- A refresh sent after the ID token had expired returned HTTP 200, and the following read
+  succeeded without a login.
+- Each refresh returned a different refresh token.
+- A refresh token left unused for 11 hours 49 minutes was still accepted: the next data
+  call renewed (HTTP 200) and ran without a login. This is the longest idle period
+  tested so far.
+
+Not known: how long a refresh token lives. The export backend's working theory is about
+24 hours, from connections that failed when first used a day or more after their last
+renewal. Oracle's answer to an expired refresh token has not been observed, so a refused
+renewal is reported and the saved tokens are kept rather than classified and deleted.
+
+### After an idle period
+
+If the CLI is left unused until the refresh token has lapsed, the next data call cannot
+renew and the user logs in again. That is accepted behaviour, not a fault to work around.
+Do not add scheduled or proactive renewal.
+
+- Oracle answers but does not renew: exit 9, `Oracle did not renew the saved login`,
+  with the hint `Run ra auth login.` No data request is sent.
+- Oracle cannot be reached: exit 10, `Could not reach Oracle to renew the saved login`.
+  This is not a reason to log in again.
+
+State files written by earlier builds may contain a `refreshAfter` field from the retired
+schedule. It is accepted, ignored and dropped on the next save.
 
 Auth mutations are locked and persisted atomically. Each company's rotation is persisted
 before advancing to another. A complete recovery file survives rename failure; do not

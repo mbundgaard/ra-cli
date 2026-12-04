@@ -22,7 +22,10 @@ export function validateUrl(input: string): URL {
 
 // Shared HTTP plumbing. Decoding is transport processing, never JSON interpretation.
 // The caller's sink controls storage; data calls never accumulate the entire body here.
-export async function requestInto(input: HttpRequest, sink: Writable): Promise<Omit<HttpResponse, 'body'>> {
+// An optional frame may add bytes around the decoded body once the status is known.
+// It must pass the body's own bytes through unchanged.
+export async function requestInto(input: HttpRequest, sink: Writable,
+  frame?: (status: number) => Transform | undefined): Promise<Omit<HttpResponse, 'body'>> {
   const url = validateUrl(input.url);
   const timeout = input.timeoutMs ?? 30_000;
   if (!Number.isFinite(timeout) || timeout <= 0) throw new CliError(Exit.usage, 'Timeout must be positive');
@@ -50,8 +53,9 @@ export async function requestInto(input: HttpRequest, sink: Writable): Promise<O
     else if (encoding === 'deflate') decoder = createInflate();
     else if (encoding === 'br') decoder = createBrotliDecompress();
     else if (encoding && encoding !== 'identity') throw new Error('Unsupported content encoding');
-    if (decoder) await pipeline(res, decoder, sink, { signal: input.signal });
-    else await pipeline(res, sink, { signal: input.signal });
+    const framing = frame?.(res.statusCode ?? 0);
+    const stages = [decoder, framing].filter((stage): stage is Transform => stage !== undefined);
+    await pipeline([res, ...stages, sink], { signal: input.signal });
     return { status: res.statusCode ?? 0, headers: res.headers };
   } catch (error) {
     req.destroy(); sink.destroy(); throw error;

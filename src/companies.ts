@@ -1,11 +1,15 @@
 import type { Command } from 'commander';
 import { AuthClient } from './auth.js';
-import { StateStore, companyKey, tokenSummary, DAY, HOUR, type Company, type AuthConfig } from './state.js';
+import { StateStore, companyKey, tokenSummary, type AuthConfig, type TokenSet } from './state.js';
 import { CliError, Exit, localResult } from './output.js';
 
-export function clearExpired(profile: Company, now = Date.now()): boolean {
-  if (tokenSummary(profile.tokens, now).expired !== true) return false;
-  delete profile.tokens; delete profile.refreshAfter; return true;
+// A call needs an ID token that outlives it. Oracle issues short-lived ID tokens, so the
+// company in use has its token renewed with the saved refresh token once it has less
+// than this left.
+export const BEARER_MARGIN = 60_000;
+function bearerUsable(tokens: TokenSet, now: number): boolean {
+  const { expiresAt } = tokenSummary(tokens, now);
+  return expiresAt === undefined || Date.parse(expiresAt) - now > BEARER_MARGIN;
 }
 export function registerCompanies(root: Command, store: StateStore): void {
   const company = root.command('company').description('[local] List, select and delete saved company profiles; no Oracle discovery');
@@ -14,7 +18,7 @@ export function registerCompanies(root: Command, store: StateStore): void {
     localResult('company list', { activeCompany: registry.activeCompany, companies: Object.entries(registry.companies).map(([key, profile]) => ({
       key, active: key === registry.activeCompany, companyCode: profile.auth.orgName,
       authUrl: profile.auth.authUrl, apiUrl: profile.auth.apiUrl, username: profile.auth.username,
-      tokens: tokenSummary(profile.tokens), refreshAfter: profile.refreshAfter,
+      tokens: tokenSummary(profile.tokens),
     })) });
   });
   company.command('status').description('[read-only][local] Active saved company, without tokens or network').action(async () => {
@@ -60,7 +64,7 @@ export async function loginCompany(store: StateStore, password: string | undefin
     const suppliedPassword = password ?? (requestPassword ? await requestPassword() : undefined);
     if (!suppliedPassword) throw new CliError(Exit.usage, 'Use --interactive or supply --password');
     const tokens = await new AuthClient(timeout * 1000, quiet).login(auth, suppliedPassword);
-    registry.companies[key] = { schemaVersion: 1, auth, tokens, refreshAfter: new Date(Date.now() + DAY).toISOString() };
+    registry.companies[key] = { schemaVersion: 1, auth, tokens };
     registry.activeCompany = key; delete registry.pending; savedKey = key;
   });
   const registry = await store.loadCompanies();
@@ -68,38 +72,37 @@ export async function loginCompany(store: StateStore, password: string | undefin
     ...(alreadyStored ? { message: 'A token is already saved for this company/environment and username. No login request was sent; active company was not changed. Use company select with the exact key to use it.' } : {}),
     configPath: store.file, tokens: tokenSummary(registry.companies[savedKey]?.tokens) };
 }
-export interface RefreshResult { company: string; status: string; code?: number; refreshAfter?: string }
-// One attempt per eligible profile, under the same lock as select/delete/login.
-// Each result is persisted before proceeding; persistence failure escapes immediately.
-export async function refreshCompanies(store: StateStore, onlyDue: boolean, timeout = 30, quiet = false): Promise<RefreshResult[]> {
+export interface RefreshResult { company: string; status: string; code?: number }
+// Renewal with the saved refresh token. There is no schedule and nothing is renewed
+// ahead of need (owner policy):
+//   - Before a data call (inUse is that call's company): only that company, and only if
+//     its ID token has run out. Other saved companies are not touched.
+//   - `auth refresh` (inUse undefined): every saved company, because the user asked.
+// A failed attempt keeps the saved tokens; the caller reports it. An expired ID token
+// never removes saved tokens. One attempt per profile, under the same lock as
+// select/delete/login. Each result is persisted before proceeding; a persistence failure
+// escapes immediately.
+export async function refreshCompanies(store: StateStore, inUse: string | undefined, timeout = 30, quiet = false): Promise<RefreshResult[]> {
   const initial = await store.loadCompanies();
   const results: RefreshResult[] = [];
+  const needed = (tokens: TokenSet | undefined, now: number) => !!tokens && !bearerUsable(tokens, now);
   for (const [key, snapshot] of Object.entries(initial.companies)) {
-    const due = (profile: Company, now: number) => !profile.refreshAfter || Date.parse(profile.refreshAfter) <= now;
-    if (onlyDue && !snapshot.tokens) continue;
-    if (onlyDue && tokenSummary(snapshot.tokens).expired !== true && !due(snapshot, Date.now())) continue;
+    if (inUse !== undefined && (key !== inUse || !needed(snapshot.tokens, Date.now()))) continue;
     const result = await store.mutateCompanies(async registry => {
       const profile = registry.companies[key];
       if (!profile) return { company: key, status: 'deleted' };
       const now = Date.now();
-      if (clearExpired(profile, now)) return { company: key, status: 'expired-cleared', code: Exit.noTokens };
       if (!profile.tokens) return { company: key, status: 'no-tokens', code: Exit.noTokens };
       // Recheck after locking: another invocation may already have renewed it.
-      if (onlyDue && !due(profile, now)) return { company: key, status: 'not-due' };
+      if (inUse !== undefined && !needed(profile.tokens, now)) return { company: key, status: 'not-needed' };
       if (tokenSummary(profile.tokens, now).expired === undefined) return { company: key, status: 'unknown-expiry', code: Exit.auth };
-      let renewed;
-      try { renewed = await new AuthClient(timeout * 1000, quiet).refresh(profile.auth, profile.tokens); }
-      catch (error) {
-        if (clearExpired(profile)) return { company: key, status: 'expired-cleared', code: Exit.noTokens };
-        profile.refreshAfter = new Date(Date.now() + HOUR).toISOString();
-        return { company: key, status: 'failed', code: error instanceof CliError ? error.exitCode : Exit.auth, refreshAfter: profile.refreshAfter };
-      }
-      profile.tokens = renewed; profile.refreshAfter = new Date(Date.now() + DAY).toISOString();
-      return { company: key, status: 'refreshed', refreshAfter: profile.refreshAfter };
+      try { profile.tokens = await new AuthClient(timeout * 1000, quiet).refresh(profile.auth, profile.tokens); }
+      catch (error) { return { company: key, status: 'failed', code: error instanceof CliError ? error.exitCode : Exit.auth }; }
+      return { company: key, status: 'refreshed' };
     });
     results.push(result);
-    if (onlyDue && result.status !== 'not-due' && result.status !== 'deleted' && (result.code || !quiet)) {
-      process.stderr.write(`[auth ${key}] ${result.status}${result.refreshAfter ? `; refreshAfter ${result.refreshAfter}` : ''}\n`);
+    if (inUse !== undefined && result.status !== 'not-needed' && result.status !== 'deleted' && (result.code || !quiet)) {
+      process.stderr.write(`[auth ${key}] ${result.status}\n`);
     }
   }
   return results;

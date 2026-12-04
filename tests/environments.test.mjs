@@ -9,6 +9,9 @@ test('environment listing is local and does not modify configuration', async t =
   const result = await s.run(['auth', 'env']);
   assert.equal(result.code, 0);
   assert.deepEqual(JSON.parse(result.stdout).data.environments.mte5, environments.mte5);
+  assert.deepEqual(JSON.parse(result.stdout).data.environments.mte2, {
+    authUrl: 'https://ors-idm.mte2.oraclerestaurants.com', apiUrl: 'https://simphony-home.mte2.oraclerestaurants.com',
+  });
   assert.equal(await readFile(s.store.file, 'utf8'), before);
   assert.equal(s.calls.length, 0);
 });

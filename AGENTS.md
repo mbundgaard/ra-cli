@@ -1,15 +1,24 @@
 # RaCli agent guide
 
-TypeScript Node 22+ RA portal CLI foundation. Read README.md and docs/ before changes.
-Separate product from BiCli, StsCli, CcCli and the planned IQueryCli. No live APIs are
+TypeScript Node 22+ RA CLI foundation: RA portal reports and iQuery subjects in one CLI
+(owner decision 2026-12-04; there is no separate IQueryCli). Read README.md and docs/
+before changes. Separate product from BiCli, StsCli and CcCli, with no runtime dependency
+on any other project. Terms: reports (RA portal), subjects (iQuery), saved queries (what
+iQuery calls reports). No live APIs are
 called merely to validate code; get explicit account, location/date and operation scope.
 
-- Keep scope small: authentication, companies, renewal, report definitions/filters and one section.
+- Keep scope small: authentication, companies, renewal and subjects (see docs/SUBJECTS.md
+  before adding query features). Report work is paused by the owner (2026-12-04) pending a
+  rethink towards PDF output: leave the existing `ra reports` commands untouched.
 - Preserve sibling multi-company semantics: exact keys, staged config, duplicate-safe login,
-  pinned selection, +24h success/+1h failure scheduling, expired-token cleanup, locked atomic
-  persistence and complete recovery after rename failures.
+  pinned selection, locked atomic persistence and complete recovery after rename failures.
+- Renewal (owner policy 2026-12-04, see docs/AUTHENTICATION.md): renew only when needed. A
+  data call renews the active company's 15-minute ID token when it has run out; if Oracle
+  does not renew, the user logs in again. No schedule, proactive renewal or tracking of
+  login age. Never delete saved tokens because an ID token expired; never ask for a login
+  that a refresh can avoid.
 - Product `ra`; fixed per-user RaCli state. Reject foreign/untagged state. Never load sibling tokens.
-- When the user states MTE5, use `auth config --env mte5`. See `auth env` for known
+- When the user states MTE2 or MTE5, use `auth config --env mte2|mte5`. See `auth env` for known
   presets. If no known environment is supplied, ask for the sign-in and post-login
   portal URLs. Never guess host mappings or send credentials to an inferred host.
   Explicit --auth-url/--api-url override preset values; resolved URLs are persisted.
@@ -26,4 +35,4 @@ called merely to validate code; get explicit account, location/date and operatio
 - No automatic updates/feedback/network on local commands in this scaffold.
 
 Implementation adaptation from MIT-licensed BiCli is intentional. Do not silently merge
-its licensed API endpoints or iQuery command surface into this portal CLI.
+its licensed API endpoints into this CLI.

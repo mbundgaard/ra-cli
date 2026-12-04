@@ -1,5 +1,41 @@
 # RaCli development handoff
 
+## Status update 2026-12-04
+
+This section supersedes anything below that contradicts it.
+
+- **Decision:** subjects (iQuery) live inside RaCli. There is no separate IQueryCli and no
+  runtime dependency on another project. Terms: reports, subjects, saved queries.
+- **Live-verified through TypeScript, one MTE2 company:** login, one refresh shortly
+  before expiry, `ra subjects list`, `ra subjects show <id>`, and one `ra subjects query`
+  (subject 1, two plain columns and one `sum`, one business date, one sort; HTTP 200).
+- **Renewal (owner policy, 2026-12-04, final):** renew only when needed. Before a data
+  call, the company in use has its ID token renewed with the saved refresh token if it
+  has run out. If Oracle does not renew, the user is told to run `ra auth login`. No
+  schedule, six-hour rule, timer, daemon or tracking of login age; do not add any. Saved
+  tokens are never deleted because an ID token expired. This replaces the copied
+  +24 hour schedule and the removal of expired token sets. Live on MTE2: the ID token
+  lasts 15 minutes and is refused with 401 after that; a refresh after expiry returned
+  200 and the read went through without a login; each refresh rotates the refresh token;
+  a refresh token idle for 11 h 49 min was still accepted. The refresh token's lifetime
+  is unknown and nothing depends on it. Details in `docs/AUTHENTICATION.md`.
+- **Reports paused (owner, 2026-12-04):** RA reports will be rethought, ultimately to
+  produce a PDF instead of the current logic. Do no report work, including the live
+  report checks in the procedure below, until the owner restarts it. The existing
+  `ra reports` commands stay as they are, untouched and not live-verified.
+- **Decision:** subject commands parse Oracle's response and print a curated view for an
+  agent, not Oracle's bytes. `financialQuarter`, `financialPeriod` and `financialYear` are
+  never queried and are left out, as in the owner's export backend.
+- **Decision:** no metadata cache. Query results carry the column names taken from the
+  request in the same run, in front of Oracle's rows, which are not parsed or changed.
+- **Fix:** Oracle's load balancer sets a route cookie for a foreign domain on the MTE2
+  sign-in host. `src/auth.ts` now discards such cookies like a browser instead of failing.
+- **New:** `mte2` environment preset, `ra subjects list [--raw]`, `ra subjects show <id>`,
+  `ra subjects query <id>` (columns, date ranges, sort), `src/query.ts`, `src/subjects.ts`,
+  `executeJson` in `src/execute.ts`, and `docs/SUBJECTS.md` with query-building notes.
+- **Next:** lookup-ID filters, location first. See `docs/SUBJECTS.md`.
+- **Committed locally, not pushed:** the changes above.
+
 ## Resume here
 
 The TypeScript scaffold exists and runs at `D:/Source/OracleCli/RaCli`.
@@ -37,10 +73,9 @@ The user describes RA as broadly available without the expensive BI API license,
 but does not want to frame RA as merely a reduced BI product. Treat licensing as
 user-provided context, not a verified entitlement guarantee.
 
-The user explicitly requested **two separate CLIs**, RaCli and IQueryCli, rather than
-one combined public CLI. IQueryCli has not been created. To test common authentication,
-RaCli currently has an unpackaged developer iQuery smoke script. It is not an installed
-`ra iquery` command and does not read another product's saved credentials.
+The user originally requested two separate CLIs, RaCli and IQueryCli. On 2026-12-04 the
+user reversed that: everything stays inside RaCli (see the status update above). The
+unpackaged developer iQuery smoke script remains for query probing only.
 
 ## Workspace and reference projects
 
@@ -114,9 +149,9 @@ update checker, feedback service or release workflow.
 | File | Responsibility |
 | --- | --- |
 | `src/auth.ts` | Public iQuery client registration, PKCE, Oracle cookie jar, ID-token login/refresh |
-| `src/environments.ts` | Verified environment URL presets, currently MTE5 only |
+| `src/environments.ts` | Verified environment URL presets, currently MTE2 and MTE5 |
 | `src/state.ts` | RA-only company registry, validation, fixed paths, locks, atomic recovery |
-| `src/companies.ts` | Company commands, duplicate-safe login, renewal scheduling |
+| `src/companies.ts` | Company commands, duplicate-safe login, renewal on use |
 | `src/password.ts` | Hidden terminal password prompt; cancellation and timeout |
 | `src/cli.ts` | Auth/company command tree and local version |
 | `src/reports.ts` | Definitions, filter configuration, explicit single-section generation |
@@ -189,11 +224,11 @@ from the iQuery client ID.
 ### Renewal and company behavior
 
 - Validate data input before network and pin the active company key.
-- Before API calls, maintain all due profiles under locks.
-- Success schedules +24 hours; failure +1 hour while retaining valid credentials.
-- Known-expired token sets are removed without refresh; configuration is retained.
+- Before API calls, renew under a lock only the company in use, and only when its ID
+  token has run out (see the status update at the top). No schedule.
+- A failed renewal keeps the saved tokens and asks for a login.
 - Unknown expiry is not guessed or automatically renewed.
-- Explicit refresh bypasses cooldown but still does not renew expired tokens.
+- Explicit refresh renews every saved company now.
 - No daemon, automatic login, data retry after 401 or automatic company fallback.
 - Same-user unexpired duplicate login reports saved tokens without changing selection.
 - Config stages changes; failed login leaves saved profiles and active selection intact.
@@ -201,10 +236,8 @@ from the iQuery client ID.
 - A complete recovery copy survives a persistence/rename failure after rotation.
   Do not retry with stale tokens; repair/restore the private recovery copy first.
 
-This renewal schedule follows the sibling policy, not live RA lifetime evidence.
-Review actual token lifetime after login: a token shorter-lived than 24 hours can
-expire before scheduled renewal and require login under this policy. Do not silently
-change the contract; discuss evidence and intended behavior with the user.
+The renewal rules follow the owner's export backend and the live evidence in
+`docs/AUTHENTICATION.md`, no longer the sibling CLIs' +24 hour policy.
 
 ## Verification: exact status at handoff
 
