@@ -14,8 +14,45 @@ BiCli MIT-licensed implementation. They are independent source copies, not runti
 or shared credential stores. Keep fixes aligned intentionally; a shared package can be
 considered later rather than coupling three existing CLIs during this experiment.
 
+## Nouns and guides
+
+The CLI grows noun by noun (owner decision, 2026-12-04). The noun is the first word
+after `ra`, the verb the second. `src/docs.ts` holds the one list of nouns, with each
+noun's status and guide. `ra docs`, the help shown for `ra` without arguments, the README
+table and the changelog all follow that list.
+
+| Status | Meaning |
+| --- | --- |
+| `ready` | Verified against a live system, covered by offline tests, and its guide describes what it does today. |
+| `in-progress` | Being built. Commands may change and are not all verified. |
+| `paused` | Commands exist but are unverified and not being worked on. |
+
+Each noun has two kinds of documentation:
+
+- `docs/<NOUN>.md` is the guide for the agent using the CLI. It ships in the package and
+  is printed by `ra docs <noun>`. It says what to run and what to expect, with examples,
+  and nothing about how the CLI is built. Help texts refer to it as `ra docs <noun>`,
+  never as a file path.
+- Developer notes (protocol, design decisions, live evidence) go in a separate file, for
+  example `docs/SUBJECTS-NOTES.md` and `docs/AUTHENTICATION.md`.
+
+### Adding a noun
+
+1. Add the commands in their own module, with offline tests on synthetic data.
+2. Add the noun to `GUIDES` in `src/docs.ts` with status `in-progress`, and write
+   `docs/<NOUN>.md`. A test fails while a noun has no guide.
+3. Verify the commands against a live system, within the scope the owner has agreed,
+   and record what was and was not verified in the noun's notes file.
+4. Set the status to `ready`, update the row in the README table, and add the noun to
+   the `Unreleased` section of `CHANGELOG.md`.
+
+A noun is not `ready` because its tests pass. It is ready when it has been seen to work
+against Oracle and the guide matches what was seen.
+
 ## Modules
 
+- docs.ts: the list of nouns with their status, and the `docs` command that prints a
+  noun's guide from the installed package.
 - auth.ts: iQuery client registration, Oracle cookie jar, PKCE, ID-token login/refresh.
 - state.ts: RA-only company registry, validation, fixed paths, locks and atomic recovery.
 - companies.ts: exact-key commands, duplicate login and renewal when needed.
@@ -57,5 +94,6 @@ Exit codes: 0 success, 1 unexpected local failure, 6 usage, 7 not configured, 8 
 
 Only synthetic loopback data belongs in tests. Tests must not use a real user's store,
 credentials, captured tenant data, or Oracle endpoints. Package validation checks the actual
-installed npm shim, excludes scripts/tests/source/private fixtures, and runs only help/version.
+installed npm shim, excludes scripts/tests/source/private fixtures, and runs only help,
+version and the guides.
 Passing local tests is not live API verification or proof of other platforms.

@@ -8,6 +8,21 @@ and the customer's configuration; this project makes no licensing guarantee.
 
 This package is private and unpublished. Source repository: https://github.com/mbundgaard/ra-cli (private). No release has been created.
 
+## Nouns
+
+The CLI grows noun by noun. The noun is the first word after `ra`, the verb the second.
+
+| Noun | Status | What it covers | Guide |
+| --- | --- | --- | --- |
+| `auth` | ready | Set up a login, check it, renew it | [docs/AUTH.md](docs/AUTH.md) |
+| `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
+| `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
+| `reports` | in-progress | RA portal reports as PDF; being built, commands will change | [docs/REPORTS.md](docs/REPORTS.md) |
+
+Ready means verified against a live system, with offline tests and a guide that matches.
+`ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
+guide. Changes are recorded per noun in [CHANGELOG.md](CHANGELOG.md).
+
 ## Initial scope
 
 - Company-aware authentication using Oracle authorization code + PKCE and ID tokens.
@@ -158,7 +173,8 @@ the `subjects` verbs with every filter class and aggregate (see
 [docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md) for what was and was not covered), and
 renewal after the 15-minute ID token had expired, without a new login. Not yet
 live-verified: other environments, how long a refresh token lives, report definitions,
-filters and section generation. No figure has been reconciled against Oracle's reports. Report work
-is paused pending a rethink.
+filters and section generation. RaCli sends the query and delivers Oracle's answer; the
+figures are Oracle's and are not checked by the CLI. Report work restarted on 2026-12-04:
+see [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
 
 See [development](docs/DEVELOPMENT.md) and [live test plan](docs/LIVE-TEST-PLAN.md).

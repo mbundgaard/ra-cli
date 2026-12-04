@@ -8,6 +8,7 @@ import { environments, environment } from './environments.js';
 import { promptPassword } from './password.js';
 import { registerReports } from './reports.js';
 import { registerSubjects } from './subjects.js';
+import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export function network(command: Command): Command {
@@ -26,6 +27,10 @@ export function createProgram(store = new StateStore(), setExit: (code: number) 
   const root = new Command('ra').description('Oracle Reporting and Analytics CLI: authentication, RA portal reports and iQuery subjects. Not the licensed BI API.')
     .version(version).exitOverride().configureOutput({ writeErr: () => {} });
   root.addHelpText('after', `
+Guides: ra docs lists them, ra docs <noun> prints one (${GUIDES.map(guide => guide.noun).join(', ')}).
+Read the guide for a noun before using it for the first time. To query data: ra docs subjects.
+${nounSummary()}
+
 Start: ra auth status, then ra auth config --help.
 Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.
 Log in once. A data call renews the active company's ID token when it has run out,
@@ -35,7 +40,6 @@ and show print a curated view of Oracle's subject metadata. That metadata and th
 locations and revenuecenters lookup lists are saved per company for a week (--refresh
 fetches them again; subjects list --raw gives the metadata verbatim).
 subjects query returns the requested column names, then Oracle's rows unchanged.
-To query data, start with ra subjects --help.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -126,6 +130,9 @@ To query data, start with ra subjects --help.
     });
   registerReports(root, store, setExit);
   registerSubjects(root, store, setExit);
+  registerDocs(root);
+  // Every noun's help ends by naming its guide.
+  for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);
   return root;
 }
 export async function main(argv = process.argv, store = new StateStore()): Promise<number> {

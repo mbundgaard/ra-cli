@@ -6,7 +6,7 @@
   "type": "module",
   "license": "MIT",
   "bin": { "ra": "bin/ra.js" },
-  "files": ["bin/", "dist/", "README.md", "LICENSE", "docs/"],
+  "files": ["bin/", "dist/", "README.md", "LICENSE", "CHANGELOG.md", "docs/"],
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc",

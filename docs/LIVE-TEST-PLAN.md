@@ -25,7 +25,7 @@ new refresh token and it was persisted. The ID token lasts 15 minutes; the refre
 lifetime is not known.
 Step 4's metadata read passed through `ra subjects list` and `show`. Step 5 passed
 through `ra subjects query` for daily totals, fixed-period totals, guest checks and
-transaction details, with every filter class; see `SUBJECTS-NOTES.md`. Figures were not
-reconciled. Steps 6 and 7 are paused with the report work.
+transaction details, with every filter class; see `SUBJECTS-NOTES.md`. The figures are
+Oracle's and are not checked. Steps 6 and 7 wait for the report work (see REPORTS-NOTES.md).
 Step 8 is not done.
 Keep all live query files/results outside the repository; never commit credentials or tenant data.

@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { setup } from './helpers.mjs';
+import { createProgram } from '../dist/cli.js';
+import { GUIDES, guideFile, nounSummary } from '../dist/docs.js';
+
+const nouns = () => createProgram().commands.filter(command => command.commands.length > 0).map(command => command.name());
+
+test('every noun has a guide, and every guide belongs to a noun', async () => {
+  assert.deepEqual(GUIDES.map(guide => guide.noun).sort(), nouns().sort());
+  for (const { noun, description } of GUIDES) {
+    const text = await fs.readFile(guideFile(noun), 'utf8');
+    assert.match(text, /^# \S/, noun); assert.match(text, /written for an agent/, noun);
+    assert.ok(description.length > 20 && description.length < 120, noun);
+    // A guide may point to other guides, but only to ones that exist.
+    for (const [, other] of text.matchAll(/ra docs ([a-z]+)/g)) assert.ok(GUIDES.some(guide => guide.noun === other), `${noun} guide names ra docs ${other}`);
+  }
+});
+
+test('the README table and the changelog follow the list of nouns', async () => {
+  const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const changelog = await fs.readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  for (const { noun, status } of GUIDES) {
+    assert.ok(readme.includes(`| \`${noun}\` | ${status} |`), `README row for ${noun}`);
+    assert.ok(readme.includes(`(docs/${noun.toUpperCase()}.md)`), `README guide link for ${noun}`);
+    assert.match(changelog, new RegExp(`^- \`${noun}\`: `, 'm'), `changelog entry for ${noun}`);
+  }
+});
+
+test('docs lists the guides and prints one unchanged, offline', async t => {
+  const s = await setup(t);
+  const list = await s.run(['docs']);
+  assert.equal(list.code, 0, list.stderr);
+  const listed = JSON.parse(list.stdout).data;
+  assert.deepEqual(listed.guides, GUIDES.map(guide => ({ noun: guide.noun, status: guide.status, command: `ra docs ${guide.noun}`, description: guide.description })));
+  assert.deepEqual(Object.keys(listed.statuses).sort(), [...new Set(GUIDES.map(guide => guide.status))].sort());
+  assert.ok(list.stdout.split('\n').some(line => line.startsWith('      { "noun": "subjects", "status": "ready", "command": "ra docs subjects"')));
+  for (const { noun } of GUIDES) {
+    const result = await s.run(['docs', noun]);
+    assert.equal(result.code, 0, result.stderr); assert.equal(result.stderr, '');
+    assert.equal(result.stdout, await fs.readFile(guideFile(noun), 'utf8'));
+  }
+  for (const bad of ['Subjects', 'SUBJECTS-NOTES', '../README', 'version', 'docs', '']) {
+    const result = await s.run(['docs', bad]);
+    assert.equal(result.code, 6, bad); assert.equal(result.stdout, '');
+  }
+  assert.equal(s.calls.length, 0);
+});
+
+test('the help with no arguments, and each noun\'s help, names the guide', async t => {
+  const s = await setup(t);
+  const root = await s.run([]);
+  assert.equal(root.code, 0); assert.equal(root.stdout, (await s.run(['--help'])).stdout);
+  assert.match(root.stdout, /Guides: ra docs lists them, ra docs <noun> prints one \(auth, company, subjects, reports\)\./);
+  assert.equal(nounSummary(), 'Ready for use: auth, company, subjects. Not ready: reports (in-progress).');
+  assert.ok(root.stdout.includes(nounSummary()));
+  for (const noun of nouns()) assert.match((await s.run([noun, '--help'])).stdout, new RegExp(`\\nGuide: ra docs ${noun}\\n`), noun);
+  assert.match((await s.run(['subjects', 'query', '--help'])).stdout, /ra docs subjects/);
+  // No help text points an agent at a file path it may not have.
+  for (const args of [[], ['subjects', '--help'], ['subjects', 'query', '--help'], ['docs', '--help']]) assert.doesNotMatch((await s.run(args)).stdout, /docs\/[A-Z-]+\.md/);
+});
+
+test('every query in the subjects guide is accepted by the query parser', async t => {
+  const s = await setup(t);
+  const guide = await fs.readFile(guideFile('subjects'), 'utf8');
+  const commands = guide.split('\n').filter(line => /^ra subjects query \d/.test(line));
+  assert.ok(commands.length >= 15, `only ${commands.length} examples found`);
+  for (const command of commands) {
+    const args = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2]).slice(1);
+    const result = await s.run([...args, '--dry-run']);
+    assert.equal(result.code, 0, `${command}\n${result.stderr}`);
+  }
+  assert.equal(s.calls.length, 0);
+});

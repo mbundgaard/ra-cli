@@ -19,10 +19,10 @@ This section supersedes anything below that contradicts it.
   200 and the read went through without a login; each refresh rotates the refresh token;
   a refresh token idle for 11 h 49 min was still accepted. The refresh token's lifetime
   is unknown and nothing depends on it. Details in `docs/AUTHENTICATION.md`.
-- **Reports paused (owner, 2026-12-04):** RA reports will be rethought, ultimately to
-  produce a PDF instead of the current logic. Do no report work, including the live
-  report checks in the procedure below, until the owner restarts it. The existing
-  `ra reports` commands stay as they are, untouched and not live-verified.
+- **Reports restarted (owner, 2026-12-04):** a report's result is to be a PDF that
+  resembles the portal's report; Oracle's report JSON is not handed to the agent. Two
+  tracks, parameters first, then rendering. What is known is in `docs/REPORTS-NOTES.md`.
+  The existing `ra reports` commands are the earlier raw ones and are not live-verified.
 - **Decision:** subject commands parse Oracle's response and print a curated view for an
   agent, not Oracle's bytes. `financialQuarter`, `financialPeriod` and `financialYear` are
   never queried and are left out, as in the owner's export backend.

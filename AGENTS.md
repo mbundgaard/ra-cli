@@ -7,11 +7,19 @@ on any other project. Terms: reports (RA portal), subjects (iQuery), saved queri
 iQuery calls reports). No live APIs are
 called merely to validate code; get explicit account, location/date and operation scope.
 
-- Keep scope small: authentication, companies, renewal and subjects. docs/SUBJECTS.md is the
-  agent-facing guide and must stay true to the commands; docs/SUBJECTS-NOTES.md records the
-  live evidence. A filter rule is only added or changed with live evidence, recorded there.
-  Use the terms noun and verb for the command words. Report work is paused by the owner (2026-12-04) pending a
-  rethink towards PDF output: leave the existing `ra reports` commands untouched.
+- The CLI grows noun by noun (noun: first word after `ra`; verb: second). src/docs.ts is
+  the one list of nouns and their status (ready, in-progress, paused). Every noun has an
+  agent-facing guide docs/<NOUN>.md, printed by `ra docs <noun>`; help texts refer to it
+  that way, never as a file path. Follow "Adding a noun" in docs/DEVELOPMENT.md, and keep
+  the README table and CHANGELOG.md in step. A noun is ready only after live verification.
+- Guides must stay true to the commands. Developer notes and live evidence go in separate
+  files (docs/SUBJECTS-NOTES.md, docs/AUTHENTICATION.md). A subject filter rule is only
+  added or changed with live evidence, recorded in docs/SUBJECTS-NOTES.md. 
+- Reports (owner, 2026-12-04): a report's result is a PDF that resembles the portal's report.
+  Oracle's report JSON is report content, not data, and is not handed to the agent. Two
+  tracks, in order: parameters, then rendering. docs/REPORTS-NOTES.md holds what is known,
+  carried over from the owner's SimphonyExport project (read-only reference; no code or
+  runtime dependency from it). Running a report is a live data call: get explicit scope.
 - Preserve sibling multi-company semantics: exact keys, staged config, duplicate-safe login,
   pinned selection, locked atomic persistence and complete recovery after rename failures.
 - Renewal (owner policy 2026-12-04, see docs/AUTHENTICATION.md): renew only when needed. A

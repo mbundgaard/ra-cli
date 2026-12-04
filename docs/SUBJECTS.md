@@ -5,6 +5,9 @@ daily sales totals, tenders, guest checks and so on. You choose the columns, add
 and optionally total the number columns. This guide is written for an agent using the
 `ra` command. The evidence behind each rule is in [SUBJECTS-NOTES.md](SUBJECTS-NOTES.md).
 
+A query runs against the active company and needs a saved login: see `ra docs company`
+and `ra docs auth`.
+
 Subjects are not RA portal reports. Subject IDs and report IDs are unrelated.
 
 ## The four steps
@@ -375,7 +378,7 @@ ra subjects query 41 --columns chkNum,itemName,chkLineCnt,chkLineTtl --filter "b
 | `subject N has no column X` | Wrong name for this subject. | Run `ra subjects show N`, or `ra subjects find X` to see which subjects have it. If it should exist, add `--refresh`. |
 | `"rows":[]` when you expected data | A text value is not exact, an ID is from the wrong list or no longer exists, or there is no data. | Run the query without that filter and copy the value from the result. For an ID, run the lookup with `--refresh`. |
 | `RESOURCE_FETCH_FAILED` from Oracle | A filter Oracle needs is missing, or it cannot apply one. | Add a location filter, remove filters one at a time, or retry once with `--refresh`. |
-| `Oracle did not renew the saved login` | The saved login has lapsed. | Ask the user to run `ra auth login`. |
+| `Oracle did not renew the saved login` | The saved login has lapsed. | Ask the user to run `ra auth login --interactive`. See `ra docs auth`. |
 
 ## What is not possible
 
@@ -385,5 +388,5 @@ ra subjects query 41 --columns chkNum,itemName,chkLineCnt,chkLineTtl --filter "b
 - Joining subjects, or paging through a result. Narrow the query instead.
 - Counting records without naming an aggregatable column.
 
-A result is what Oracle returned for the query. It is not checked against Oracle's own
-reports, and nothing says whether it is complete.
+A result is what Oracle returned for the query. The CLI passes it on and does not check
+the figures.

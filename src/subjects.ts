@@ -212,7 +212,7 @@ Examples:
 The request is checked against the subject's metadata before it is sent. That metadata
 is saved for a week; add --refresh to fetch it again. Query results are never saved or
 reused, and nothing is retried.
-Full guide and more examples: docs/SUBJECTS.md.
+Full guide and more examples: ra docs subjects.
 `;
 
 // Subjects whose name, or any of whose usable column names, contains the text
@@ -283,7 +283,7 @@ queried; show names them under "omitted".
 ${CACHE_HELP}
 
 Seeing a subject does not prove the account may query it. Subject IDs are not RA report IDs.
-Full guide with examples: docs/SUBJECTS.md, and ra subjects query --help.
+The essentials for a query, with examples: ra subjects query --help.
 `);
   cacheOptions(subjects.command('list').description('[read-only][network] List available subjects'))
     .option('--raw', 'Fetch Oracle\'s complete metadata and deliver it verbatim instead of the curated list; never uses the saved copy')

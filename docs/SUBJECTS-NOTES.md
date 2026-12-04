@@ -6,7 +6,7 @@ For developers of RaCli. How to use the commands is in [SUBJECTS.md](SUBJECTS.md
 
 | Term | API | What it is |
 | --- | --- | --- |
-| **Report** | RA portal API, `/{org}/reports/v1/...` | A predefined portal report. Report work is paused. |
+| **Report** | RA portal API, `/{org}/reports/v1/...` | A predefined portal report, delivered as a PDF. Being built; see REPORTS-NOTES.md. |
 | **Subject** | iQuery API, `/query-service/v1/...` | A data set described by metadata. You choose columns and filters. |
 | **Saved query** | iQuery API, `/query-service/v1/reports` | A stored subject query. Oracle calls these "reports"; RaCli does not. Not implemented. |
 
@@ -21,6 +21,10 @@ Owner decisions, 2026-12-04:
 - Subject metadata, and the locations and revenue centres lookup lists, are saved on
   disk per company and reused for a week. This replaced an earlier decision the same day
   to cache nothing. See "Saved reference data" below.
+- RaCli sends the query and delivers Oracle's answer. Whether the figures are right is
+  Oracle's responsibility; RaCli has no means of checking them, and reconciling figures
+  against Oracle's reports is not part of this project. The same goes for how results
+  look for a company with one location or many: it is as Oracle delivers it.
 - RaCli does not model the organisation hierarchy (which revenue centre belongs to which
   location). That belongs to Simphony's own APIs. RaCli only needs the IDs the filters
   take.
@@ -207,11 +211,11 @@ if that failed, with a location ID added.
 ## Limits of the evidence
 
 All live tests ran on 2026-12-04 against one company in the MTE2 environment, mostly for
-one business date, through RaCli. Row counts and ordering were compared; no figure was
-reconciled against Oracle's own reports. Not tested: other environments or Oracle
-versions, more than one location, query results large enough to be saved to a file, a query
-that Oracle rejects after RaCli accepted it, and the subjects listed above as having no
-data.
+one business date, through RaCli. The tests checked that queries are accepted and that
+filters, aggregates and sorting behave as documented, by comparing row counts and
+ordering. Not tested: other environments or Oracle versions, query results large enough
+to be saved to a file, a query that Oracle rejects after RaCli accepted it, and the
+subjects listed above as having no data.
 
 When a rule here turns out wrong for another environment, fix `classify` in
 `src/filters.ts` or the `LOCATION_REQUIRED` table, and record the new evidence here.
