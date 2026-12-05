@@ -2,7 +2,7 @@
 
 > Written by the coordinator on 5 December 2026 and brought in from the workspace's `briefs/` folder. It records what Oracle's page sent in a browser, not what RaCli has sent; see the [research index](../README.md). It was already sanitised: no names, addresses, IDs, tokens or passwords.
 >
-> It is the evidence behind the writes of `api-accounts` (`reset-password`, `update`, `create`, for Business Intelligence accounts). `docs/API-ACCOUNTS-NOTES.md`, "What the writes will need", says what of it is built, what is still only read from the page code, and what is unknown. The part on setting a password from the emailed link belongs to a later noun, `password`.
+> It is the evidence behind the writes of `api-accounts` (`send-details`, `update`, `create`, for Business Intelligence accounts). `docs/API-ACCOUNTS-NOTES.md`, "What the writes will need", says what of it is built, what is still only read from the page code, and what is unknown. The part on setting a password from the emailed link belongs to a later noun, `password`.
 
 A record for building the writes of `api-accounts` and the noun `password`. The owner
 worked in Oracle's portal in a Camoufox browser; the coordinator read the requests the
@@ -144,3 +144,17 @@ mail on another machine has none, so it should.
   choice.
 - Disable, enable, delete; a create that Oracle refuses (a name that exists).
 - Oracle's answer to create, and whether the client ID is there at once.
+
+## Added later the same evening
+
+**"Send details" is not a password reset.** Pressed on an account that already had a
+password, `POST biapiaccounts/sendApiDetails/{userId}` (no body, 200, empty answer)
+produced a mail titled "API Account Details": the account name, the enterprise short
+name, the authentication server, the application server and the client ID, with a
+link to Oracle's documentation. No link to set a password. So the mail with the
+"set password" link was seen only on create. How a password is reset for an account
+that has one is not yet seen; the login page's own "forgot password" is the candidate.
+
+A freshly created account read back at once has its `clientId` and `clientName`, reads
+`isOrgAccessAllowed: false` with `islocationLevel: true` and its `orgLevelId` (it was
+created by level), and holds the ten permissions once each.

@@ -472,25 +472,33 @@ This is the part most easily got wrong.
 The mode of an account as it is must therefore be worked out from `islocationLevel`
 together with `orgLevelId` and `locationIdList`, never from `isOrgAccessAllowed`.
 
-### Send details (`ra api-accounts reset-password`)
-
-Decided with the owner on 2026-12-05: resetting an API account's password is an
-administrator's action, needs a login, and is a verb of this noun. Because it needs a
-login, the command knows the account's email address and tells the user where the mail
-goes. There is no anonymous "request a reset" command. Setting a password from an
-emailed link is the one step without a login and will be its own noun, `password`, with
-one verb, `ra password set`; it is not part of this noun.
+### Send details (`ra api-accounts send-details`)
 
 - Seen: `POST biapiaccounts/sendApiDetails/{userId}`, no body. Answer 200, empty, no
   content type.
+- **Seen: it is not a password reset.** Pressed on an account that already had a
+  password, it produced a mail titled "API Account Details": the account name, the
+  enterprise short name, the authentication server, the application server and the
+  client ID, with a link to Oracle's documentation. No link to set a password, and no
+  password.
 - Read from code: it is the only route in the account page that mails. The button is
   locked while the account is disabled. On success the page says the mail went to the
-  account's address. The page sends `Content-Type: application/json` with it.
-- **Unknown: what the mail holds for an account that already has a password.** The
-  mail that creating sends carries a link to set a password; whether "send details"
-  sends the same link, and so is the reset, has not been seen. Also unknown: whether it
-  ends the present password or the tokens, what a second send does, and how long a
-  link is valid.
+  account's address. The page's call names the content type `application/json`.
+- Unknown: what it mails for an account whose password was never set; what a second
+  send does; whether Oracle limits how often it can be sent.
+
+### Resetting a password: not seen
+
+Decided with the owner on 2026-12-05: resetting an API account's password is an
+administrator's action, needs a login, and will be a verb of this noun,
+`ra api-accounts reset-password`. There is no anonymous "request a reset" command.
+Setting a password from an emailed link is the one step without a login and will be
+its own noun, `password`, with one verb, `ra password set`.
+
+**How a password is reset for an account that has one has not been seen.** "Send
+details" is not it (above). The mail with the link to set a password was seen only
+when an account was created. The account page's code has no other route that mails;
+the login page's own "forgot password" is the candidate. Nothing is built for it.
 
 ### Update (`ra api-accounts update`)
 
@@ -538,8 +546,13 @@ one verb, `ra password set`; it is not part of this noun.
   `hmc.connection.failed`.
 - **Not watched: a create with selected locations**, a create with definitions
   permissions only, and a create Oracle refuses.
-- Unknown: Oracle's answer to a create (it was not kept), and whether the client ID is
-  there at once; what a second create with the same name answers; whether a name is
+- Seen: a new account read back at once has its `clientId` and `clientName`, reads
+  `isOrgAccessAllowed: false` with `islocationLevel: true` and its `orgLevelId`, and
+  holds the ten permissions once each. So Oracle itself works out `islocationLevel` for
+  a new account (the body has no such field), and a by-level account reads the same
+  whether the page made it or changed it.
+- Unknown: Oracle's answer to a create (it was not kept); what a second create with
+  the same name answers; whether a name is
   unique across types; what a `failed` account is and how it comes about. No
   idempotency key exists: a create whose answer did not arrive must be looked for in
   the list, never sent again.
