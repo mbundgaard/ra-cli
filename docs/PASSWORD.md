@@ -106,6 +106,18 @@ Oracle's names; a field Oracle leaves empty is absent. `isDenyListPwdPolicyEnabl
 passed on as Oracle sends it; what it changes has not been established, but its name
 suggests that Oracle refuses passwords from a list of common ones.
 
+## After the password is set
+
+Oracle mails a confirmation to the account's own email address by itself, titled "Your
+password was reset" (seen for an API account, after a reset link). It says that the
+account's password was reset, with the date and time, repeats the account's connection
+details (account name, enterprise short name, authentication server, application server,
+client ID), and tells the reader to reset the password and notify the administrator if
+they did not make the change. It holds no link and no password.
+
+So whoever reads that mailbox learns of every set, also one made with `ra`. Tell the
+user to expect it, so it is not taken for a warning. Nothing needs to be done with it.
+
 ## When it is refused
 
 Errors are on stderr as `{"ok":false,"error":{"code":...,"message":...,"hint":...}}`.

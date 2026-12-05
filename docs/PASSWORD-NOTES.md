@@ -136,12 +136,20 @@ What this establishes:
 - A used link is answered by the validator as a made-up token is on MTE2: 401
   `AUTHORIZATION_INVALID`.
 - No output held the token or a password.
+- After the successful set, Oracle mailed the account's address by itself, without any
+  further request: "Your password was reset". It says the API account's password was
+  reset, with date and time, repeats the connection details (account name, enterprise
+  short name, authentication server, application server, client ID), and says to reset
+  the password and notify the administrator if the reader did not make the change. No
+  link, no password. Seen once, after a reset link, for an API account; whether a set
+  link or a person's account gets the same mail is not known.
 
 Since then the refusal message shows Oracle's sentence beside each key.
 
 ## Not verified
 
-- A "set" link (`reason: set`, after an account is created) through the command.
+- A "set" link (`reason: set`, after an account is created) through the command, and
+  whether Oracle mails a confirmation after it.
 - The hidden prompts on a real terminal: tested with a simulated terminal only. The
   prompt code is the one `auth login --interactive` uses.
 - `--password-stdin` live; it is tested offline only.
