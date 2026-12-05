@@ -28,5 +28,11 @@ No version has been released yet.
   day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar, line, area and scatter
   charts, receipts and journal tapes are drawn; a table too wide for a page is cut into several. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
   file) are removed.
+- `api-activity`: Oracle's log of the calls made to the customer's Simphony APIs. `apis`
+  lists the APIs Oracle keeps a log for; `list` gives the calls in a time window, newest
+  first and one page at a time, narrowed by HTTP method, status code, location text or
+  exact second; `request` and `response` read what one call sent and got back, as preview
+  or, for a long payload, as download, printed or saved with `--out`. All times are UTC.
+  Read only, and nothing is saved but the `--out` file. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.

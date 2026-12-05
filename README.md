@@ -18,6 +18,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
 | `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
 | `reports` | ready | RA portal reports as PDF, with dates, choices and comparisons | [docs/REPORTS.md](docs/REPORTS.md) |
+| `api-activity` | in-progress | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
@@ -32,6 +33,8 @@ guide. Changes are recorded per noun in [CHANGELOG.md](CHANGELOG.md).
 - List and search the iQuery subjects available to the logged-in account, show one
   subject's columns and filters, look up filter IDs, and query a subject with columns,
   aggregates, filters and sort.
+- List the logged calls to the customer's Simphony APIs in a time window, and read the
+  request and response Oracle stored for one call.
 
 No location mapping, journal convenience commands, people administration, or writes. No background worker or automatic login.
 

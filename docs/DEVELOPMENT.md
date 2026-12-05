@@ -91,6 +91,10 @@ against Oracle and the guide matches what was seen.
 - filters.ts: the filter class each column accepts and Oracle's filter objects.
   See SUBJECTS.md for use and SUBJECTS-NOTES.md for the evidence behind every rule.
 - query.ts: query syntax, checks against the curated subject, Oracle request body.
+- api-activity.ts: the four api-activity verbs (apis, list, request, response). GET
+  requests under enterprise/v1/apiactivity only; the page's column preference and debug
+  routes are not built. See API-ACTIVITY.md for use and API-ACTIVITY-NOTES.md for the
+  evidence behind every request form.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
   puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.
