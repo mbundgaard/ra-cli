@@ -17,7 +17,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `auth` | ready | Set up a login, check it, renew it | [docs/AUTH.md](docs/AUTH.md) |
 | `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
 | `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
-| `reports` | in-progress | RA portal reports as PDF; being built, commands will change | [docs/REPORTS.md](docs/REPORTS.md) |
+| `reports` | in-progress | RA portal reports as PDF, for one business date; more parameters to come | [docs/REPORTS.md](docs/REPORTS.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
@@ -27,15 +27,13 @@ guide. Changes are recorded per noun in [CHANGELOG.md](CHANGELOG.md).
 
 - Company-aware authentication using Oracle authorization code + PKCE and ID tokens.
 - Local company list/status/select/delete and auth config/status/show/login/refresh/logout/restore.
-- Read a numeric RA report definition and its filter configuration.
-- Generate one explicitly selected report section from an exact JSON parameter file.
+- List and search the portal's reports, show what a report takes, and run a report for
+  one business date into a PDF.
 - List and search the iQuery subjects available to the logged-in account, show one
   subject's columns and filters, look up filter IDs, and query a subject with columns,
   aggregates, filters and sort.
-- Developer-only iQuery probes, not part of the packaged command surface.
 
-No automatic report discovery, multi-section assembly, location mapping, journal convenience
-commands, people administration, or writes. No background worker or automatic login.
+No location mapping, journal convenience commands, people administration, or writes. No background worker or automatic login.
 
 ## Build and inspect
 
@@ -95,22 +93,34 @@ See [authentication](docs/AUTHENTICATION.md) for renewal, expiry and persistence
 ## Reports
 
 ```sh
-node bin/ra.js reports show 50
-node bin/ra.js reports filters 50
-node bin/ra.js reports filters 118 --context checksearch
-node bin/ra.js reports run 50 --section 12209 --parameters ./parameters.json --dry-run
-node bin/ra.js reports run 50 --section 12209 --parameters ./parameters.json
+node bin/ra.js reports find "daily operations"
+node bin/ra.js reports show 3
+node bin/ra.js reports run 3 --date 2026-01-31
 ```
 
-Report and section IDs are portal IDs, not saved iQuery report IDs. Supply a reviewed
-parameter file for the authorized locations/dates. There are no inferred All/today defaults.
-The CLI validates that the file is a JSON object and forwards its bytes unchanged;
-it does not yet validate each report's parameter semantics or add audit/metrics fields.
-Running a section may create server audit activity but does not edit a report definition.
+A report is one of the portal's predefined reports. `ra` delivers it as a PDF that
+resembles the report in the portal: a contents page, the report's parts laid out as on
+screen, tables with repeated headings, pie and bar charts, wide tables on landscape
+pages. Oracle answers a report with the content of its screen as JSON, which is not data
+to read figures from, so that JSON is never printed. For figures, use subjects.
 
-API responses remain exact decoded bytes, including errors. Up to 16 KiB and 500 lines
-are delivered inline; larger bodies go to a private file with a small stdout receipt.
-Local commands emit JSON envelopes; diagnostics go to stderr. No retries or redirects.
+- `list` gives the report categories, or the reports in one category; `find` searches
+  names and descriptions. The catalogue is saved per company for a week.
+- `show` gives a report's parts and parameters, and whether it can be run today.
+- `run` runs the report for one business date, with every location, revenue centre,
+  order type, menu item and day part included, and saves the PDF in the current folder
+  or at `--out`. It prints a receipt, not the report. `--locale` and `--page` choose
+  number format and paper size.
+
+Choosing specific locations, date ranges and comparisons is not supported yet; a report
+that needs them is refused before anything is run. The guide is
+[docs/REPORTS.md](docs/REPORTS.md); the design and what has been verified are in
+[docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
+
+Other API responses remain exact decoded bytes, including errors. Up to 16 KiB and 500
+lines are delivered inline; larger bodies go to a private file with a small stdout
+receipt. Local commands emit JSON envelopes; diagnostics go to stderr. No retries or
+redirects.
 
 ## Subjects
 
@@ -150,31 +160,16 @@ the other lookup lists are never saved or reused.
 The full guide, with the filter rules and examples for the most used subjects, is
 [docs/SUBJECTS.md](docs/SUBJECTS.md). `ra subjects query --help` carries the essentials.
 
-## Developer iQuery checks
-
-```sh
-node scripts/iquery-smoke.mjs metadata
-node scripts/iquery-smoke.mjs reports
-node scripts/iquery-smoke.mjs query --file ./query.json --dry-run
-node scripts/iquery-smoke.mjs query --file ./query.json
-```
-
-These explicitly use the active RA profile for cross-API foundation testing. Metadata
-access is not query execution. Choose one or two subjects from live metadata and build
-narrow date/location requests. Transactional subjects may need additional filters.
-The script is excluded from the package. It predates `ra subjects` and remains only for
-sending a hand-written request body when investigating Oracle's behaviour.
-
 ## Validation status
 
 Offline tests use synthetic local mocks. Live-verified through this TypeScript CLI on
-2026-12-04, for one MTE2 company: login, one refresh shortly before expiry,
-the `subjects` verbs with every filter class and aggregate (see
-[docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md) for what was and was not covered), and
-renewal after the 15-minute ID token had expired, without a new login. Not yet
-live-verified: other environments, how long a refresh token lives, report definitions,
-filters and section generation. RaCli sends the query and delivers Oracle's answer; the
-figures are Oracle's and are not checked by the CLI. Report work restarted on 2026-12-04:
-see [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
+2026-12-04 and 2026-12-05, for one MTE2 company: login, one refresh shortly before expiry,
+renewal after the 15-minute ID token had expired, without a new login, the `subjects`
+verbs with every filter class and aggregate (see
+[docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md)), and the `reports` verbs with one
+report run into a PDF (see [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md)). Not yet
+live-verified: other environments, how long a refresh token lives, and reports other
+than Daily Operations. RaCli sends the request and delivers Oracle's answer; the figures
+are Oracle's and are not checked by the CLI.
 
 See [development](docs/DEVELOPMENT.md) and [live test plan](docs/LIVE-TEST-PLAN.md).

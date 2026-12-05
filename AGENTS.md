@@ -15,11 +15,17 @@ called merely to validate code; get explicit account, location/date and operatio
 - Guides must stay true to the commands. Developer notes and live evidence go in separate
   files (docs/SUBJECTS-NOTES.md, docs/AUTHENTICATION.md). A subject filter rule is only
   added or changed with live evidence, recorded in docs/SUBJECTS-NOTES.md. 
-- Reports (owner, 2026-12-04): a report's result is a PDF that resembles the portal's report.
-  Oracle's report JSON is report content, not data, and is not handed to the agent. Two
-  tracks, in order: parameters, then rendering. docs/REPORTS-NOTES.md holds what is known,
-  carried over from the owner's SimphonyExport project (read-only reference; no code or
-  runtime dependency from it). Running a report is a live data call: get explicit scope.
+- Reports (owner, 2026-12-04/05): a report's result is a PDF that resembles the portal's
+  report, made with pdfmake. Oracle's report JSON is report content, not data: never print
+  it or hand it to the agent. The reader (report-model.ts) and the renderer (report-pdf.ts)
+  must not know about each other's side. Parameters are supported only where seen to work;
+  anything else is refused with the reason, never guessed. docs/REPORTS-NOTES.md holds the
+  design and evidence (SimphonyExport is a read-only reference; no code or runtime
+  dependency from it). Running a report is a live data call: get explicit scope. A pulled
+  report and any PDF made from it are customer data and stay outside the repository; tests
+  use small invented inputs.
+- Runtime dependencies: commander, tough-cookie, and pdfmake and fontkit pinned to an exact
+  version. Adding one needs the owner's agreement. Fonts in assets/fonts are OFL-1.1.
 - Preserve sibling multi-company semantics: exact keys, staged config, duplicate-safe login,
   pinned selection, locked atomic persistence and complete recovery after rename failures.
 - Renewal (owner policy 2026-12-04, see docs/AUTHENTICATION.md): renew only when needed. A

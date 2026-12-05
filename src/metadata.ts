@@ -6,9 +6,10 @@ import { DAY } from './state.js';
 // Reference data that Oracle delivers whole and that changes rarely is kept on disk per
 // company and reused for a week (owner decisions, 2026-12-04):
 //   - the subject metadata: every subject and its columns, in one response;
-//   - the locations and revenue centres lookup lists, which most queries need.
+//   - the locations and revenue centres lookup lists, which most queries need;
+//   - the report catalogue: every report's ID, name, description and category.
 // It is schema and names, not business data. Only this CLI reads the files. Query
-// results and the other lookup lists are never saved.
+// results, report definitions, report answers and the other lookup lists are never saved.
 //
 // What is stored is Oracle's response, not a curated view: the curation rules live in
 // the code and may change with a CLI update. Each response is one file, so a refresh
@@ -54,6 +55,15 @@ export async function readCachedMetadata(directory: string, company: string, now
 }
 export function writeCachedMetadata(directory: string, company: string, metadata: unknown, now = new Date()): Promise<string> {
   return write(directory, company, 'metadata', metadata, now);
+}
+
+export interface CachedCatalogue { fetchedAt: string; catalogue: unknown }
+export async function readCachedCatalogue(directory: string, company: string, now = Date.now()): Promise<CachedCatalogue | undefined> {
+  const saved = await read(directory, company, 'reports', now);
+  return saved && saved.content && typeof saved.content === 'object' ? { fetchedAt: saved.fetchedAt, catalogue: saved.content } : undefined;
+}
+export function writeCachedCatalogue(directory: string, company: string, catalogue: unknown, now = new Date()): Promise<string> {
+  return write(directory, company, 'reports', catalogue, now);
 }
 
 // A lookup list is delivered to the caller exactly as Oracle sent it, so its bytes are

@@ -19,5 +19,13 @@ No version has been released yet.
   locations and revenue centres lists are saved per company for a week. Ready.
 - `docs`: `ra docs` lists the nouns, whether each is ready, and its guide; `ra docs <noun>`
   prints the guide shipped with the installed version.
-- `reports`: being built towards reports delivered as PDF. The earlier definition, filter
-  configuration and single-section commands exist but are unverified. In progress.
+- `reports`: the portal's predefined reports, delivered as a PDF that resembles the
+  report in the portal. `list` and `find` locate a report, `show` gives its parts and
+  parameters and whether it can be run, and `run` runs it for one business date and
+  saves the PDF. Every location, revenue centre, order type, menu item and day part is
+  included; choosing specific ones, date ranges and comparisons are not supported yet,
+  and a report that needs them is refused before anything is run. The earlier raw
+  commands (`filters`, and `run` with a section and a parameter file) are removed. In
+  progress.
+- New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto
+  font files (SIL Open Font License 1.1) in the package.

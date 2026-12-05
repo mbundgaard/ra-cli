@@ -22,7 +22,8 @@ This section supersedes anything below that contradicts it.
 - **Reports restarted (owner, 2026-12-04):** a report's result is to be a PDF that
   resembles the portal's report; Oracle's report JSON is not handed to the agent. Two
   tracks, parameters first, then rendering. What is known is in `docs/REPORTS-NOTES.md`.
-  The existing `ra reports` commands are the earlier raw ones and are not live-verified.
+  Since 2026-12-05 the noun has `list`, `find`, `show` and `run`; `run` makes the PDF with
+  pdfmake for one business date. The earlier raw commands are removed.
 - **Decision:** subject commands parse Oracle's response and print a curated view for an
   agent, not Oracle's bytes. `financialQuarter`, `financialPeriod` and `financialYear` are
   never queried and are left out, as in the owner's export backend.
@@ -143,13 +144,16 @@ ra company list
 ra company status
 ra company select <exact-key>
 ra company delete <exact-key>
-ra reports show <report-id>
-ra reports filters <report-id> [--context myreports|checksearch]
-ra reports run <report-id> --section <section-id> --parameters <file>
+ra reports list [--category <name>]
+ra reports find <text>
+ra reports show <report-id> [--raw]
+ra reports run <report-id> --date <yyyy-MM-dd> [--out <file>] [--force] [--page a4|letter] [--locale <tag>]
+ra subjects list | find <text> | show <id> | lookup <list> | query <id> ...
+ra docs [noun]
 ```
 
-Report commands have `--dry-run`, `--quiet`, and bounded `--timeout` options.
-There is no assumed report-list endpoint, automatic section fan-out, report assembly,
+Data commands have `--dry-run`, `--quiet`, and bounded `--timeout` options.
+There is no
 location-ID resolver, convenience journal/receipt command, administration write,
 update checker, feedback service or release workflow.
 
@@ -163,13 +167,15 @@ update checker, feedback service or release workflow.
 | `src/companies.ts` | Company commands, duplicate-safe login, renewal on use |
 | `src/password.ts` | Hidden terminal password prompt; cancellation and timeout |
 | `src/cli.ts` | Auth/company command tree and local version |
-| `src/reports.ts` | Definitions, filter configuration, explicit single-section generation |
+| `src/reports.ts` | Report catalogue, curated definition, and running a report into a PDF |
+| `src/report-params.ts` | What a report takes; the request body for one business date and "all" |
+| `src/report-model.ts` | Reader: Oracle's report answers to a plain description of the document |
+| `src/report-pdf.ts`, `src/report-charts.ts` | Renderer: that description to a PDF with pdfmake |
 | `src/execute.ts` | Input validation, pinned company selection, renewal, bearer execution |
 | `src/transport.ts` | TLS-verified HTTP, compression decoding, no redirects/retries |
 | `src/responses.ts` | Byte-preserving inline/private-file response delivery |
 | `src/metadata.ts` | Saved subject metadata and locations/revenue centres lists, per company, used for a week |
 | `src/output.ts` | Local result envelopes and error/exit codes |
-| `scripts/iquery-smoke.mjs` | Unpackaged cross-API development probe |
 | `scripts/package-smoke.mjs` | Package allowlist and actual installed npm-shim test |
 
 Core auth/state/transport/response modules were adapted from the MIT-licensed BiCli
@@ -312,26 +318,18 @@ was performed by this implementation session.
    expiry and actual probe status only.
 3. Verify login result and `company status`. Then explicitly test one refresh while
    unexpired. Do not retry an uncertain refresh or persistence failure blindly.
-4. With authorized scope, use the developer probes:
-
-   ```powershell
-   node scripts/iquery-smoke.mjs metadata
-   node scripts/iquery-smoke.mjs reports
-   node scripts/iquery-smoke.mjs query --file <private-query-file> --dry-run
-   node scripts/iquery-smoke.mjs query --file <private-query-file>
-   ```
+4. With authorized scope, read subject metadata with `ra subjects list` and `show`, and
+   query with `ra subjects query` (the earlier developer probe script is removed).
 
    Select one or two subjects from actual metadata. Agree a location and business date;
    do not query all companies/locations. C# `Query/TransactionalFilters.cs` documents
    quarter-hour and open/closed-date filters for transactional subjects. Keep real query
    files and outputs outside the repository. No assumptions about location-ID equivalence.
-5. Test the RA report definition and filters, then one explicitly selected section:
+5. Test a report: its definition, then one run into a PDF saved outside the repository:
 
    ```powershell
-   node bin/ra.js reports show 50
-   node bin/ra.js reports filters 50
-   node bin/ra.js reports run 50 --section 12209 --parameters <private-parameters-file> --dry-run
-   node bin/ra.js reports run 50 --section 12209 --parameters <private-parameters-file>
+   node bin/ra.js reports show 3
+   node bin/ra.js reports run 3 --date <yyyy-MM-dd> --out <file outside the repository>
    ```
 
    Review exact filters before execution. The implementation forwards the JSON bytes

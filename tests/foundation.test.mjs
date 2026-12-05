@@ -51,22 +51,12 @@ test('failed login preserves profiles and active selection', async t => {
   assert.equal((await s.store.loadCompanies()).activeCompany,key);
 });
 
-test('definition and filters preserve raw data bytes and use no cookie', async t => {
+test('a raw definition preserves data bytes and uses no cookie', async t => {
   const s = await setup(t,(req,res)=>{assert.equal(req.headers.authorization,'Bearer A-id');assert.equal(req.headers.cookie,undefined);res.end('{ "large":9007199254740993 }\r\n');});
   await save(s,[profile('A',s.url)]);
-  const result=await s.run(['reports','show','50']);
+  const result=await s.run(['reports','show','50','--raw']);
   assert.equal(result.code,0,result.stderr);assert.equal(result.stdout,'{ "large":9007199254740993 }\r\n');
   assert.equal(s.calls[0],'/A/reports/v1/reports/50');
-  assert.equal((await s.run(['reports','filters','118','--context','checksearch'])).code,0);
-  assert.equal(s.calls[1],'/A/reports/v1/reports/filters/checksearch/118');
-});
-
-test('report parameters preserved byte-for-byte; no extra section calls', async t => {
-  const raw='{ "locationSelection":{"locationIdList":[["synthetic"]]}, "exact":9007199254740993 }\n';
-  const s=await setup(t,async(req,res)=>{const chunks=[];for await(const c of req)chunks.push(c);assert.equal(Buffer.concat(chunks).toString(),raw);res.end('RESULT');});
-  await save(s,[profile('A',s.url)]);const file=path.join(s.directory,'params.json');await fs.writeFile(file,raw);
-  const r=await s.run(['reports','run','50','--section','12209','--parameters',file]);
-  assert.equal(r.code,0,r.stderr);assert.equal(r.stdout,'RESULT');assert.deepEqual(s.calls,['/A/reports/v1/reports/generate/50/12209']);
 });
 
 test('nothing is renewed ahead of need, however old the saved login is',async t=>{
@@ -74,7 +64,7 @@ test('nothing is renewed ahead of need, however old the saved login is',async t=
   // Logged in ten days ago with a long-lived ID token: still usable, so no renewal.
   const a=profile('A',s.url),b=profile('B',s.url);a.tokens.obtainedAt=b.tokens.obtainedAt=new Date(Date.now()-10*DAY).toISOString();
   const [ka,kb]=await save(s,[a,b]);
-  assert.equal((await s.run(['reports','show','50'])).stdout,'Bearer A-id');assert.equal(s.calls.length,1);
+  assert.equal((await s.run(['reports','show','50','--raw'])).stdout,'Bearer A-id');assert.equal(s.calls.length,1);
   const state=await s.store.loadCompanies();assert.deepEqual(state.companies[ka],a);assert.deepEqual(state.companies[kb],b);
 });
 
@@ -83,7 +73,7 @@ test('a retired refreshAfter field in saved state is accepted, ignored and dropp
   const a=profile('A',s.url),key=companyKey(a.auth);
   const legacy={schemaVersion:2,product:'ra',activeCompany:key,companies:{[key]:{...a,refreshAfter:'2000-01-01T00:00:00.000Z'}}};
   await fs.mkdir(s.directory,{recursive:true});await fs.writeFile(s.store.file,JSON.stringify(legacy));
-  assert.equal((await s.run(['reports','show','50'])).code,0);assert.equal(s.calls.length,1); // A past date triggers nothing.
+  assert.equal((await s.run(['reports','show','50','--raw'])).code,0);assert.equal(s.calls.length,1); // A past date triggers nothing.
   assert.equal((await s.run(['company','select',key])).code,0);
   assert.doesNotMatch(await fs.readFile(s.store.file,'utf8'),/refreshAfter/);
   assert.throws(()=>validateCompanies({...legacy,companies:{[key]:{...a,refreshAfter:5}}}),e=>e.exitCode===12);
@@ -105,39 +95,39 @@ test('an expired ID token is renewed on the call that needs it; saved tokens are
   // Both ID tokens ran out long ago. Only the company in use is renewed.
   const a=profile('A',s.url),b=profile('B',s.url);a.tokens.obtainedAt=b.tokens.obtainedAt='2000-01-01T00:00:00.000Z';
   const [ka,kb]=await save(s,[a,b]);
-  const r=await s.run(['reports','show','50']);assert.equal(r.code,0,r.stderr);assert.equal(r.stdout,'OK');
+  const r=await s.run(['reports','show','50','--raw']);assert.equal(r.code,0,r.stderr);assert.equal(r.stdout,'OK');
   assert.equal(s.calls.length,2); // One renewal for the company in use, then the read.
   const state=await s.store.loadCompanies();
   assert.equal(state.companies[ka].tokens.refreshToken,'A-rotated');assert.equal(state.companies[ka].tokens.expiresIn,900);
   assert.deepEqual(state.companies[kb],b); // Not in use: untouched, expired ID token and all.
-  assert.equal((await s.run(['reports','show','50'])).code,0);assert.equal(s.calls.length,3); // Still valid: no second renewal.
+  assert.equal((await s.run(['reports','show','50','--raw'])).code,0);assert.equal(s.calls.length,3); // Still valid: no second renewal.
 });
 
 test('an ID token with under a minute left is renewed; one with more is left alone',async t=>{
   const s=await setup(t,async(req,res)=>{if(req.url.endsWith('/token'))return renew(req,res,3600);res.end(req.headers.authorization);});
   const a=profile('A',s.url);a.tokens.expiresIn=900;a.tokens.obtainedAt=secondsAgo(900-120);await save(s,[a]);
-  assert.equal((await s.run(['reports','show','50'])).stdout,'Bearer A-id');assert.equal(s.calls.length,1);
+  assert.equal((await s.run(['reports','show','50','--raw'])).stdout,'Bearer A-id');assert.equal(s.calls.length,1);
   a.tokens.obtainedAt=secondsAgo(900-30);await save(s,[a]);
-  assert.equal((await s.run(['reports','show','50'])).stdout,'Bearer A-new');assert.equal(s.calls.length,3);
+  assert.equal((await s.run(['reports','show','50','--raw'])).stdout,'Bearer A-new');assert.equal(s.calls.length,3);
 });
 
 test('a failed renewal of an expired ID token keeps the saved tokens and sends no data request',async t=>{
   const s=await setup(t,(req,res)=>{assert.ok(req.url.endsWith('/token'));res.writeHead(400);res.end('{"error":"invalid_grant","private":"detail"}');});
   const a=profile('A',s.url);a.tokens.obtainedAt='2000-01-01T00:00:00.000Z';const [key]=await save(s,[a]);
-  const r=await s.run(['reports','show','50']);
+  const r=await s.run(['reports','show','50','--raw']);
   assert.equal(r.code,9);assert.equal(r.stdout,'');assert.doesNotMatch(r.stderr,/private|detail/);
   const error=JSON.parse(r.stderr.trim().split('\n').at(-1)).error;
   assert.match(error.message,/Oracle did not renew the saved login/);assert.equal(error.hint,'Run ra auth login.');
   const registry=await s.store.loadCompanies();assert.equal(registry.activeCompany,key);
   assert.deepEqual(registry.companies[key],a);
   assert.equal(s.calls.length,1);
-  assert.equal((await s.run(['reports','show','50'])).code,9);assert.equal(s.calls.length,2); // The next call tries once more.
+  assert.equal((await s.run(['reports','show','50','--raw'])).code,9);assert.equal(s.calls.length,2); // The next call tries once more.
 });
 
 test('an unreachable renewal is reported as a network failure, not as a request to log in',async t=>{
   const s=await setup(t,req=>{req.socket.destroy();});
   const a=profile('A',s.url);a.tokens.obtainedAt='2000-01-01T00:00:00.000Z';const [key]=await save(s,[a]);
-  const r=await s.run(['reports','show','50']);
+  const r=await s.run(['reports','show','50','--raw']);
   assert.equal(r.code,10);assert.equal(r.stdout,'');assert.match(r.stderr,/Could not reach Oracle to renew/);assert.doesNotMatch(r.stderr,/auth login/);
   assert.deepEqual((await s.store.loadCompanies()).companies[key].tokens,a.tokens);assert.equal(s.calls.length,1);
 });
@@ -159,7 +149,7 @@ test('help, status, dry run and invalid input never renew',async t=>{
 
 for(const status of [401,403,302])test(`HTTP ${status} does not retry or follow redirects`,async t=>{
   const s=await setup(t,(_,res)=>{res.writeHead(status,{Location:'/never'});res.end('ORIGINAL');});await save(s,[profile('A',s.url)]);
-  const r=await s.run(['reports','show','50']);assert.equal(r.code,status===401?9:11);assert.equal(r.stdout,'ORIGINAL');assert.equal(s.calls.length,1);
+  const r=await s.run(['reports','show','50','--raw']);assert.equal(r.code,status===401?9:11);assert.equal(r.stdout,'ORIGINAL');assert.equal(s.calls.length,1);
 });
 
 test('pinned company survives selection changes during maintenance',async t=>{

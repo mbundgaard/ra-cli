@@ -1,6 +1,11 @@
 # Development
 
-Node 22+, TypeScript ESM, Commander, tough-cookie, Node test runner.
+Node 22+, TypeScript ESM, Node test runner. Runtime dependencies are few and deliberate:
+Commander, tough-cookie, and for report PDFs pdfmake and fontkit, both pinned to an exact
+version. pdfmake is a young rewrite with frequent layout fixes: after changing its
+version, render a pulled report and compare the pages before accepting it. The Roboto
+font files in `assets/fonts` are under the SIL Open Font License 1.1; its text ships with
+them. Adding a dependency needs the owner's agreement.
 
 ```sh
 npm ci
@@ -24,7 +29,7 @@ table and the changelog all follow that list.
 | Status | Meaning |
 | --- | --- |
 | `ready` | Verified against a live system, covered by offline tests, and its guide describes what it does today. |
-| `in-progress` | Being built. Commands may change and are not all verified. |
+| `in-progress` | Usable for what its guide describes, but incomplete. Commands may still change. |
 | `paused` | Commands exist but are unverified and not being worked on. |
 
 Each noun has two kinds of documentation:
@@ -64,7 +69,14 @@ against Oracle and the guide matches what was seen.
   revenue centres lookup lists: one file each per company under `subjects/` in the state
   directory, used for a week. They hold Oracle's response, never the curated view, so a
   change to the curation rules needs no cache handling.
-- reports.ts: numeric definitions, filter configuration, explicit single-section generation.
+- reports.ts: the four reports verbs (list, find, show, run): catalogue, curated
+  definition, and running a report part by part into a PDF.
+- report-params.ts: what a report takes and the request body that runs it.
+- report-model.ts: the reader, from Oracle's report answers to a plain description of
+  the document. Knows nothing about PDF.
+- report-pdf.ts, report-charts.ts: the renderer, from that description to a PDF with
+  pdfmake. Knows nothing about Oracle. Imported only by `reports run`.
+  See REPORTS.md for use and REPORTS-NOTES.md for the design and the evidence.
 - subjects.ts: the five subjects verbs (list, find, show, lookup, query), the curated
   view of metadata, omitted columns, required filters and the agent-facing help.
 - filters.ts: the filter class each column accepts and Oracle's filter objects.
@@ -74,7 +86,6 @@ against Oracle and the guide matches what was seen.
   puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.
 - output.ts: local output and exit codes. tableResult prints one record per line.
-- scripts/iquery-smoke.mjs: unpackaged cross-API development probe.
 
 The package is private and has no publish workflow, update checker, feedback service,
 remote setup or release automation. iQuery subjects are part of this CLI; there is no

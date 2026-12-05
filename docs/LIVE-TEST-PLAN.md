@@ -7,7 +7,7 @@ Do not expand features until these narrow milestones are verified.
    Confirm company key, ID-token presence, expiry and no credential output.
 3. Run `auth refresh` once while unexpired. Verify rotation persists and no password is needed.
    Do not repeatedly retry on an uncertain outcome or persistence failure.
-4. Use `scripts/iquery-smoke.mjs metadata` and select one or two actual subjects. Agree one
+4. Use `ra subjects list` and `ra subjects show` and select one or two actual subjects. Agree one
    location and one business date. Construct query files from real metadata; transactional
    subjects can require open/close dates and quarter-hour constraints. Do not guess fields.
 5. Execute each query once; confirm structure and business scope. Empty data is not populated

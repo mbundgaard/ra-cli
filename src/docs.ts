@@ -11,7 +11,7 @@ import { CliError, Exit, tableResult } from './output.js';
 // This list is also the record of which nouns are ready. The CLI grows noun by noun:
 //   ready        its commands were verified against a live system, it has offline tests,
 //                and its guide describes what it does today
-//   in-progress  being built; commands may change and are not all verified
+//   in-progress  usable for what its guide describes, but incomplete; commands may change
 //   paused       commands exist but are unverified and not being worked on
 // See "Adding a noun" in docs/DEVELOPMENT.md before changing a status.
 export type NounStatus = 'ready' | 'in-progress' | 'paused';
@@ -19,11 +19,11 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'auth', status: 'ready', description: 'Set up a login, check it, and what to do when Oracle no longer accepts it' },
   { noun: 'company', status: 'ready', description: 'Saved logins: which company a command uses, and how to list, select and delete them' },
   { noun: 'subjects', status: 'ready', description: 'Query data: find a subject, read its columns and filters, look up IDs, run a query; with examples' },
-  { noun: 'reports', status: 'in-progress', description: 'RA portal reports as PDF: being built, commands will change; use subjects for data' },
+  { noun: 'reports', status: 'in-progress', description: 'Portal reports as PDF: find a report, see what it takes, run it for one business date; not for reading figures' },
 ];
 const STATUS_MEANING: Record<NounStatus, string> = {
   ready: 'verified against a live system; use it',
-  'in-progress': 'being built; commands may change and are not all verified; use only when the user asks for it by name',
+  'in-progress': 'usable for what its guide describes, but incomplete; commands may still change',
   paused: 'commands exist but are unverified and not being worked on; use only when the user asks for it by name',
 };
 // One line for the help shown when ra is run without arguments.

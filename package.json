@@ -5,9 +5,21 @@
   "description": "Oracle Reporting and Analytics CLI: multi-company authentication, iQuery subject queries and RA report foundation",
   "type": "module",
   "license": "MIT",
-  "bin": { "ra": "bin/ra.js" },
-  "files": ["bin/", "dist/", "README.md", "LICENSE", "CHANGELOG.md", "docs/"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "ra": "bin/ra.js"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "assets/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "docs/"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test tests/*.test.mjs",
@@ -15,6 +27,14 @@
     "prepack": "npm run build",
     "start": "node bin/ra.js"
   },
-  "dependencies": { "commander": "^14.0.0", "tough-cookie": "^6.0.0" },
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.9.0" }
+  "dependencies": {
+    "commander": "^14.0.0",
+    "fontkit": "3.0.0",
+    "pdfmake": "0.3.16",
+    "tough-cookie": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
 }
