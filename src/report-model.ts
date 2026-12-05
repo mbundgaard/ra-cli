@@ -15,7 +15,8 @@ export interface Reference { value: number; text: string }
 /** One slice or bar per point. `dataType` formats an axis. */
 export interface ChartBlock { kind: 'chart'; chart: 'pie' | 'bar'; points: ChartPoint[]; dataType: string; valueTitle?: string; categoryTitle?: string; reference?: Reference }
 /** Bars for several series over groups (weekdays, quarter hours, dates). `values` follows `series`. `stacked`: one bar per group, the series on top of each other. */
-export interface GroupedChartBlock { kind: 'groupedChart'; stacked?: true; series: string[]; groups: { name: string; values: (ChartPoint | undefined)[] }[]; dataType: string; valueTitle?: string; groupTitle?: string; seriesTitle?: string; reference?: Reference }
+export type Mark = 'bar' | 'line' | 'area';
+export interface GroupedChartBlock { kind: 'groupedChart'; stacked?: true; /** How each series is drawn, when not all are bars. */ marks?: Mark[]; series: string[]; groups: { name: string; values: (ChartPoint | undefined)[] }[]; dataType: string; valueTitle?: string; groupTitle?: string; seriesTitle?: string; reference?: Reference }
 /** Points on two value axes, each belonging to a series. */
 export interface ScatterBlock { kind: 'scatter'; series: string[]; points: { series: number; x: number; y: number }[]; xType: string; yType: string; xTitle?: string; yTitle?: string; seriesTitle?: string }
 export type Block =
@@ -231,11 +232,21 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
   // series; one series over several groups is a bar per group; several of both are bars
   // side by side. What cannot be drawn truthfully or legibly (a second value axis, too
   // many bars) is shown as a table of its values: nothing is lost that way.
-  function addChart(pie: boolean, data: Json, raw: unknown[], blocks: Block[]): void {
+  function addChart(kind: string, data: Json, raw: unknown[], blocks: Block[]): void {
+    const pie = kind === 'pie';
+    // Oracle's page draws these with its combo chart, where a series is a bar, a line or an area.
+    const usual: Mark = kind === 'line' ? 'line' : kind === 'area' || kind === 'lineWithArea' ? 'area' : 'bar';
+    const markOf = (type: string | undefined): Mark => {
+      if (type === undefined || type === 'auto') return usual;
+      if (type === 'bar' || type === 'line') return type;
+      if (type === 'area' || type === 'lineWithArea') return 'area';
+      warn(`a chart series of the unknown kind '${type.slice(0, 40)}' is drawn as bars`);
+      return 'bar';
+    };
     const dataType = text(data.dataType) ?? 'numeric', seriesFormat = text(data.dataTypeSeriesFormat), groupFormat = text(data.dataTypeGroupFormat);
     const named = (name: string | undefined, format: string | undefined) => limit(format ? formatValue(name, format, -1, false, false, locale) : name ?? '');
     const series = raw.filter(isObject).filter(item => Array.isArray(item.items) && item.items.length > 0).slice(0, MAX_CHART_POINTS)
-      .map(item => ({ name: named(text(item.name), seriesFormat), items: item.items as unknown[], second: text(item.assignedToY2) === 'on', extra: text(item.extraItem) }));
+      .map(item => ({ name: named(text(item.name), seriesFormat), items: item.items as unknown[], second: text(item.assignedToY2) === 'on', extra: text(item.extraItem), mark: markOf(text(item.type)) }));
     if (series.length === 0) return;
     const groups = Array.isArray(data.groupData) ? data.groupData.slice(0, MAX_CHART_POINTS).map(group => named(text(group), groupFormat)) : [];
     const seriesTitle = text(data.hoverSeriesLabel), groupTitle = text(data.hoverGroupLabel) ?? text(data.xAxisTitle);
@@ -277,16 +288,17 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
       chart(series.map(entry => point(entry, 0, entry.name)), seriesTitle ?? groups[0]);
       return;
     }
-    if (series.length === 1) { chart(Array.from({ length: groupCount }, (_, index) => point(series[0]!, index, groups[index] ?? '')), groupTitle); return; }
+    if (series.length === 1 && series[0]!.mark === 'bar') { chart(Array.from({ length: groupCount }, (_, index) => point(series[0]!, index, groups[index] ?? '')), groupTitle); return; }
 
     const grouped = Array.from({ length: groupCount }, (_, index) => ({ name: groups[index] ?? '', values: series.map(entry => point(entry, index, entry.name)) })).filter(group => group.values.some(value => value !== undefined));
     if (grouped.length === 0) return;
     const secondAxis = text(data.dualY) === 'on' && series.some(entry => entry.second);
-    if (!secondAxis && series.length <= MAX_SERIES && grouped.length * (stacked ? 1 : series.length) <= MAX_BARS) {
-      blocks.push({ kind: 'groupedChart', ...(stacked ? { stacked: true as const } : {}), series: series.map(entry => entry.name), groups: grouped, ...common, ...(groupTitle ? { groupTitle } : {}), ...(seriesTitle ? { seriesTitle } : {}) });
+    const barSeries = series.filter(entry => entry.mark === 'bar').length, lines = barSeries < series.length;
+    if (!secondAxis && series.length <= MAX_SERIES && grouped.length <= MAX_CHART_POINTS && grouped.length * (stacked ? Math.min(barSeries, 1) : barSeries) <= MAX_BARS) {
+      blocks.push({ kind: 'groupedChart', ...(stacked ? { stacked: true as const } : {}), ...(lines ? { marks: series.map(entry => entry.mark) } : {}), series: series.map(entry => entry.name), groups: grouped, ...common, ...(groupTitle ? { groupTitle } : {}), ...(seriesTitle ? { seriesTitle } : {}) });
       return;
     }
-    warn(secondAxis ? 'a chart with two value axes is shown as a table of its values' : 'a chart with too many bars to draw is shown as a table of its values');
+    warn(secondAxis ? 'a chart with two value axes is shown as a table of its values' : `a chart with too many ${lines ? 'series' : 'bars'} to draw is shown as a table of its values`);
     // A row per group and a column per series while that fits a page; otherwise a value per row.
     const rows: Row[] = [];
     let header: Cell[];
@@ -323,7 +335,7 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
         continue;
       }
       const looksLikeChart = raw.length > 0 && isObject(raw[0]) && 'items' in raw[0];
-      if ([2, 6, 7, 8, 9].includes(type) || looksLikeChart) { addChart(text(topic.typeProperty) === 'pie', data, raw, blocks); continue; }
+      if ([2, 6, 7, 8, 9].includes(type) || looksLikeChart) { addChart(text(topic.typeProperty) ?? '', data, raw, blocks); continue; }
       if (![1, 3].includes(type)) warn(`part ${id}: unknown content type ${type}/${text(topic.typeProperty) ?? ''}, shown plainly`);
       if (raw.length > 0 && !(isObject(raw[0]) && 'attr' in raw[0])) { blocks.push({ kind: 'message', text: 'This part of the report cannot be shown.', muted: true }); continue; }
       addTable(type === 1 ? 'tile' : topic.typeProperty === 'table' ? 'table' : 'grid', data, readRows(raw, 0, []), blocks);

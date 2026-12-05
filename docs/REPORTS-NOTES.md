@@ -528,8 +528,13 @@ page, then the parts on the 12-column grid.
   side by side; found on the second company and present on both.)
 - Bars side by side are drawn for up to 12 series and 160 bars. Beyond that, and for a
   second value axis, the values become a table with a warning in the receipt. A `combo`
-  chart names a `type` per series: `bar` was seen, and once `area` with several hundred
-  series, which becomes a table by the same rule. Lines and areas are not drawn.
+  chart names a `type` per series. `bar` was seen, and once `area` with several hundred
+  series, which becomes a table by the same rule. `bar`, `line`, `area` and
+  `lineWithArea` are drawn (the kinds of the chart component Oracle's page uses); a
+  `typeProperty` of `line` or `area` says it for every series. Another `type` is drawn
+  as bars with a warning. **No report with a line or a readable area chart has been
+  seen**: the drawing was checked by marking the series of real pulled bar charts as
+  lines and areas. Lines take up to 500 groups; the names under the axis are thinned.
 - A cell of fixed-width text becomes lines kept exactly as they are. A table of one
   column without a header whose cells end in a line break is a journal tape; Oracle sends
   a tape as four such tables that continue each other, and they are joined into one run.
@@ -549,9 +554,11 @@ page, then the parts on the 12-column grid.
 - A scatter chart whose points share one value on an axis draws them on the edge.
 - A journal tape runs in as many columns as fit the page. The number of lines per column
   is an estimate, kept low so that a set of columns never breaks across pages.
-- A table too wide for a landscape page at 6 pt is squeezed, and words and figures break.
-  Splitting a table's columns over pages is not done. Seen once, on a customer's own
-  report of 33 columns: about ten rows a page.
+- A table too wide for a landscape page at 6 pt is cut into several tables
+  (`splitWideTables`), each with the first column and as many others as fit unsqueezed,
+  placed on landscape pages. Seen once, on a customer's own report of 33 columns: four
+  pieces, about forty rows a page where squeezing gave ten. The first column is assumed
+  to name the row; where it does not, the pieces can only be matched by row position.
 - Fixed-width text is Courier, which is not embedded: a letter outside Western European
   is not printed.
 - A character Roboto lacks (Chinese, Arabic, Thai) is not printed; there is no fallback

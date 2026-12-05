@@ -91,6 +91,20 @@ test('charts: one bar or slice per value, grouped bars, scatter, and a table whe
   const oneBar = blocksOf([topic(6, 'bar', { stackValue: 'on', groupData: ['Synthetic Total'], rawData: [{ name: 'Synthetic A', items: ['1'] }, { name: 'Synthetic B', items: ['2'] }] })])[0];
   assert.equal(oneBar.kind, 'groupedChart'); assert.equal(oneBar.stacked, true); assert.deepEqual(oneBar.groups.map(group => group.values.map(value => value.value)), [[1, 2]]);
   assert.equal(blocksOf([topic(6, 'bar', { stackValue: 'on', groupData: ['Mon', 'Tue'], rawData: [{ name: 'Synthetic A', items: ['1', '2'] }] })])[0].kind, 'chart');
+  // A series says how it is drawn: bar, line or area. A chart of the kind 'line' or 'area' says it for all its series.
+  const plain = { groupData: ['Synthetic Mon', 'Synthetic Tue'], rawData: [{ name: 'Synthetic A', type: 'bar', items: ['1', '2'] }, { name: 'Synthetic B', type: 'line', items: ['3', '4'] }, { name: 'Synthetic C', type: 'lineWithArea', items: ['5', '6'] }] };
+  assert.deepEqual(blocksOf([topic(9, 'combo', plain)])[0].marks, ['bar', 'line', 'area']);
+  assert.equal(grouped.marks, undefined); // all bars: nothing to say
+  const oneLine = blocksOf([topic(10, 'line', { groupData: ['Synthetic Mon', 'Synthetic Tue'], rawData: [{ name: 'Synthetic A', items: ['1', '2'] }] })])[0];
+  assert.equal(oneLine.kind, 'groupedChart'); assert.deepEqual(oneLine.marks, ['line']);
+  assert.deepEqual(blocksOf([topic(10, 'area', { ...plain, rawData: plain.rawData.map(({ type, ...series }) => series) })])[0].marks, ['area', 'area', 'area']);
+  const odd = read([topic(9, 'combo', { ...plain, rawData: [{ ...plain.rawData[0], type: 'synthetic' }, plain.rawData[1]] })]);
+  assert.deepEqual(odd.warnings, ["a chart series of the unknown kind 'synthetic' is drawn as bars"]); assert.deepEqual(odd.components[0].blocks[0].marks, ['bar', 'line']);
+  // Lines need no room side by side, so many more groups can be drawn than with bars; too many series still become a table.
+  const longLine = { groupData: Array.from({ length: 200 }, (_, index) => `G${index}`), rawData: Array.from({ length: 3 }, (_, index) => ({ name: `S${index}`, type: 'line', items: Array.from({ length: 200 }, () => '1') })) };
+  assert.equal(blocksOf([topic(9, 'combo', longLine)])[0].kind, 'groupedChart');
+  const crowd = read([topic(9, 'combo', { groupData: ['Synthetic Mon', 'Synthetic Tue'], rawData: Array.from({ length: 13 }, (_, index) => ({ name: `S${index}`, type: 'area', items: ['1', '2'] })) })]);
+  assert.deepEqual(crowd.warnings, ['a chart with too many series to draw is shown as a table of its values']); assert.equal(crowd.components[0].blocks[0].kind, 'table');
   // Two value axes cannot share one scale truthfully: the values are shown as a table.
   const dual = read([topic(7, 'bar', { ...two, dualY: 'on' })]);
   assert.deepEqual(dual.warnings, ['a chart with two value axes is shown as a table of its values']);

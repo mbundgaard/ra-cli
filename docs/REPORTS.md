@@ -298,10 +298,12 @@ Oracle.
 
 - Choosing a pay period. The one report that takes one is refused.
 - Choosing menu items by a menu item hierarchy other than major and family group.
-- Charts with two value axes, and charts with too many bars or lines to read, are shown
-  as a table of their values. Line and area charts are not drawn.
-- A table with some thirty columns or more is squeezed onto a landscape page: words
-  break and few rows fit a page. Such a report is better fetched as data from a subject.
+- Charts with two value axes, and charts with too many bars or series to read, are
+  shown as a table of their values. The receipt says so under `warnings`.
+- A table too wide for a landscape page is cut into several tables, each repeating the
+  first column and titled with its columns, for example "(columns 2–13 of 33)". The
+  portal scrolls sideways instead. For that much data a subject is usually the better
+  source.
 - Sorting a table differently, or opening the detail behind a figure, as the portal can.
 - Text in fixed-width type (receipts, journals) is limited to Western European letters.
 - Excel or CSV output.

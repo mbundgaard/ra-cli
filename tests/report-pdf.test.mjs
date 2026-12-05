@@ -81,6 +81,20 @@ test('charts are drawn as text and shapes, with axis figures in the chosen local
   assert.match(pile, />1,400</); assert.match(pile, />Synthetic A: 700\.00</);
   const xs = [...pile.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].slice(2).map(match => match.slice(1).map(Number));
   assert.equal(xs.length, 2); assert.equal(xs[0][0], xs[1][0]); assert.ok(Math.abs(xs[1][1] + xs[1][3] - xs[0][1]) < 0.02, 'the second series sits on the first');
+  // Lines and areas: a bar series keeps its bars, a line runs through the groups that have a value and breaks at a gap.
+  const days = ['Mon', 'Tue', 'Wed', 'Thu'], valuesOf = (...rows) => days.map((name, index) => ({ name, values: rows.map((row, series) => row[index] === undefined ? undefined : point(`Synthetic ${series}`, row[index])) }));
+  const mixed = groupedBarSvg({ ...grouped, reference: undefined, series: ['Synthetic A', 'Synthetic B', 'Synthetic C'], marks: ['bar', 'line', 'area'], groups: valuesOf([1, 2, 3, 4], [4, undefined, 2, 1], [2, 2, 2, 2]) }, { width: 300, height: 200, dataType: 'currency', locale: 'invariant' }, measure);
+  assert.equal([...mixed.matchAll(/<rect [^>]*height="[\d.]+" fill="#/g)].length - 3, 4, 'four bars besides the three legend squares');
+  const lines = [...mixed.matchAll(/<polyline points="([^"]+)"/g)].map(match => match[1].split(' ').length);
+  assert.deepEqual(lines, [2, 4]); // series B after its gap, and the edge of the area; B's lone first point is a dot
+  assert.equal([...mixed.matchAll(/<polygon /g)].length, 1); assert.equal([...mixed.matchAll(/<circle /g)].length, 3 + 4);
+  // Stacked areas: each starts where the one before ended, and the axis reaches the sum.
+  const layers = groupedBarSvg({ ...grouped, reference: undefined, stacked: true, marks: ['area', 'area'], groups: valuesOf([300, 400, 300, 400], [500, 600, 500, 600]) }, { width: 300, height: 200, dataType: 'currency', locale: 'invariant' }, measure);
+  assert.match(layers, />1,000</); assert.equal([...layers.matchAll(/<polygon /g)].length, 2);
+  // Many groups: only every few names are written under the axis.
+  const long = groupedBarSvg({ ...grouped, reference: undefined, series: ['Synthetic A'], marks: ['line'], groups: Array.from({ length: 120 }, (_, index) => ({ name: `N${index}`, values: [point('Synthetic A', index)] })) }, { width: 300, height: 200, dataType: 'currency', locale: 'invariant' }, measure);
+  const written = [...long.matchAll(/>N(\d+)</g)].length;
+  assert.ok(written > 5 && written < 60, String(written)); assert.equal([...long.matchAll(/<circle /g)].length, 0);
   const dots = scatterSvg(scatter, { width: 300, height: 200, locale: 'invariant' }, measure);
   assert.equal((dots.match(/<circle /g) ?? []).length, 2); assert.match(dots, />Count</); assert.match(dots, />-100</);
   // A count axis steps in whole numbers.

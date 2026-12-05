@@ -271,7 +271,7 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
     .option('--page <size>', 'a4 or letter', 'a4')
     .option('--locale <tag>', 'How figures and dates are written: invariant (1,234.56 and 2026-01-31) or a locale tag such as da-DK', 'invariant')
     .addHelpText('after', `
-Examples:
+Examples (the report IDs are examples: find yours with ra reports find, they differ between companies):
   ra reports run 3 --date 2026-01-31
   ra reports run 3 --date 2026-01-01..2026-01-31 --revenue-center 4711 --locale da-DK
   ra reports run 3 --date last-month --day-part lunch --out daily-operations.pdf

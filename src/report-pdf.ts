@@ -211,7 +211,11 @@ export function splitWideTables(doc: ReportDoc, room: number): ReportDoc {
 function blockFits(block: Block, room: number, smallest: number): boolean {
   if (block.kind === 'table') return block.look === 'tile' ? room >= 60 : fitAt(block, smallest, room) !== undefined;
   if (block.kind === 'chart') return block.chart === 'pie' ? room >= 80 : room >= 50 + block.points.length * 9;
-  if (block.kind === 'groupedChart') return room >= 60 + block.groups.length * Math.max(block.series.length * 2.5, 9);
+  if (block.kind === 'groupedChart') {
+    // Room per group: for the bars standing side by side in it; a stacked bar is one; lines need little.
+    const bars = block.marks ? block.marks.filter(mark => mark === 'bar').length : block.series.length, beside = block.stacked ? Math.min(bars, 1) : bars;
+    return room >= 60 + (beside ? block.groups.length * Math.max(beside * 2.5, 9) : Math.min(block.groups.length * 2, 240));
+  }
   if (block.kind === 'scatter') return room >= 200;
   if (block.kind === 'pre') return Math.max(1, ...block.lines.map(line => line.length)) * MONO_EM * smallest <= room;
   return true;

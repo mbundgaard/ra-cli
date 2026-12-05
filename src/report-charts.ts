@@ -79,10 +79,13 @@ function frame(body: string[], axis: Axis, options: ChartOptions, top: number, b
   }
   return { left, right, top, plot, y };
 }
-// Names under the bars: flat when they fit their slot, otherwise slanted.
+// Names under the axis: flat when they fit their slot, otherwise slanted. When the slots
+// are narrower than a line of text, only every few names are written.
+const nameStep = (slot: number): number => Math.max(1, Math.ceil((SIZE + 2) / slot));
 function names(body: string[], labels: string[], slot: number, left: number, baseline: number, measure: Measure): void {
-  const slanted = labels.some(name => measure(name, SIZE) > slot - 4);
+  const step = nameStep(slot), slanted = labels.some(name => measure(name, SIZE) > slot * step - 4);
   labels.forEach((name, index) => {
+    if (index % step) return;
     const middle = left + slot * (index + 0.5);
     if (slanted) body.push(`<text transform="translate(${round(middle + 2)} ${round(baseline - 2)}) rotate(-45)" font-size="${SIZE}" fill="${INK}" text-anchor="end">${escape(clip(name, SIZE, 70, measure))}</text>`);
     else body.push(label(middle, baseline, name, 'middle'));
@@ -90,7 +93,7 @@ function names(body: string[], labels: string[], slot: number, left: number, bas
 }
 const nameRoom = (labels: string[], slot: number, measure: Measure): number => {
   const longest = Math.max(0, ...labels.map(name => measure(name, SIZE)));
-  return longest > slot - 4 ? Math.min(longest, 70) * Math.SQRT1_2 + SIZE : SIZE + 4;
+  return longest > slot * nameStep(slot) - 4 ? Math.min(longest, 70) * Math.SQRT1_2 + SIZE : SIZE + 4;
 };
 // A legend of coloured squares, wrapped to the width; returns its height.
 function legend(body: string[], entries: string[], width: number, measure: Measure): number {
@@ -124,39 +127,63 @@ export function barSvg(points: ChartPoint[], options: ChartOptions, measure: Mea
 }
 
 /**
- * One group per place on the axis, one colour per series, with a legend above. The series
- * stand side by side, or on top of each other when the chart is stacked.
+ * One group per place on the axis, one colour per series, with a legend above. A series
+ * is drawn as bars, a line or an area. Bars stand side by side; when the chart is
+ * stacked, every series starts where the one before it ended.
  */
 export function groupedBarSvg(block: GroupedChartBlock, options: ChartOptions, measure: Measure): string {
-  const body: string[] = [], { width, reference } = options, count = block.series.length, stacked = block.stacked === true;
-  // A stacked bar reaches the sum of its positive values, and below zero the sum of its negative ones.
-  const reach = (sign: number): number[] => block.groups.map(group => group.values.reduce((sum, value) => sum + (value && Math.sign(value.value) === sign ? value.value : 0), 0));
-  const values = stacked ? [...reach(1), ...reach(-1)] : block.groups.flatMap(group => group.values.flatMap(value => value ? [value.value] : []));
-  const axis = axisFor([...values, ...(reference ? [reference.value] : [])], options.dataType, options.locale);
+  const body: string[] = [], { width, reference } = options, stacked = block.stacked === true;
+  const marks = block.series.map((_, index) => block.marks?.[index] ?? 'bar'), bars = marks.flatMap((mark, index) => mark === 'bar' ? [index] : []);
+  // Where each value starts and ends on the value axis. Stacked: on top of the values before it, below zero for negative ones.
+  const spans = block.groups.map(group => {
+    let up = 0, down = 0;
+    return group.values.map(value => {
+      if (!value) return undefined;
+      if (!stacked) return { from: 0, to: value.value };
+      const from = value.value >= 0 ? up : down, to = from + value.value;
+      if (value.value >= 0) up = to; else down = to;
+      return { from, to };
+    });
+  });
+  const axis = axisFor([...spans.flatMap(group => group.flatMap(span => span ? [span.to] : [])), ...(reference ? [reference.value] : [])], options.dataType, options.locale);
   // A single stacked bar cannot show its figures, so the legend carries them.
   const only = stacked && block.groups.length === 1 ? block.groups[0] : undefined;
   const entries = block.series.map((name, index) => { const value = only?.values[index]; return value ? `${name}: ${value.text}` : name; });
   const key: string[] = [], keyHeight = legend(key, entries, width, measure);
   body.push(...key);
   const widest = (options.valueTitle ? 12 : 0) + Math.max(...axis.ticks.map(tick => measure(axis.figure(tick), SIZE))) + 8;
-  const slot = (width - widest - 6) / block.groups.length, barWidth = stacked ? Math.min(slot * 0.62, 46) : Math.min(slot * 0.8 / count, 24);
+  const slot = (width - widest - 6) / block.groups.length, barWidth = stacked ? Math.min(slot * 0.62, 46) : Math.min(slot * 0.8 / Math.max(bars.length, 1), 24);
   const labels = block.groups.map(group => group.name);
   const area = frame(body, axis, options, keyHeight + 12, nameRoom(labels, slot, measure) + 4, measure);
-  const bar = (x: number, from: number, to: number, barWide: number, position: number): void => {
-    const top = area.y(Math.max(from, to)), bottom = area.y(Math.min(from, to));
-    body.push(`<rect x="${round(x)}" y="${round(top)}" width="${round(Math.max(barWide, 0.6))}" height="${round(Math.max(bottom - top, 0.3))}" fill="${PALETTE[position % PALETTE.length]}"/>`);
+  const middle = (group: number): number => area.left + slot * (group + 0.5), colour = (series: number): string => PALETTE[series % PALETTE.length]!;
+  // A line or an area runs through the groups that have a value, and breaks where one is missing.
+  const runs = (series: number): { group: number; from: number; to: number }[][] => {
+    const found: { group: number; from: number; to: number }[][] = [[]];
+    spans.forEach((group, index) => { const span = group[series]; if (span) found[found.length - 1]!.push({ group: index, ...span }); else if (found[found.length - 1]!.length) found.push([]); });
+    return found.filter(run => run.length > 0);
   };
-  block.groups.forEach((group, index) => {
-    const middle = area.left + slot * (index + 0.5);
-    let up = 0, down = 0;
-    group.values.forEach((value, position) => {
-      if (!value) return;
-      if (!stacked) { bar(middle - barWidth * count / 2 + barWidth * position, 0, value.value, barWidth - 0.6, position); return; }
-      if (value.value === 0) return;
-      const from = value.value > 0 ? up : down, to = from + value.value;
-      if (value.value > 0) up = to; else down = to;
-      bar(middle - barWidth / 2, from, to, barWidth, position);
-    });
+  const path = (points: [number, number][]): string => points.map(([x, y]) => `${round(x)},${round(y)}`).join(' ');
+  marks.forEach((mark, series) => {
+    if (mark !== 'area') return;
+    for (const run of runs(series)) {
+      const top: [number, number][] = run.map(point => [middle(point.group), area.y(point.to)]), base: [number, number][] = run.map(point => [middle(point.group), area.y(point.from)]);
+      body.push(`<polygon points="${path([...top, ...base.reverse()])}" fill="${colour(series)}" fill-opacity="0.3"/>`);
+    }
+  });
+  spans.forEach((group, index) => group.forEach((span, series) => {
+    if (!span || marks[series] !== 'bar' || (stacked && span.from === span.to)) return;
+    const x = stacked ? middle(index) - barWidth / 2 : middle(index) - barWidth * bars.length / 2 + barWidth * bars.indexOf(series);
+    const top = area.y(Math.max(span.from, span.to)), bottom = area.y(Math.min(span.from, span.to));
+    body.push(`<rect x="${round(x)}" y="${round(top)}" width="${round(Math.max(stacked ? barWidth : barWidth - 0.6, 0.6))}" height="${round(Math.max(bottom - top, 0.3))}" fill="${colour(series)}"/>`);
+  }));
+  marks.forEach((mark, series) => {
+    if (mark === 'bar') return;
+    for (const run of runs(series)) {
+      const points: [number, number][] = run.map(point => [middle(point.group), area.y(point.to)]);
+      if (points.length > 1) body.push(`<polyline points="${path(points)}" fill="none" stroke="${colour(series)}" stroke-width="1.2" stroke-linejoin="round"/>`);
+      // Few points: mark each. A single point between gaps would otherwise not show at all.
+      if (points.length === 1 || block.groups.length <= 40) for (const [x, y] of points) body.push(`<circle cx="${round(x)}" cy="${round(y)}" r="1.6" fill="${colour(series)}"/>`);
+    }
   });
   names(body, labels, slot, area.left, area.top + area.plot + SIZE + 3, measure);
   return svg(width, options.height, body);
