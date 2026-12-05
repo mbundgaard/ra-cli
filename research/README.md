@@ -48,7 +48,8 @@ together: what the page code does, and the live evidence with its three JSON fil
 
 One question is open for every area that is not in RaCli yet: **whether RaCli's own ID
 token, sent without cookies, is accepted.** RaCli has verified this for `reports/v1`, for
-iQuery and, on `enterprise/v1`, for API activity (2026-12-05). It has not been tried on
+iQuery and, on `enterprise/v1`, for API activity (2026-12-05, on two companies in two
+environments). It has not been tried on
 the rest of `enterprise/v1` (people, API accounts) or on `config/sim/v2` (employee
 records, locations). The browser sent cookies and a
 session header as well, so its success proves nothing about a token alone. One read on
@@ -60,7 +61,7 @@ each family, with the owner's go-ahead, answers it.
 | Employees | Which requests the People screen makes, and that it reads from two families: `enterprise/v1/users` and `config/sim/v2/employees`. One search body. | Every answer. The meaning of the status and federation numbers. Which requests change something: the Update button was never used. Whether any of this may be read with a token alone. |
 | Locations and hierarchy | Two requests with their bodies. That the business location reference, the reporting location ID and the hierarchy ID are three different numbers. | The answers. How a location reference is translated to a reporting location ID. `subjects lookup` and `reports options` already list locations with the IDs their own requests take, so decide first what a separate noun would add. |
 | API accounts | The list and detail fields with their types, for both account types. The exact client scope values and BI permission IDs. From the page code: the create request, its body for every choice of locations and permissions, and the page's validation. | A token-alone read. Everything the server does on create: the answer, whether an email is sent, whether a secret is made, what happens on a repeat. Creating, changing and deleting need the owner's decision on scope before anything is sent. |
-| API activity | Built as the noun `api-activity`. RaCli verified the token-alone read, three categories (not two), the time zone (UTC), the edges of the window, the seven days Oracle keeps, the four filters and the payload routes: see `docs/API-ACTIVITY-NOTES.md`. | Listed under "Not verified" in those notes: a window longer than a day, whether a download is always the whole original, and what a few fields stand for. |
+| API activity | Built as the noun `api-activity`. RaCli verified the token-alone read, the list of categories and that it differs between companies (three on one, one on another, against the two seen in the browser), the time zone (UTC), the edges of the window, the seven days Oracle answers for, the four filters and the payload routes: see `docs/API-ACTIVITY-NOTES.md`. | Listed under "Not verified" in those notes: a window longer than a day, whether a download is always the whole original, most of it on a second company, and what a few fields stand for. |
 
 ## Where each file came from
 

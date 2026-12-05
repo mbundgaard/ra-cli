@@ -12,7 +12,8 @@ This guide is written for an agent using the `ra` command. How it works inside i
 API-ACTIVITY-NOTES.md in the source repository.
 
 The noun is in progress: the commands below were run against a live system on one
-company, and what could not be checked is listed under "What is not known".
+company, and `apis` and `list` on a second company in another environment. What could
+not be checked is listed under "What is not known".
 
 Everything here only reads. Nothing in the log can be changed, and reading a stored
 request does not send it again.
@@ -46,8 +47,9 @@ ra api-activity apis
 ```
 
 `--api` takes an `apiAccountId`. It is required on every other command; there is no
-default. The list is Oracle's and is read each time, so it can differ between companies.
-The three above were seen:
+default. The list is Oracle's, is read each time, and **differs between companies**: one
+company had the three above, another had `stsg2` alone. Run `apis` on the company you
+are working with rather than assume. These three have been seen:
 
 | `--api` | The log of |
 | --- | --- |
@@ -83,12 +85,17 @@ The window is required and no date is assumed. Give it in one of two ways:
 starts earlier is refused by Oracle with HTTP 400 and the code `VALIDATION_ERRORS`; its
 message does not say why. Older calls cannot be read.
 
-**Ask for minutes, not days, on a busy API.** Oracle takes longer the more calls the
-window holds. An API that integrations poll can log thousands of calls a minute; a
-whole day of it did not come back within a minute, while two minutes of it took under a
-second. If the command ends with exit code 10 and "did not deliver the list", narrow the
-window; raising `--timeout` (at most 300 seconds) is the second choice. Start from the
-time the user gives you and widen only if nothing is found.
+**Keep the window short on a busy API.** What counts is how many calls the window
+holds, not how long it is. An API that integrations poll can log thousands of calls a
+minute. On one such log, two minutes (a few thousand calls) took under a second, six
+hours (about 650,000 calls) a few seconds, and a whole day did not come back within a
+minute. On a quiet company a whole day held a handful of calls and was answered.
+
+So start from the time the user gives you, with a few minutes around it, and widen only
+if nothing is found. A short window is also what finds a call: a `totalRecords` in the
+hundreds of thousands cannot be paged through. If the command ends with exit code 10 and
+"did not deliver the list", narrow the window; raising `--timeout` (at most 300 seconds)
+is the second choice.
 
 ## Listing calls
 
@@ -323,5 +330,10 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 - The unit of `executionTime`.
 - Whether a window of several days is answered within a reasonable time. Windows of up
   to one day were run; the form `--date <from>..<to>` was not run against Oracle.
+- How many calls a window may hold before Oracle takes longer than `--timeout` allows.
+  It lies somewhere above 650,000 on the one busy log that was tried.
 - How Oracle answers a `requestId` that belongs to another API.
-- Anything about other companies and environments: all of this was seen on one company.
+- Whether the rest holds elsewhere. The filters, the edges of the window, the seven days
+  and the payloads were seen on one company. On the second, in another environment,
+  only `apis`, the refusal of an `--api` Oracle does not list there, and one whole-day
+  `list` were run. Nothing is known about a third.
