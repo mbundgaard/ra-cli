@@ -72,12 +72,33 @@ Payloads were written to files outside the repository and judged by length, mark
 whether they parse; their contents were never printed. One text is quoted below because
 Oracle sends it for an ID that does not exist: it is Oracle's own, not a customer's.
 
+Everything under this heading is from that company unless it says "second company".
+
+### The second company
+
+The same day, after the noun was merged, the coordinator ran the commands on a second
+company, in another Oracle environment, with six requests. These are not among the
+79 above, and their answers were reported to the author, not read by him:
+
+| Command | Outcome |
+| --- | --- |
+| `apis` | One API: `stsg2`. |
+| `list --api biapi ...` | Refused with exit code 6, naming the one value Oracle lists there. Only the list of APIs was read. |
+| `list --api stsg2 --date <today> --limit 5` | Answered: five calls of six in the window, `hasMore` true. |
+
+So three things that rested on one company now rest on two: the ID token alone is
+accepted on `enterprise/v1`, the list of APIs is per company, and a whole-day `--date`
+window is answered. Nothing else was run there: no filter, no payload, no edge of the
+window.
+
 ### The login
 
 **RaCli's ID token alone is accepted on `enterprise/v1`.** `Authorization: Bearer <ID
 token>`, no cookies, no session header: HTTP 200 on the entry point, the list and the
 payload routes. This closes the question the research left open for this family, as far
 as API activity goes. Other routes of the family (API accounts, people) were not tried.
+On the second company, in another environment, the entry point and the list answered
+the same way.
 
 ### The entry point: `GET apiactivity`
 
@@ -89,6 +110,13 @@ more. `isDebugEnabled` was true on all three; what it stands for was not establi
 So the categories are listed, and the research's two were not all: `cncapi` is a third.
 Its operations (`setup/getLanguages`, `employees/getAssignedModules`) suggest the
 Configuration and Content API; nothing from Oracle confirms the name.
+
+**The list differs between companies.** The second company had one entry, `stsg2`,
+against three here. That was an assumption when the commands were built and is now
+seen: reading the list at run time, rather than fixing the values in the code, is what
+made `--api biapi` a clear refusal there instead of a request to a log that does not
+exist. What Oracle answers on the list route for an API it does not list for a company
+is not known, since the command never sends it.
 
 ### The list: `GET apiactivity/{api}`
 
@@ -168,11 +196,22 @@ had not answered after 60 seconds and was given up; it was not sent again. The c
 | `biapi`, a day so far | tens of thousands | about 7 s |
 | `cncapi`, a day so far | hundreds | under a second |
 | `stsg2`, a day | not known, far more | none in 60 s |
+| `stsg2`, 2 minutes, coordinator's run | about 3,900 | not reported |
+| `stsg2`, 6 hours, coordinator's run, page of 5 | about 650,000 | a few seconds |
+| Second company, `stsg2`, a day so far, page of 5 | 6 | answered |
 
 The time grows with the number of calls in the window, not with the page size (a page
 of 500 took as long as a page of 50). This is why the help and the guide say to ask for
 minutes, and why a timeout on `list` carries the hint to narrow the window. Whether a
 longer `--timeout` gets a whole busy day was not tried.
+
+The coordinator's six-hour window shows that a long window is no obstacle in itself, and
+the second company's whole day that a day is no obstacle either. What stopped the first
+request was then most likely the number of calls: a whole day of that log would hold
+several times the 650,000 of six hours. That is an inference; the request was not
+repeated, and where the limit lies between the two is not known. The figures do not fit
+one rate either: `biapi` took about 7 s for tens of thousands of calls and `stsg2` a few
+seconds for hundreds of thousands, so the time per call differs between the APIs.
 
 ### Paging
 
@@ -265,8 +304,8 @@ changes the wording, the text is delivered as any other non-JSON payload.
 3. **`stored: false`, and no file, for Oracle's "no information" text.** Not in the
    brief. See above: Oracle answers an unknown ID as a success on the response route.
 4. **A whole day is not a practical window on a busy API.** `--date` is built as decided
-   and works (`biapi`, `cncapi`), but the help and the guide lead with `--from` and
-   `--to`, and the timeout carries a hint.
+   and works (`biapi`, `cncapi`, and `stsg2` on the quiet second company), but the help
+   and the guide lead with `--from` and `--to`, and the timeout carries a hint.
 5. **Not verified, because the brief limits live windows to a day:** a window of more
    than one day, and with it the form `--date <from>..<to>` across days.
 
@@ -277,7 +316,9 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
 
 - A window longer than one day; `--date <from>..<to>` across several days; whether
   Oracle limits a window's length inside the seven days.
-- Whether a busy API answers a whole day given a longer `--timeout`.
+- Whether a busy API answers a whole day given a longer `--timeout`, and how many calls
+  a window may hold before the default 30 seconds are not enough. More than 650,000 on
+  `stsg2`; `biapi` was slower per call.
 - A `limit` above 500.
 - `--method` alone on `biapi` and `cncapi`; `--status` alone on `biapi`; `--at` on
   `biapi` and `cncapi`; `--location` on `cncapi`, whose calls have no location.
@@ -294,7 +335,12 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
 - What `isDebugEnabled` stands for, and the unit of `executionTime`.
 - The order of calls with equal time stamps, and how pages behave while calls arrive.
 - What Oracle answers an account without the right to see API activity.
-- Any other company or environment.
+- On the second company: everything but `apis`, the refusal of an unlisted `--api` and
+  one whole-day `list`. So the time zone, the edges of the window, the seven days, the
+  filters, paging beyond one page, the payload routes and the answers for an unknown ID
+  rest on one company and one environment.
+- Any third company or environment.
+- What Oracle answers on the list route for an API it does not list for the company.
 - The `columns` GET, the column preference POST and the `debug` route: deliberately
   never sent.
 
