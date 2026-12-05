@@ -171,6 +171,7 @@ export function differences(asked: Wanted, held: Record<string, unknown>, places
   return found;
 }
 
+const an = (type: AccountType): string => `${type.type === 'STS' ? 'an' : 'a'} ${type.type}`;
 const NOT_SENT = 'Nothing was sent. This is what --confirm would send, once.';
 const MAIL_DETAILS = 'The account name, the enterprise short name, the authentication server, the application server and the client ID, with a link to Oracle\'s documentation. No password and no link to set one.';
 const MAIL_RESET = 'A link to set a new password for the account. ra does not see the link or the password.';
@@ -559,7 +560,7 @@ ever sent twice.
   for (const type of [BI, STS, TYPES.find(each => each.type === 'CNC')!]) {
     const command = typeCommand(type), operation = `api-accounts ${type.word} send-details`, seen = type === BI;
     const holds = seen ? MAIL_DETAILS : `Not seen for ${type.type} accounts. For a BI account the mail held: ${MAIL_DETAILS}`;
-    writeOptions(subs.get(type)!.command('send-details <account>').description(`[changes-oracle][network] Have Oracle mail a ${type.type} account's connection details to the account's email address${seen ? '' : '. Built from Oracle\'s page code, not yet run for real'}`))
+    writeOptions(subs.get(type)!.command('send-details <account>').description(`[changes-oracle][network] Have Oracle mail ${an(type)} account's connection details to the account's email address${seen ? '' : '. Built from Oracle\'s page code, not yet run for real'}`))
       .addHelpText('after', `
 Examples:
   ${command} send-details Synthetic_Export
@@ -571,7 +572,7 @@ authentication server, the application server and the client ID, with a link to
 Oracle's documentation.` : `${FROM_CODE} It is the request Oracle's page sends for every
 type; it was seen for a BI account, whose mail held the account name, the enterprise
 short name, the authentication server, the application server and the client ID, with
-a link to Oracle's documentation. What it mails for a ${type.type} account is not known.`}
+a link to Oracle's documentation. What it mails for ${an(type)} account is not known.`}
 It holds no password and no link to set one: this does not reset a password
 (${command} reset-password does). The address cannot be chosen here${type.type === 'CNC' ? ', and ra cannot\nchange it for this type yet' : `; ${command} update\nchanges it`}.
 
@@ -612,7 +613,7 @@ account does not tell. The request is never sent again by itself.
   for (const type of TYPES) {
     const command = typeCommand(type), operation = `api-accounts ${type.word} reset-password`, seen = type.type !== 'CNC';
     const emailChange = `${command} update --email`;
-    writeOptions(subs.get(type)!.command('reset-password <account>').description(`[changes-oracle][network] Reset a ${type.type} account's password: it cannot sign in until a new one is set from the link Oracle mails${seen ? '' : '. Not yet run for real'}`))
+    writeOptions(subs.get(type)!.command('reset-password <account>').description(`[changes-oracle][network] Reset ${an(type)} account's password: it cannot sign in until a new one is set from the link Oracle mails${seen ? '' : '. Not yet run for real'}`))
       .addHelpText('after', `
 Examples:
   ${command} reset-password Synthetic_Export
@@ -859,7 +860,7 @@ second account.
   const LISTS_OF = (type: AccountType): Planned[] => type === BI ? NAMES : type === STS ? STS_LISTS : CNC_LISTS;
   for (const verb of ['disable', 'enable', 'delete'] as const satisfies readonly StatusVerb[]) for (const type of [BI, STS, CNC]) {
     const command = typeCommand(type), operation = `api-accounts ${type.word} ${verb}`, info = STATUS[verb];
-    writeOptions(subs.get(type)!.command(`${verb} <account>`).description(`[changes-oracle][network] ${info.what} a ${type.type} account${verb === 'delete' ? ' for good' : ''}; needs --confirm-name. Built from Oracle's page code, not yet run for real`))
+    writeOptions(subs.get(type)!.command(`${verb} <account>`).description(`[changes-oracle][network] ${info.what} ${an(type)} account${verb === 'delete' ? ' for good' : ''}; needs --confirm-name. Built from Oracle's page code, not yet run for real`))
       .option('--confirm-name <name>', 'With --confirm, required: the account name exactly as Oracle gives it, upper and lower case included')
       .addHelpText('after', `
 Examples:

@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { Command, Help } from 'commander';
 import { StateStore, type State } from './state.js';
 import { apiRequest, openSession, pinCompany, readJson, type Options, type Session } from './execute.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
@@ -262,19 +262,29 @@ and the verb comes after the type:
   ra api-accounts sts <verb>   Simphony Transaction Services accounts
   ra api-accounts cc <verb>    Configuration and Content API accounts (Oracle's type CNC)
 
-bi and sts have list, show, options, create, update, send-details and reset-password;
-cc has them all but create, and its update changes the email address only.
-ra api-accounts <type> --help says what each does for that type. What has only been built from Oracle's page code, and not yet run for
-real, says so in its help.
+Every type has list, show, options, create, update, send-details, reset-password,
+disable, enable and delete. ra api-accounts <type> --help says what each does for that
+type. What has only been built from Oracle's page code, and not yet run for real, says
+so in its help; ra docs api-accounts has a table of it.
 The verbs that change something or make Oracle send a mail send nothing without
 --confirm, and never send anything twice. reset-password stops the account signing in
-with its password until a new one is set from the mailed link. Disabling, enabling and
-deleting an account are not possible yet.
+with its password until a new one is set from the mailed link. disable, enable and
+delete need the account's name a second time, and delete cannot be undone.
 An account's output holds its client ID and email address, never a password or a
 secret: Oracle does not send one, and mails every password link itself.
 `;
 const RESET = `reset-password: by the warning of Oracle's page, the account cannot sign in with its
 password from the moment of the reset until a new one is set from the mailed link.`;
+const CHANGES = (word: string): string => `  ra api-accounts ${word} send-details <account>   Oracle mails the account its connection details
+  ra api-accounts ${word} reset-password <account> reset the password; Oracle mails a link to set a new one
+  ra api-accounts ${word} disable <account>        disable the account (needs --confirm-name)
+  ra api-accounts ${word} enable <account>         enable it again (needs --confirm-name)
+  ra api-accounts ${word} delete <account>         delete a disabled account for good (needs --confirm-name)`;
+const RULES = `list, show and options only read. The others change an account or make Oracle send a
+mail: without --confirm they read, check and print the request they would send; with
+it they send it once and read the account back. Each says in its help whether it was
+watched in Oracle's page or is built from Oracle's page code and not yet run for real;
+ra docs api-accounts has a table of it.`;
 const TYPE_HELP: Record<AccountType['word'], string> = {
   bi: `
 A Business Intelligence API account is what an integration signs in with to call
@@ -287,13 +297,11 @@ permissions.
   ra api-accounts bi options                  the levels, locations and permissions Oracle offers
   ra api-accounts bi create --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
   ra api-accounts bi update <account> [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
-  ra api-accounts bi send-details <account>   Oracle mails the account its connection details
-  ra api-accounts bi reset-password <account> reset the password; Oracle mails a link to set a new one
+${CHANGES('bi')}
 
-list, show and options only read. The others change an account or make Oracle send a
-mail: without --confirm they read, check and print the request they would send; with
-it they send it once and read the account back. Disabling, enabling and deleting an
-account, and changing its name or redirect URLs, are not possible yet.
+${RULES}
+Watched: create, update of the address, level and locations, send-details and
+reset-password. Changing an account's name or redirect URLs is not possible yet.
 ${RESET}
 `,
   sts: `
@@ -307,18 +315,12 @@ scope (BOTH, LOCAL or CLOUD).
   ra api-accounts sts options                  the locations and client scope values Oracle offers
   ra api-accounts sts create --name <name> --email <address> (--all-locations | --locations <ids>) [--client-scope <value>] [--redirect-url <address>]
   ra api-accounts sts update <account> [--email <address>] [--all-locations | --locations <ids>] [--client-scope <value>] [--redirect-url <address> | --clear-redirect-urls]
-  ra api-accounts sts send-details <account>   Oracle mails the account its connection details
-  ra api-accounts sts reset-password <account> reset the password; Oracle mails a link to set a new one
+${CHANGES('sts')}
 
 options lists every location with its name and its location reference: that is where
 a reference from ra api-activity is translated into a name.
-list, show and options only read. The others change an account or make Oracle send a
-mail: without --confirm they read, check and print the request they would send; with
-it they send it once and read the account back.
-create, update and send-details are built from Oracle's page code and have not yet
-been sent to Oracle by ra: the first real run is the check. reset-password is the
-account page's reset button, watched for an STS account. Disabling, enabling and
-deleting an account, and changing its name, are not possible yet.
+${RULES}
+Watched: reset-password. Changing an account's name is not possible yet.
 ${RESET}
 `,
   cc: `
@@ -331,18 +333,15 @@ revenue centre).
   ra api-accounts cc list                      the accounts, with status and client ID
   ra api-accounts cc show <account>            one account: email, client ID, its role and unit
   ra api-accounts cc options                   the roles and the units of the hierarchy Oracle offers
-  ra api-accounts cc update <account> --email <address>   the email address only
-  ra api-accounts cc send-details <account>    Oracle mails the account its connection details
-  ra api-accounts cc reset-password <account>  reset the password; Oracle mails a link to set a new one
+  ra api-accounts cc create --name <name> --email <address> --role <objectNum> --unit <hierUnitId>
+  ra api-accounts cc update <account> [--email <address>] [--role <objectNum>] [--unit <hierUnitId>]
+${CHANGES('cc')}
 
-list, show and options only read. The others send nothing without --confirm.
-update was watched once in Oracle's page, changing the address; the role and unit are
-sent back as they are. send-details is built from Oracle's page code, and
-reset-password from the request watched for BI and STS accounts; neither has been
-sent for a CC account.
-Creating an account and changing its role or unit are not possible yet. Such an account
-can change Simphony's configuration, and the page has never been watched setting a role
-or a unit: ra waits for that before building them.
+${RULES}
+Watched: update of the address only. reset-password sends the request watched for BI
+and STS accounts; for CC accounts it is assumed. Such an account can change Simphony's
+configuration: check the role and unit in every preview. Changing an account's name is
+not possible yet.
 ${RESET}
 `,
 };
@@ -434,7 +433,9 @@ export function accountReader(store: StateStore, setExit: (code: number) => void
 }
 
 export function registerApiAccounts(root_: Command, store: StateStore, setExit: (code: number) => void): void {
-  const noun = root_.command('api-accounts').description('The accounts integrations use to call the customer\'s Simphony APIs: list and read them, see what Oracle offers, create and change Business Intelligence accounts');
+  const noun = root_.command('api-accounts').description('The accounts integrations use to call the customer\'s Simphony APIs: list and read them, see what Oracle offers, create, change, disable, enable and delete them');
+  // The type commands take a hidden word (see below); the list of commands shows "<verb>" for it.
+  noun.configureHelp({ subcommandTerm: command => command.registeredArguments[0]?.name() === 'word' ? `${command.name()} <verb>` : new Help().subcommandTerm(command) });
   noun.addHelpText('after', HELP);
   // A word that is not a type, or none: say what the noun takes, rather than Commander's
   // general "invalid command". The verbs of each type are read from the commands, so
@@ -491,7 +492,7 @@ type. The accounts are listed per type: ra api-accounts bi list, sts list, cc li
 
   // In the order the owner names them: bi, sts, cc.
   for (const type of [TYPES[1]!, TYPES[0]!, TYPES[2]!]) {
-    const sub = noun.command(type.word).description(`${type.api} accounts (${type.type}): ${type.type === 'BI' ? 'list, show, options, create, update, send-details, reset-password' : 'list, show, options, reset-password'}`);
+    const sub = noun.command(type.word).description(`${type.api} accounts (${type.type}): list, show, options, create, update, send-details, reset-password, disable, enable, delete`);
     sub.addHelpText('after', `${TYPE_HELP[type.word]}\n${GUIDE_HINT('api-accounts')}\n`);
     // A verb this type does not have, or none: name the verbs it has.
     sub.argument('[word...]').usage('<verb> [options]').action((words: string[]) => {
