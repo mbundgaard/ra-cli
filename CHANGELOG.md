@@ -42,9 +42,10 @@ No version has been released yet.
   or, for a long payload, as download, printed or saved with `--out`. All times are UTC.
   Read only, and nothing is saved but the `--out` file.
 - `api-accounts`: the accounts integrations use to call the customer's Simphony APIs
-  (Transaction Services, Business Intelligence, Configuration and Content). `types` says
-  which of the three account types Oracle offers for the company; `list` gives the
-  accounts of one type or of all, each with its status, client ID and active tokens;
+  (Transaction Services, Business Intelligence, Configuration and Content). The type is a
+  word after the noun: `ra api-accounts bi|sts|cc <verb>`. `types` says which of the
+  three account types Oracle offers for the company; `list` gives the accounts of a type,
+  each with its status, client ID and active tokens;
   `show` reads one account by its user ID or name, with its email address and what it
   may reach, the IDs named from Oracle's own lists; `options` lists what an account of
   a type can be given: connection values, client scope, permissions, locations with

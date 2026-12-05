@@ -31,8 +31,8 @@ write it into a file, a note, a commit or a reply. Once the password is set, it 
 up.
 
 `ra password` does not ask Oracle for a link. A new account's link comes by mail when
-the account is created (`ra api-accounts create`). For a reset of an API account,
-`ra api-accounts reset-password` has Oracle mail a link to the account's own address
+the account is created (`ra api-accounts bi create`). For a reset of an API account,
+`ra api-accounts <type> reset-password` has Oracle mail a link to the account's own address
 (see `ra docs api-accounts`); a person asks for one on Oracle's sign-in page ("Forgot
 password"). The link goes to the account's mailbox, never to `ra`: the user hands it over.
 

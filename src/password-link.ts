@@ -321,7 +321,7 @@ account, and it is the one command that needs no saved login: the link is the au
 
 The link, its token and the password are never printed or saved. There is no option
 that takes a password as text. Asking for a link is not done here: for an API account,
-ra api-accounts reset-password has Oracle mail one.
+ra api-accounts <type> reset-password has Oracle mail one.
 `;
 
 export function registerPassword(root: Command, store: StateStore, setExit: (code: number) => void): void {

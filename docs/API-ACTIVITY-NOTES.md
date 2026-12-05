@@ -330,7 +330,7 @@ What this means for the noun: `--location` takes a name (`biapi`) or a reference
 **Since `api-accounts` (2026-12-05) `ra` can translate a reference.** The list of
 locations an API account can be limited to
 (`GET apiaccounts/getAllLocationsAndHierarchies?type=locations`, printed by
-`ra api-accounts options --type STS`) holds one entry per location with `id`,
+`ra api-accounts sts options`) holds one entry per location with `id`,
 `locationName` and `locRef` together: 183 entries on the first company, every name and
 every reference once. Its `id` is the hierarchy's and belongs to API accounts only;
 none of the 183 equals the ID of the three nouns above. The name does: all 183 names
@@ -395,7 +395,7 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
 - Translating a location reference through the Configuration and Content API (`cc
   hierarchy list`): it is where the reference is kept, but nobody has used it for this.
 - That every reference in the `stsg2` log is a `locRef` in the list of
-  `ra api-accounts options`: the values were not compared one by one.
+  `ra api-accounts sts options`: the values were not compared one by one.
 - The `columns` GET, the column preference POST and the `debug` route: deliberately
   never sent.
 

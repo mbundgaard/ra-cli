@@ -166,19 +166,20 @@ filtered on.
 | `stsg2` | The location reference: a short code the customer sets for each property in Simphony's configuration. It is not the location's name, not the ID the other nouns take, and not the location number (`locNum` in subjects). |
 | `cncapi` | Nothing. Its calls carry no location. |
 
-**To translate a location reference, use `ra api-accounts options`.** The list of
+**To translate a location reference, use `ra api-accounts sts options`.** The list of
 locations an API account can be limited to holds every location with its name and its
 location reference together, as `locationName` and `locRef`:
 
 ```sh
-ra api-accounts options --type STS                    # every location: id, locationName, locRef
-ra api-accounts options --type STS --name harbour     # only the locations with "harbour" in the name
+ra api-accounts sts options                    # every location: id, locationName, locRef
+ra api-accounts sts options --name harbour     # only the locations with "harbour" in the name
 ```
 
 So a reference from the `stsg2` log is found there under `locRef`, with the location's
 name beside it; and a name the user gives leads to the reference to put in
-`--location`. Use `--type BI` on a company that has no Transaction Services accounts;
-its list holds the same locations. See `ra docs api-accounts`.
+`--location`. On a company that has no Transaction Services accounts, use
+`ra api-accounts bi options`: its list holds the same locations. See
+`ra docs api-accounts`.
 
 The `id` in that list belongs to API accounts only. It is not the location ID that
 `ra reports`, `ra subjects` and `ra checks` take. To get from a reference to that ID,
@@ -325,7 +326,7 @@ Start with what the user knows and narrow:
    `--from 2026-01-31T18:25 --to 2026-01-31T18:35`.
 2. **Where.** Add `--location` with the location reference (`stsg2`) or part of the
    location's name (`biapi`). The reference is the customer's own code:
-   `ra api-accounts options --type STS` gives it for a name; see "Locations".
+   `ra api-accounts sts options` gives it for a name; see "Locations".
 3. **What kind.** Add `--method POST` to leave out the polling GETs, or `--status 400`
    for a failure.
 4. Look at `totalRecords`. If it is still large, narrow the window further rather than
@@ -380,7 +381,7 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
   It lies somewhere above 650,000 on the one busy log that was tried.
 - How Oracle answers a `requestId` that belongs to another API.
 - Whether every reference in the `stsg2` log is a `locRef` in the list of
-  `ra api-accounts options`. The two hold the same kind of value; they were not
+  `ra api-accounts sts options`. The two hold the same kind of value; they were not
   compared value by value.
 - Whether `locationName` holds the name (`biapi`) and the reference (`stsg2`) on other
   companies too. It was compared with the location lists on one company only.
