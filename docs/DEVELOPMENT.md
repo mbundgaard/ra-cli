@@ -102,9 +102,13 @@ against Oracle and the guide matches what was seen.
   `read()` builds every one of them and refuses anything else. The page's writes (all
   POST) are not built. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
   evidence behind every request form and for what the writes will need.
+- api-account-writes.ts: the api-accounts verbs that change something (create, update,
+  send-details, reset-password). write() builds a POST to the three watched addresses of
+  the BI family only, forgotPassword() the one request to the login service. Nothing is
+  sent without --confirm, and nothing is ever sent twice.
 - password-link.ts: the noun `password`, one verb (set). Two POST requests on the login
   host of a mailed link, usertokenvalidator and resetPwd, with no saved login and no
-  cookie; nothing else is built, deliberately not forgotPassword. The link, its token and
+  cookie; nothing else, deliberately not forgotPassword (api-accounts reset-password). The link, its token and
   the password are never printed or saved. See PASSWORD.md for use and
   PASSWORD-NOTES.md for the evidence.
 - password.ts: the hidden terminal prompt, used by `auth login --interactive` and

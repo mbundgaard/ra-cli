@@ -20,7 +20,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `reports` | ready | RA portal reports as PDF, with dates, choices and comparisons | [docs/REPORTS.md](docs/REPORTS.md) |
 | `checks` | ready | Find guest checks by the portal's search criteria; read one check's details, journal and receipt | [docs/CHECKS.md](docs/CHECKS.md) |
 | `api-activity` | ready | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
-| `api-accounts` | in-progress | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers. Read only so far | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
+| `api-accounts` | in-progress | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create and change BI accounts, send details, ask for a password reset, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
 | `password` | in-progress | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
@@ -41,9 +41,12 @@ guide. Changes are recorded per noun in [CHANGELOG.md](CHANGELOG.md).
   request and response Oracle stored for one call.
 - List the API accounts of the customer's Simphony APIs, read one account with its
   client ID, email address and what it may reach, and list what Oracle offers for an
-  account. Reading only: no account is created or changed.
+  account. Create and change Business Intelligence accounts, have Oracle mail an
+  account its details or a link to reset its password; nothing is sent without
+  `--confirm`.
 
-No location mapping, journal convenience commands, people administration, or writes. No background worker or automatic login.
+No location mapping, journal convenience commands or people administration. The only
+writes are those of `api-accounts`. No background worker or automatic login.
 
 ## Build and inspect
 

@@ -325,7 +325,20 @@ were reported to him:
    the reference is kept.
 
 What this means for the noun: `--location` takes a name (`biapi`) or a reference
-(`stsg2`), never the ID the other nouns take, and `ra` cannot translate between them.
+(`stsg2`), never the ID the other nouns take.
+
+**Since `api-accounts` (2026-12-05) `ra` can translate a reference.** The list of
+locations an API account can be limited to
+(`GET apiaccounts/getAllLocationsAndHierarchies?type=locations`, printed by
+`ra api-accounts options --type STS`) holds one entry per location with `id`,
+`locationName` and `locRef` together: 183 entries on the first company, every name and
+every reference once. Its `id` is the hierarchy's and belongs to API accounts only;
+none of the 183 equals the ID of the three nouns above. The name does: all 183 names
+were in the `subjects` list of locations, once each, so the way from a reference to
+that ID goes by the name. The guide now says so and keeps `cc hierarchy list` as the
+other source. Not done: comparing the references of the `stsg2` log with the `locRef`
+values of that list one by one. Both are mostly three digits; see
+`docs/API-ACCOUNTS-NOTES.md`.
 
 ## Where this departs from the brief, and why
 
@@ -381,6 +394,8 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
   company only.
 - Translating a location reference through the Configuration and Content API (`cc
   hierarchy list`): it is where the reference is kept, but nobody has used it for this.
+- That every reference in the `stsg2` log is a `locRef` in the list of
+  `ra api-accounts options`: the values were not compared one by one.
 - The `columns` GET, the column preference POST and the `debug` route: deliberately
   never sent.
 

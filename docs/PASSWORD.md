@@ -30,9 +30,11 @@ The link is a key to the account until it is used: treat it like a password. Do 
 write it into a file, a note, a commit or a reply. Once the password is set, it is used
 up.
 
-`ra` cannot ask Oracle for a link. A new account's link comes by mail when the account
-is created. For a reset, the user asks for it on Oracle's sign-in page ("Forgot
-password"), or where the account is managed in the portal.
+`ra password` does not ask Oracle for a link. A new account's link comes by mail when
+the account is created (`ra api-accounts create`). For a reset of an API account,
+`ra api-accounts reset-password` has Oracle mail a link to the account's own address
+(see `ra docs api-accounts`); a person asks for one on Oracle's sign-in page ("Forgot
+password"). The link goes to the account's mailbox, never to `ra`: the user hands it over.
 
 ## The commands
 
@@ -140,7 +142,7 @@ If its host is the host the command named, run the command again with
 
 ## What is not possible
 
-- Asking Oracle for a link. See "The link" above.
+- Asking Oracle for a link with `ra password`. See "The link" above.
 - Changing a password with the old one, or setting a password without a link.
 - Reading Oracle's password rules beforehand. Oracle says which rule a password breaks
   when it refuses one.

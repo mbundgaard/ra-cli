@@ -11,7 +11,7 @@ import { CliError, Exit, localResult } from './output.js';
 // Oracle's login service as its own page does. It is the one command that needs no saved
 // login: the link is the authority. Two requests exist here and nothing else, both on
 // the login host: usertokenvalidator (whose link is it) and resetPwd (set the password).
-// Asking for a link (forgotPassword) is deliberately not built.
+// Asking for a link (forgotPassword) is deliberately not here; it is api-accounts reset-password.
 //
 // Three things are secret and are never printed, logged or saved, whatever happens: the
 // link, its token and the password. So no error here carries a URL or a body, a dry run
@@ -320,7 +320,8 @@ account, and it is the one command that needs no saved login: the link is the au
   ra password set --link "<link>" --password-file <file>     or read it from a file
 
 The link, its token and the password are never printed or saved. There is no option
-that takes a password as text. Asking for a link is not done here.
+that takes a password as text. Asking for a link is not done here: for an API account,
+ra api-accounts reset-password has Oracle mail one.
 `;
 
 export function registerPassword(root: Command, store: StateStore, setExit: (code: number) => void): void {
