@@ -3,6 +3,8 @@
 > Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > Continued on 17 November in [handoff.md](handoff.md).
+>
+> Kept as the first record. Reading is now the noun `api-accounts`; `docs/API-ACCOUNTS-NOTES.md` holds what RaCli itself verified: the ID token alone is accepted, a third type (`CNC`) exists and its feature request answered, and every list, account and option request with its fields. Where the two differ, the notes are right. Creating and changing accounts is still not built.
 
 The user opened System → API Accounts and listed accounts. The page displayed columns Account Name, Type, Status, and Active Tokens.
 

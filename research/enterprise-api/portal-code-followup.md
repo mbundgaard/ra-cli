@@ -1,6 +1,8 @@
 # RA CLI API activity/accounts follow-up
 
 > Research of 17 November 2026, brought in from the SimphonyExport repository, where it was written as a handoff to the RA CLI: that is this repository. "This repository" and "the export portal" in the text mean SimphonyExport, and `.local` paths are in its working folder on the research machine. Nothing here is built in RaCli yet; see the [research index](../README.md).
+>
+> For API accounts (sections 5 to 10): reading is now the noun `api-accounts`, and `docs/API-ACCOUNTS-NOTES.md` holds what RaCli itself verified, including a third account type, `CNC`, that these sections mention only in passing. Sections 7 to 10, on creating, are still code-derived and unsent; the notes' "What the writes will need" carries them forward.
 
 Research date: 2026-11-17. Supplements:
 

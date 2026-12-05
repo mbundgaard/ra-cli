@@ -72,6 +72,8 @@ against Oracle and the guide matches what was seen.
 - execute.ts: validate first, pin company, maintain due profiles, build bearer request.
   executeRead delivers verbatim. pinCompany, openSession and readJson are the same steps
   taken one at a time, for commands that parse a response or may not need the network.
+  readBody and readJson print an answer that is not 2xx unchanged, unless the caller
+  passes printRefusal false to go on without it.
 - metadata.ts: the saved copies of Oracle's subject metadata and of the locations and
   revenue centres lookup lists: one file each per company under `subjects/` in the state
   directory, used for a week. They hold Oracle's response, never the curated view, so a
@@ -95,6 +97,11 @@ against Oracle and the guide matches what was seen.
   requests under enterprise/v1/apiactivity only; the page's column preference and debug
   routes are not built. See API-ACTIVITY.md for use and API-ACTIVITY-NOTES.md for the
   evidence behind every request form.
+- api-accounts.ts: the four api-accounts verbs (types, list, show, options). GET requests
+  under enterprise/v1 in the families apiaccounts, biapiaccounts and cncapiaccounts only;
+  `read()` builds every one of them and refuses anything else. The page's writes (all
+  POST) are not built. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
+  evidence behind every request form and for what the writes will need.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
   puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.

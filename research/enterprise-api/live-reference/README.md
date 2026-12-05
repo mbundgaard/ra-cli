@@ -1,6 +1,8 @@
 # Oracle enterprise API: sanitized live reference evidence
 
 > Live evidence of 17 November 2026, brought in from the SimphonyExport repository (`references/ra-enterprise-api`). It covers both API activity and API accounts; see the [research index](../../README.md).
+>
+> For API accounts ("Observed account schemas and exact scope values"): overtaken by `docs/API-ACCOUNTS-NOTES.md`, which holds what RaCli itself read on another company and environment. The scope values and permission IDs were the same there.
 
 Captured on 2026-11-17 after browser reauthentication, against one company on MTE5. This is the live follow-up to [the code-derived handoff](../portal-code-followup.md). **These observations supersede that document's initial expired-session blocker and the specific unverified items resolved here.** They do not authorize account mutations or establish CLI authentication compatibility.
 
