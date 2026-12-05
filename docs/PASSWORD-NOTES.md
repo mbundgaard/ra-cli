@@ -90,6 +90,11 @@ requests to `usertokenvalidator`, nothing else:
 So the refusal of an unknown token differs between environments. The browser record's
 500 for a made-up token was not on MTE2. No output held the token.
 
+For the first real run, the owner allowed one `POST forgotPassword` for one API account
+that is theirs, on MTE2, sent from a scratch script and not from RaCli (2026-12-05,
+no cookies, the two headers above). Answer: 200, `application/json;charset=utf-8`,
+16 bytes, `{"status": true}`, as in the browser record.
+
 ## Not verified
 
 - `resetPwd` sent by RaCli at all: with no cookies, from Node, for either reason.
