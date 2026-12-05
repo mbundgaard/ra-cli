@@ -56,6 +56,9 @@ async function oracle(t, overrides = {}) {
     if (/^(apiaccounts|cncapiaccounts)\/(sendApiDetails|clearPassword)\/[0-9a-f-]+$/.test(route)) { assert.equal(text, ''); return send(undefined, 200, null); }
     assert.equal(req.headers['content-type'], 'application/json');
     const body = JSON.parse(text);
+    // A delete: the account goes, and the answer names it (the page's sign of success).
+    const deleting = /^(apiaccounts|cncapiaccounts)\/([0-9a-f-]+)$/.exec(route);
+    if (body.isApiAccountDeleted === true && deleting) { const map = deleting[1] === 'apiaccounts' ? sts : cnc; if (!map.has(deleting[2])) return send({ code: 'SYNTHETIC_UNKNOWN' }, 404); map.delete(deleting[2]); return send({ userId: deleting[2], username: body.username }); }
     if (route === 'apiaccounts' || /^apiaccounts\/[0-9a-f-]+$/.test(route)) {
       const { isApiAccountDeleted, locationIdList, orgLevelId, clientScopes, ...kept } = body;
       const stored = { ...kept, ...(body.isOrgAccessAllowed ? {} : { locationIdList: locationIdList.map(Number) }) };
@@ -251,4 +254,60 @@ test('a type answers a verb it does not have, or none, with the verbs it has', a
   const extra = await run(s, ['sts', 'list', 'extra']);
   assert.equal(extra.code, 6); assert.match(extra.stderr, /Invalid command or arguments/);
   assert.deepEqual(s.sent, []);
+});
+
+test('cc create posts the page\'s body with one role at one unit, and cc update writes a new role or unit the same way', async t => {
+  const s = await oracle(t);
+  const args = ['cc', 'create', '--name', 'Synthetic_Config', '--email', 'config@example.invalid', '--role', '20', '--unit', '9101'];
+  const preview = data(await run(s, args));
+  assert.equal(preview.builtFrom, 'page code'); assert.deepEqual(preview.create.role, { objectNum: 20, role: 'Synthetic Editor', hierUnitId: 9101, hierType: 'RVC', unit: 'Synthetic Bar' });
+  assert.deepEqual(preview.request.body, { isUserDisabled: false, userId: '', username: 'Synthetic_Config', clientId: '', email: 'config@example.invalid', type: 'CNC', clientScopes: [], isOrgAccessAllowed: true, creationStatus: true, isApiAccountDeleted: false,
+    clientScope: 'BOTH', locationIdList: [], orgLevelId: '', hierType: '', roleId: '', simphonyRole: 20, redirectURLs: [], roles: [{ objectNum: 20, hierUnitId: 9101 }] });
+  assert.deepEqual(s.posts(), []);
+  const created = await run(s, [...args, '--confirm']);
+  assert.equal(created.code, 0, created.stderr);
+  assert.equal(s.posts()[0].route, 'cncapiaccounts'); assert.equal(data(created).asAsked, true, JSON.stringify(data(created).differences)); assert.equal(data(created).account.userId, id(22));
+  const role = data(await run(s, ['cc', 'update', 'Synthetic_Menus', '--role', '20']));
+  assert.equal(role.builtFrom, 'page code'); assert.match(role.note, /A new role or unit is built from Oracle's page code/);
+  assert.deepEqual(role.changes, { role: { from: { objectNum: 1, role: 'Synthetic Reader', hierUnitId: 9002, hierType: 'Location', unit: 'Synthetic Harbour' }, to: { objectNum: 20, role: 'Synthetic Editor', hierUnitId: 9002, hierType: 'Location', unit: 'Synthetic Harbour' } } });
+  assert.deepEqual(role.request.body.roles, [{ objectNum: 20, hierUnitId: 9002 }]); assert.equal(role.request.body.simphonyRole, 20);
+  const unit = await run(s, ['cc', 'update', 'Synthetic_Menus', '--unit', '9000', '--confirm']);
+  assert.equal(unit.code, 0, unit.stderr); assert.equal(data(unit).asAsked, true); assert.deepEqual(JSON.parse(s.posts().at(-1).body).roles, [{ objectNum: 1, hierUnitId: 9000 }]);
+  for (const [bad, text] of [[['cc', 'update', 'Synthetic_Menus', '--role', '99'], /99 is not a role Oracle lists/], [['cc', 'update', 'Synthetic_Menus', '--unit', 'x'], /--unit takes one number/], [['cc', 'create', '--name', 'Synthetic_X', '--email', 'x@example.invalid', '--role', '20'], /create needs --name, --email, --role and --unit/],
+    [['cc', 'create', '--name', 'synthetic_menus', '--email', 'x@example.invalid', '--role', '20', '--unit', '9002', '--confirm'], /A CNC account named "Synthetic_Menus" exists/]]) {
+    const result = await run(s, bad);
+    assert.equal(result.code, 6, bad.join(' ')); assert.match(err(result), text);
+  }
+  assert.equal(s.posts().length, 2);
+});
+
+test('disable, enable and delete post the whole account with the status, lead with the consequence, and need the name twice', async t => {
+  const s = await oracle(t);
+  const preview = data(await run(s, ['sts', 'disable', id(1)]));
+  assert.equal(Object.keys(preview)[0], 'effect'); assert.match(preview.effect[0], /The account is disabled/); assert.match(preview.effect[1], /Assume the integration stops/);
+  assert.equal(preview.confirmName, 'Synthetic_Till'); assert.match(preview.note, /To send it: add --confirm --confirm-name Synthetic_Till/);
+  assert.deepEqual(preview.request.body, { ...stsUpdateBody(stsAll(), { email: 'till@example.invalid', access: { mode: 'all' }, clientScope: 'BOTH', redirectURLs: [] }), isUserDisabled: true });
+  // Without the second name, or with another spelling of it, nothing is sent.
+  for (const [args, text] of [[['sts', 'disable', 'Synthetic_Till', '--confirm'], /needs --confirm-name/], [['sts', 'disable', 'Synthetic_Till', '--confirm', '--confirm-name', 'synthetic_till'], /is not the account's name as Oracle gives it, "Synthetic_Till"/],
+    [['sts', 'disable', 'Synthetic_Till', '--confirm', '--confirm-name', 'Synthetic_Kiosk'], /is not the account's name/], [['sts', 'delete', 'Synthetic_Till', '--confirm', '--confirm-name', 'Synthetic_Till'], /only a disabled account can be deleted/]]) {
+    const result = await run(s, args);
+    assert.equal(result.code, 6, args.join(' ')); assert.match(err(result), text, args.join(' '));
+  }
+  assert.deepEqual(s.posts(), []);
+  const off = await run(s, ['sts', 'disable', 'Synthetic_Till', '--confirm', '--confirm-name', 'Synthetic_Till']);
+  assert.equal(off.code, 0, off.stderr); assert.equal(data(off).asAsked, true); assert.deepEqual([...data(off).changed].sort(), ['isUserDisabled', 'status']);
+  assert.equal(s.posts()[0].route, `apiaccounts/${id(1)}`);
+  const again = data(await run(s, ['sts', 'disable', 'Synthetic_Till', '--confirm', '--confirm-name', 'Synthetic_Till']));
+  assert.equal(again.sent, false); assert.match(again.note, /already is inactive/);
+  const del = data(await run(s, ['sts', 'delete', 'Synthetic_Till']));
+  assert.match(del.effect[0], /no way to bring a deleted account back/); assert.equal(del.request.body.isApiAccountDeleted, true); assert.equal(del.request.body.isUserDisabled, true);
+  const gone = await run(s, ['sts', 'delete', 'Synthetic_Till', '--confirm', '--confirm-name', 'Synthetic_Till']);
+  assert.equal(gone.code, 0, gone.stderr); assert.equal(data(gone).gone, true); assert.equal(data(gone).answerNamesAccount, true);
+  assert.equal(s.sent.at(-1).route, 'apiaccounts?type=STS');
+  // A CC account: the role goes back as read; enable undoes disable.
+  const ccOff = await run(s, ['cc', 'disable', 'Synthetic_Menus', '--confirm', '--confirm-name', 'Synthetic_Menus']);
+  assert.equal(ccOff.code, 0, ccOff.stderr); assert.deepEqual(JSON.parse(s.posts().at(-1).body), { ...cncUpdateBody(cncOne(), { objectNum: 1, hierUnitId: 9002 }, 'menus@example.invalid'), isUserDisabled: true });
+  const ccOn = await run(s, ['cc', 'enable', 'Synthetic_Menus', '--confirm', '--confirm-name', 'Synthetic_Menus']);
+  assert.equal(ccOn.code, 0, ccOn.stderr); assert.equal(data(ccOn).account.status, 'active');
+  assert.equal(s.posts().length, 4);
 });

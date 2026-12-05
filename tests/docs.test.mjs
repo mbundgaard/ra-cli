@@ -60,7 +60,7 @@ test('the help with no arguments, and each noun\'s help, names the guide', async
   // No help text points an agent at a file path it may not have.
   for (const args of [[], ['subjects', '--help'], ['subjects', 'query', '--help'], ['docs', '--help'], ['api-activity', '--help'], ['api-activity', 'list', '--help'], ['api-activity', 'response', '--help'],
     ['password', '--help'], ['password', 'set', '--help'], ['api-accounts', '--help'], ['api-accounts', 'types', '--help'],
-    ...['bi', 'sts', 'cc'].flatMap(type => [[type], ...(type === 'bi' ? ['list', 'show', 'options', 'create', 'update', 'send-details', 'reset-password'] : ['list', 'show', 'options', 'reset-password']).map(verb => [type, verb])]).map(path => ['api-accounts', ...path, '--help'])]) {
+    ...['bi', 'sts', 'cc'].flatMap(type => [[type], ...['list', 'show', 'options', 'create', 'update', 'send-details', 'reset-password', 'disable', 'enable', 'delete'].map(verb => [type, verb])]).map(path => ['api-accounts', ...path, '--help'])]) {
     const help = (await s.run(args)).stdout;
     assert.match(help, /^Usage: ra /, args.join(' ')); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/);
   }

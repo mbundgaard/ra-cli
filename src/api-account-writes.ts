@@ -3,10 +3,10 @@ import { StateStore, type State } from './state.js';
 import { apiRequest, readBody, readJson, type Options, type Session } from './execute.js';
 import { CliError, Exit, tableResult } from './output.js';
 import type { HttpRequest } from './transport.js';
-import { cncRoleAsRead, cncUpdateBody, describeRole, type CncRole } from './api-account-cnc.js';
+import { cncCreateBody, cncRoleAsRead, cncUpdateBody, cncWantedRole, describeRole, type CncRole } from './api-account-cnc.js';
 import { clientScopeValue, describeStsAccess, redirectAddresses, sameStsAccess, stsAccessAsRead, stsCreateBody, stsDifferences, stsName, stsUpdateBody, stsWantedAccess, type StsWanted } from './api-account-sts.js';
 import { DEFINITIONS, PLACES, SCOPES, TOTALS, TYPES, accountName, accountOptions, accountReader, typeCommand, typeCommands, biAccess, findAccount, read, readAccount, readClientScope, readPermissions, readPlaces, readRoles, readUnits, record, root, shown, stsAccess, cncAccess, ROLES, UNITS,
-  type Account, type AccountType, type Permissions, type Place, type Places, type Planned } from './api-accounts.js';
+  type SimphonyRole, type Unit, type Account, type AccountType, type Permissions, type Place, type Places, type Planned } from './api-accounts.js';
 
 // The writes of API accounts. For Business Intelligence accounts: create, update and
 // send-details, each a POST Oracle's own page was watched sending in a browser
@@ -24,10 +24,9 @@ const BI = TYPES.find(type => type.type === 'BI')!;
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The one place a write is built. Four addresses exist in a family: the family itself
 // (create), an account (update), and send details and clear password for an account.
-// Which of them is built for which family is listed here: create for BI and STS, update
-// for all three (CNC: the email address only), send details and clear password for all
-// three. Nothing else; `retry` and a CNC create never.
-const WRITES: Record<string, readonly string[]> = { biapiaccounts: ['create', 'update', 'send', 'clear'], apiaccounts: ['create', 'update', 'send', 'clear'], cncapiaccounts: ['update', 'send', 'clear'] };
+// All four are built for all three families; disable, enable and delete are updates.
+// Nothing else: `retry` never.
+const WRITES: Record<string, readonly string[]> = { biapiaccounts: ['create', 'update', 'send', 'clear'], apiaccounts: ['create', 'update', 'send', 'clear'], cncapiaccounts: ['create', 'update', 'send', 'clear'] };
 export function write(state: State, relative: string, body: string, timeout?: number): HttpRequest {
   const [family = '', first, second, ...rest] = relative.split('/');
   const kind = rest.length ? undefined : first === undefined ? 'create' : second === undefined && USER_ID.test(first) ? 'update' : first === 'sendApiDetails' && second !== undefined && USER_ID.test(second) ? 'send' : first === 'clearPassword' && second !== undefined && USER_ID.test(second) ? 'clear' : undefined;
@@ -665,61 +664,256 @@ by itself.
       });
   }
 
-  // --- Configuration and Content: the email address only ---------------------------------
+  // --- Configuration and Content: create and update ----------------------------------------
+  // The email update was watched; a new role or unit, and create, are from the page code.
   const CNC = TYPES.find(type => type.type === 'CNC')!, cc = subs.get(CNC)!;
-  writeOptions(cc.command('update <account>').description('[changes-oracle][network] Change a CC account\'s email address; its role and unit are sent back as they are'))
-    .requiredOption('--email <address>', 'Required. The account\'s new email address')
+  const CNC_LISTS: Planned[] = [{ relative: ROLES, note: 'the roles, to check the role' }, { relative: UNITS, note: 'the units, to check the unit' }];
+  const cncLists = async (session: Session, operation: string, opts: Options): Promise<{ roles: SimphonyRole[]; units: Unit[] } | undefined> => {
+    const rolesAnswer = await reader.get(session, ROLES, `${operation} roles`, 'the roles', opts); if (rolesAnswer === undefined) return undefined;
+    const unitsAnswer = await reader.get(session, UNITS, `${operation} units`, 'the units', opts); if (unitsAnswer === undefined) return undefined;
+    return { roles: readRoles(rolesAnswer), units: readUnits(unitsAnswer) };
+  };
+  const cncDifferences = (email: string, role: CncRole, back: Record<string, unknown>, lists: { roles: SimphonyRole[]; units: Unit[] }) => {
+    const differ: { field: string; asked: unknown; held: unknown }[] = [];
+    if (back.email !== email) differ.push({ field: 'email', asked: email, held: typeof back.email === 'string' ? back.email : null });
+    let heldRole: CncRole | undefined;
+    try { heldRole = cncRoleAsRead(back, lists.roles, lists.units); } catch (error) { if (!(error instanceof CliError)) throw error; }
+    if (!heldRole || heldRole.objectNum !== role.objectNum || heldRole.hierUnitId !== role.hierUnitId) differ.push({ field: 'roles', asked: [role], held: Array.isArray(back.roles) ? back.roles : null });
+    return differ;
+  };
+
+  writeOptions(cc.command('update <account>').description('[changes-oracle][network] Change a CC account: its email address (watched), its role or unit (built from Oracle\'s page code, not yet run for real)'))
+    .option('--email <address>', 'The account\'s new email address')
+    .option('--role <objectNum>', 'The account\'s new Simphony role: an objectNum from ra api-accounts cc options')
+    .option('--unit <hierUnitId>', 'The unit of the hierarchy the role is given at: a hierUnitId from ra api-accounts cc options')
     .addHelpText('after', `
 Examples:
   ra api-accounts cc update Synthetic_Menus --email integration@example.invalid
+  ra api-accounts cc update Synthetic_Menus --role 20 --unit 9002
   ra api-accounts cc update Synthetic_Menus --email integration@example.invalid --confirm
 
-Only the email address can be changed. The body is what Oracle's page was watched
-posting when the address of such an account was changed: the whole account as Oracle
-answered it, with its one role and unit sent back as they are. Changing the role or the
-unit, and creating an account, are not possible yet: the page has not been watched
-doing them, and such an account can change Simphony's configuration.
+Give at least one of the options; what is not given stays as it is. An account has one
+role at one unit; --role and --unit replace them.
+
+A change of the email address alone was watched in Oracle's page: the body is the whole
+account as Oracle answered it, with the one role and unit sent back as they are. A new
+role or unit is built from Oracle's page code and has not yet been sent by ra: the
+page writes them in the same place, but it has not been watched doing so. Such an
+account can change Simphony's configuration: check the role and unit in the preview
+before adding --confirm.
 
 Without --confirm nothing is sent: the command finds the account, reads it with the
 roles and units Oracle lists, and prints "changes" and the whole "request". With
 --confirm the request is sent once, the account is read again and printed with
-"asAsked" and "differences". If the address already is the one given, nothing is sent.
+"asAsked" and "differences". If nothing would change, nothing is sent.
 An account with no role or more than one is refused: the page sends one role back, so
 the others could be lost. So is a disabled account. If no answer comes back, whether
 the account was changed is not known: read it with ra api-accounts cc show before
 sending anything again. Nothing is ever sent twice.
 `)
-    .action(async (value: string, opts: WriteOptions & { email: string }) => {
-      const given = accountName(value), operation = 'api-accounts cc update', email = emailAddress(opts.email);
-      const opened = await open(operation, given, opts, [{ relative: ROLES, note: 'the roles, to check the account\'s' }, { relative: UNITS, note: 'the units, to check the account\'s' },
-        { relative: `${CNC.family}/{userId}`, post: true, note: 'sent only with --confirm: the whole account with the new address' }, { relative: CNC.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], CNC);
+    .action(async (value: string, opts: WriteOptions & { email?: string; role?: string; unit?: string }) => {
+      const given = accountName(value), operation = 'api-accounts cc update';
+      if (opts.email === undefined && opts.role === undefined && opts.unit === undefined) throw new CliError(Exit.usage, 'Give what to change: --email, --role or --unit');
+      const email = opts.email === undefined ? undefined : emailAddress(opts.email);
+      for (const [option, text] of [['--role', opts.role], ['--unit', opts.unit]] as const) if (text !== undefined && !/^\d{1,9}$/.test(text.trim())) throw new CliError(Exit.usage, `${option} takes one number, as printed by ra api-accounts cc options`);
+      const opened = await open(operation, given, opts, [...CNC_LISTS, { relative: `${CNC.family}/{userId}`, post: true, note: 'sent only with --confirm: the whole account with the changes' }, { relative: CNC.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], CNC);
       if (!opened) return;
       const { key, session, raw, detail } = opened;
       changeable(detail, 'it cannot be changed');
       if (typeof raw.email !== 'string') throw new CliError(Exit.api, 'Oracle\'s answer for the account has an unexpected shape; contents withheld');
-      const rolesAnswer = await reader.get(session, ROLES, `${operation} roles`, 'the roles', opts); if (rolesAnswer === undefined) return;
-      const unitsAnswer = await reader.get(session, UNITS, `${operation} units`, 'the units', opts); if (unitsAnswer === undefined) return;
-      const roles = readRoles(rolesAnswer), units = readUnits(unitsAnswer);
-      const role = cncRoleAsRead(raw, roles, units);
-      const head = { company: key, type: CNC.type, account: { userId: detail.userId, username: detail.username, status: detail.status }, role: describeRole(role, roles, units) };
-      if (raw.email === email) { tableResult(operation, { ...head, sent: false, changes: {}, note: 'The account already has this address. Nothing was sent.' }); setExit(Exit.ok); return; }
-      const changes = { email: { from: raw.email, to: email } };
-      const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, email), text = JSON.stringify(body);
+      const lists = await cncLists(session, operation, opts);
+      if (!lists) return;
+      const now = cncRoleAsRead(raw, lists.roles, lists.units);
+      const role = cncWantedRole(opts.role, opts.unit, now, lists.roles, lists.units), wantedEmail = email ?? raw.email;
+      const changes: Record<string, unknown> = {};
+      if (wantedEmail !== raw.email) changes.email = { from: raw.email, to: wantedEmail };
+      if (role.objectNum !== now.objectNum || role.hierUnitId !== now.hierUnitId) changes.role = { from: describeRole(now, lists.roles, lists.units), to: describeRole(role, lists.roles, lists.units) };
+      const fromCode = 'role' in changes;
+      const head = { company: key, type: CNC.type, ...(fromCode ? { builtFrom: 'page code' } : {}), account: { userId: detail.userId, username: detail.username, status: detail.status }, role: describeRole(now, lists.roles, lists.units) };
+      if (!Object.keys(changes).length) { tableResult(operation, { ...head, sent: false, changes, note: 'The account already is as asked. Nothing was sent.' }); setExit(Exit.ok); return; }
+      const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, wantedEmail), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: NOT_SENT }); setExit(Exit.ok); return; }
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: fromCode ? `${NOT_SENT} A new role or unit is built from Oracle's page code and has not yet been sent to Oracle by ra.` : NOT_SENT }); setExit(Exit.ok); return; }
       const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts cc show ${detail.userId}`);
       if (!answer) return;
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts, CNC);
       if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts cc show ${detail.userId}` }); setExit(Exit.api); return; }
-      const differ: { field: string; asked: unknown; held: unknown }[] = [];
-      if (back.email !== email) differ.push({ field: 'email', asked: email, held: typeof back.email === 'string' ? back.email : null });
-      let heldRole: CncRole | undefined;
-      try { heldRole = cncRoleAsRead(back, roles, units); } catch (error) { if (!(error instanceof CliError)) throw error; }
-      if (!heldRole || heldRole.objectNum !== role.objectNum || heldRole.hierUnitId !== role.hierUnitId) differ.push({ field: 'roles', asked: [role], held: Array.isArray(back.roles) ? back.roles : null });
+      const differ = cncDifferences(wantedEmail, role, back, lists);
       const after = readAccount(back, CNC, detail.userId);
-      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, roles, units) });
+      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, lists.roles, lists.units) });
       setExit(Exit.ok);
     });
+
+  writeOptions(cc.command('create').description('[changes-oracle][network] Create a CC account with one role at one unit; Oracle mails a link to set its password. Built from Oracle\'s page code, not yet run for real'))
+    .option('--name <name>', 'Required. The account name: 1 to 40 characters')
+    .option('--email <address>', 'Required. The email address Oracle mails the link to set the password to')
+    .option('--role <objectNum>', 'Required. The Simphony role: an objectNum from ra api-accounts cc options')
+    .option('--unit <hierUnitId>', 'Required. The unit of the hierarchy the role is given at: a hierUnitId from ra api-accounts cc options')
+    .addHelpText('after', `
+Examples:
+  ra api-accounts cc create --name Synthetic_Menus --email integration@example.invalid --role 20 --unit 9002
+  ra api-accounts cc create --name Synthetic_Menus --email integration@example.invalid --role 20 --unit 9002 --confirm
+
+Every option is required. The unit can be any unit ra api-accounts cc options lists:
+the enterprise, a zone, a location or a revenue centre.
+
+${FROM_CODE} No create of this type has been watched, and none can be run by ra's
+makers for now. Such an account can change Simphony's configuration: check the role
+and unit in the preview before adding --confirm.
+
+Creating an account makes Oracle mail a link to set the account's password to the
+address given, by itself (seen for a BI account). ra never sees the link or the
+password. Check the address before adding --confirm: the mail cannot be called back.
+
+Without --confirm nothing is sent. The command checks that no CC account has the name
+and that Oracle lists the role and the unit, and prints the request it would send.
+With --confirm the request is sent once, and the new account is read and printed with
+"asAsked" and "differences". If no answer comes back, whether the account exists is
+not known: look for the name in ra api-accounts cc list before anything else. The
+request is never sent again by itself, and sending it again by hand could make a
+second account.
+`)
+    .action(async (opts: WriteOptions & { name?: string; email?: string; role?: string; unit?: string }) => {
+      const operation = 'api-accounts cc create';
+      if (opts.name === undefined || opts.email === undefined || opts.role === undefined || opts.unit === undefined) throw new CliError(Exit.usage, 'create needs --name, --email, --role and --unit');
+      const username = stsName(opts.name), email = emailAddress(opts.email);
+      for (const [option, text] of [['--role', opts.role], ['--unit', opts.unit]] as const) if (!/^\d{1,9}$/.test(text.trim())) throw new CliError(Exit.usage, `${option} takes one number, as printed by ra api-accounts cc options`);
+      const started = await reader.begin(operation, CNC, opts, [{ relative: CNC.list, note: 'the CC accounts, to see that the name is free' }, ...CNC_LISTS,
+        { relative: CNC.family, post: true, note: 'sent only with --confirm: the new account. Oracle then mails a link to set its password to the address given' }, { relative: CNC.detail('{userId}'), note: 'sent only after the write: the new account as Oracle holds it' }],
+      'The name, the role and the unit are checked against Oracle\'s lists on a real run. Nothing was sent now.');
+      if (!started) return;
+      const { key, session } = started;
+      const accounts = await reader.listOf(session, CNC, `${operation} list`, opts);
+      if (!accounts) return;
+      const taken = accounts.filter(entry => entry.username.toLowerCase() === username.toLowerCase());
+      if (taken.length) throw new CliError(Exit.usage, `A CNC account named ${JSON.stringify(taken[0]!.username)} exists (userId ${taken[0]!.userId}); nothing was sent`, 'Choose another name, or change that account with ra api-accounts cc update.');
+      const lists = await cncLists(session, operation, opts);
+      if (!lists) return;
+      const role = cncWantedRole(opts.role, opts.unit, undefined, lists.roles, lists.units);
+      const body = cncCreateBody(username, email, role), text = JSON.stringify(body);
+      const request = { method: 'POST', url: write(session.state, CNC.family, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
+      const head = { company: key, type: CNC.type, builtFrom: 'page code', create: { username, email, role: describeRole(role, lists.roles, lists.units) } };
+      const mail = { to: email, holds: MAIL_PASSWORD };
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
+      const lookFor = 'Look for the name before anything else: ra api-accounts cc list. Sending the request again could make a second account.';
+      const answer = await send(session.authorize(write(session.state, CNC.family, text, opts.timeout)), operation, 'create the account', opts, lookFor);
+      if (!answer) return;
+      const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
+      let userId: string | undefined;
+      try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); if (record(parsed) && typeof parsed.userId === 'string' && USER_ID.test(parsed.userId)) userId = parsed.userId; } catch { /* handled below */ }
+      if (userId === undefined) { tableResult(operation, { ...sent, readBack: 'Oracle\'s answer named no userId', note: `Oracle accepted the request, but its answer does not say which account it made. Nothing was sent again. ${lookFor}` }); setExit(Exit.api); return; }
+      const back = await readBack(session, userId, operation, opts, CNC);
+      if (failed(back)) { tableResult(operation, { ...sent, userId, readBack: back.failed, note: `Oracle accepted the request. The new account could not be read; nothing was sent again. Read it: ra api-accounts cc show ${userId}` }); setExit(Exit.api); return; }
+      const differ = cncDifferences(email, role, back, lists);
+      if (back.username !== username) differ.unshift({ field: 'username', asked: username, held: typeof back.username === 'string' ? back.username : null });
+      const after = readAccount(back, CNC, userId);
+      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, lists.roles, lists.units), note: `Oracle mails a link to set the account's password to ${email}.` });
+      setExit(Exit.ok);
+    });
+
+  // --- disable, enable, delete: every type, from the page code ----------------------------
+  // The page saves the status like any change: the whole account posted back to the
+  // account's address, with isUserDisabled true or false. Delete is the same request with
+  // isApiAccountDeleted true, offered by the page only for a disabled account. Each needs
+  // the account named twice: --confirm-name must be the account name exactly as Oracle
+  // gives it, so that a slip in <account> cannot reach another account.
+  const STATUS = {
+    disable: { to: 'inactive', what: 'Disable', effect: (type: AccountType) => [
+      'The account is disabled: Oracle\'s portal then shows it as inactive and locks it against changes.',
+      `What that does to an integration using it has not been seen. Assume the integration stops: it may no longer sign in or call the ${type.api}. Whether tokens it already holds keep working is not known.`,
+      `ra api-accounts ${type.word} enable undoes it (built from the same page code).`] },
+    enable: { to: 'active', what: 'Enable', effect: (type: AccountType) => [
+      'The account is enabled again: Oracle\'s portal then shows it as active.',
+      `Whether an integration using it works again at once, with its old password and tokens, has not been seen.`,
+      `ra api-accounts ${type.word} disable undoes it.`] },
+    delete: { to: 'deleted', what: 'Delete', effect: (type: AccountType) => [
+      'The account is deleted. Oracle\'s page code has no way to bring a deleted account back: it holds no restore or undelete request.',
+      'An integration using the account stops for good. A new account would get its own client ID from Oracle, and the integration would have to be set up with it.',
+      `Only a disabled account can be deleted, as in the portal: disable it first with ra api-accounts ${type.word} disable. The portal shows a warning before it deletes; its wording is not in the copy of the page code ra has.`] },
+  } as const;
+  type StatusVerb = keyof typeof STATUS;
+  const STATUS_FROM_CODE = 'Built from Oracle\'s page code; not yet run for real.';
+  // Help paragraphs built from parts, wrapped to the width of the rest of the help.
+  const wrap = (text: string, width = 86): string => text.split(/\n\n/).map(paragraph => paragraph.replace(/\s+/g, ' ').trim().split(' ').reduce<string[]>((lines, word) => {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= width) lines[lines.length - 1] = `${last} ${word}`; else lines.push(word);
+    return lines;
+  }, []).join('\n')).join('\n\n');
+  // The whole account as the type's update posts it, unchanged, for a status change.
+  const asIs = async (type: AccountType, raw: Record<string, unknown>, session: Session, operation: string, opts: Options): Promise<Record<string, unknown> | undefined> => {
+    if (typeof raw.email !== 'string') throw new CliError(Exit.api, 'Oracle\'s answer for the account has an unexpected shape; contents withheld');
+    if (type === BI) {
+      const lists = await names(session, operation, opts); if (!lists) return undefined;
+      return updateBody(raw, { email: raw.email, access: accessAsRead(raw, lists.places), scopes: heldScopes(raw, lists.permissions).ids });
+    }
+    if (type === STS) {
+      const lists = await stsLists(session, operation, opts); if (!lists) return undefined;
+      const scope = raw.clientScope === undefined ? 'BOTH' : typeof raw.clientScope === 'string' && lists.scopes.includes(raw.clientScope) ? raw.clientScope : undefined;
+      if (scope === undefined) throw new CliError(Exit.api, 'The account\'s client scope is not one Oracle lists; nothing was sent');
+      return stsUpdateBody(raw, { email: raw.email, access: stsAccessAsRead(raw, lists.places), clientScope: scope, redirectURLs: Array.isArray(raw.redirectURLs) ? raw.redirectURLs.filter((url): url is string => typeof url === 'string') : [] });
+    }
+    const lists = await cncLists(session, operation, opts); if (!lists) return undefined;
+    return cncUpdateBody(raw, cncRoleAsRead(raw, lists.roles, lists.units), raw.email);
+  };
+  const LISTS_OF = (type: AccountType): Planned[] => type === BI ? NAMES : type === STS ? STS_LISTS : CNC_LISTS;
+  for (const verb of ['disable', 'enable', 'delete'] as const satisfies readonly StatusVerb[]) for (const type of [BI, STS, CNC]) {
+    const command = typeCommand(type), operation = `api-accounts ${type.word} ${verb}`, info = STATUS[verb];
+    writeOptions(subs.get(type)!.command(`${verb} <account>`).description(`[changes-oracle][network] ${info.what} a ${type.type} account${verb === 'delete' ? ' for good' : ''}; needs --confirm-name. Built from Oracle's page code, not yet run for real`))
+      .option('--confirm-name <name>', 'With --confirm, required: the account name exactly as Oracle gives it, upper and lower case included')
+      .addHelpText('after', `
+Examples:
+  ${command} ${verb} Synthetic_Export
+  ${command} ${verb} Synthetic_Export --confirm --confirm-name Synthetic_Export
+
+${wrap(`${info.effect(type).join(' ')}
+
+${STATUS_FROM_CODE} Oracle's page saves this like any other change: the whole account, as Oracle answered it, posted back to the account's address with ${verb === 'delete' ? 'isApiAccountDeleted true' : `isUserDisabled ${verb === 'disable'}`}.
+
+The account is named twice. <account> finds it, as for ${command} show; with --confirm, --confirm-name must also be given and must be the account name exactly as Oracle gives it (the preview prints it). If the two do not name the same account, nothing is sent.
+
+Without --confirm nothing is sent: the command finds the account, reads it with Oracle's lists, and prints what ${verb} does, then the whole request. With --confirm the request is sent once and ${verb === 'delete' ? 'the list of accounts is read again to see that the account is gone' : 'the account is read again'}. An account whose creation did not finish is refused${verb === 'delete' ? ', and so is one that is not disabled' : ''}. If no answer comes back, whether the account was ${verb === 'delete' ? 'deleted' : `${verb}d`} is not known: read it with ${command} show before sending anything again. Nothing is ever sent twice.`)}
+`)
+      .action(async (value: string, opts: WriteOptions & { confirmName?: string }) => {
+        const given = accountName(value);
+        if (opts.confirm && opts.confirmName === undefined) throw new CliError(Exit.usage, `${verb} with --confirm needs --confirm-name with the account name exactly as Oracle gives it; nothing was sent`, `Run it without --confirm first: the preview prints the name.`);
+        const after: Planned = verb === 'delete' ? { relative: type.list, note: 'sent only after the write: the accounts, to see that this one is gone' } : { relative: type.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' };
+        const opened = await open(operation, given, opts, [...LISTS_OF(type), { relative: `${type.family}/{userId}`, post: true, note: `sent only with --confirm and --confirm-name: the whole account, ${verb === 'delete' ? 'marked deleted' : verb + 'd'}` }, after], type);
+        if (!opened) return;
+        const { key, session, raw, detail } = opened;
+        if (opts.confirmName !== undefined && opts.confirmName !== detail.username) throw new CliError(Exit.usage, `--confirm-name ${JSON.stringify(opts.confirmName)} is not the account's name as Oracle gives it, ${JSON.stringify(detail.username)}; nothing was sent`, 'Give the name exactly, upper and lower case included.');
+        if (detail.creationStatus !== true) throw new CliError(Exit.usage, `Oracle did not finish creating this account (status failed); it cannot be ${verb === 'delete' ? 'deleted' : `${verb}d`} here, and nothing was sent`, 'The portal offers only "Try again" for such an account. That is not built.');
+        const effect = info.effect(type);
+        const head = { effect, company: key, type: type.type, builtFrom: 'page code', account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
+        if (verb === 'delete' && detail.isUserDisabled !== true) throw new CliError(Exit.usage, `The account is ${detail.status}; only a disabled account can be deleted, as in the portal. Nothing was sent`, `Disable it first: ${command} disable ${detail.username}`);
+        if (verb !== 'delete' && detail.isUserDisabled === (verb === 'disable')) { tableResult(operation, { ...head, sent: false, note: `The account already is ${info.to}. Nothing was sent.` }); setExit(Exit.ok); return; }
+        const whole = await asIs(type, raw, session, operation, opts);
+        if (!whole) return;
+        const body = verb === 'delete' ? { ...whole, isUserDisabled: true, isApiAccountDeleted: true } : { ...whole, isUserDisabled: verb === 'disable' };
+        const relative = `${type.family}/${detail.userId}`, text = JSON.stringify(body);
+        const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
+        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, confirmName: detail.username, note: `${NOT_SENT} ${STATUS_FROM_CODE} To send it: add --confirm --confirm-name ${detail.username}` }); setExit(Exit.ok); return; }
+        const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, `${verb} the account`, opts, `Read the account before sending anything again: ${command} show ${detail.userId}`);
+        if (!answer) return;
+        const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body) };
+        if (verb === 'delete') {
+          // The page takes an answer naming the account as a delete done, and one without a userId as failed.
+          let named = false;
+          try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); named = record(parsed) && parsed.userId === detail.userId; } catch { /* named stays false */ }
+          let listed: Account[] | undefined;
+          try { listed = await reader.listOf(session, type, `${operation} read back`, opts); } catch (error) { if (!(error instanceof CliError)) throw error; }
+          const gone = listed === undefined ? null : !listed.some(entry => entry.userId === detail.userId);
+          const said = gone === true ? 'The account is no longer in Oracle\'s list.' : gone === false ? 'The account is still in Oracle\'s list.' : 'The list could not be read afterwards.';
+          tableResult(operation, { ...sent, answerNamesAccount: named, gone, note: `Oracle accepted the request. ${said}${named ? '' : ' Its answer did not name the account, which Oracle\'s page takes as a failed delete.'} Nothing was sent again.` });
+          setExit(gone === true && named ? Exit.ok : Exit.api); return;
+        }
+        const back = await readBack(session, detail.userId, operation, opts, type);
+        if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ${command} show ${detail.userId}` }); setExit(Exit.api); return; }
+        const now = readAccount(back, type, detail.userId);
+        const changed = [...new Set([...Object.keys(detail), ...Object.keys(now)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(now[field]));
+        tableResult(operation, { ...sent, asAsked: now.status === info.to, changed, account: shown(now) });
+        setExit(Exit.ok);
+      });
+  }
 
 }

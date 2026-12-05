@@ -43,3 +43,26 @@ export function describeRole(role: CncRole, roles: readonly SimphonyRole[], unit
   const unit = units.find(entry => entry.hierUnitId === role.hierUnitId);
   return { objectNum: role.objectNum, role: roles.find(entry => entry.objectNum === role.objectNum)?.name ?? null, hierUnitId: role.hierUnitId, hierType: unit?.hierType ?? null, unit: unit?.name ?? null };
 }
+
+// A role and unit asked for: an objectNum from Oracle's roles and a hierUnitId from its
+// units. Any unit of the tree can be chosen, from the enterprise down to a revenue centre:
+// the page's tree selects one item of any kind.
+export function cncWantedRole(role: string | undefined, unit: string | undefined, now: CncRole | undefined, roles: readonly SimphonyRole[], units: readonly Unit[]): CncRole {
+  const number = (value: string, option: string): number => {
+    if (!/^\d{1,9}$/.test(value.trim())) throw new CliError(Exit.usage, `${option} takes one number, as printed by ra api-accounts cc options`);
+    return Number(value.trim());
+  };
+  const objectNum = role === undefined ? now?.objectNum : number(role, '--role'), hierUnitId = unit === undefined ? now?.hierUnitId : number(unit, '--unit');
+  if (objectNum === undefined || hierUnitId === undefined) throw new CliError(Exit.usage, 'Give --role and --unit');
+  if (!roles.some(entry => entry.objectNum === objectNum)) throw new CliError(Exit.usage, `${objectNum} is not a role Oracle lists for CC accounts; nothing was sent`, 'ra api-accounts cc options lists the roles with their objectNum.');
+  if (!units.some(entry => entry.hierUnitId === hierUnitId)) throw new CliError(Exit.usage, `${hierUnitId} is not a unit Oracle lists for CC accounts; nothing was sent`, 'ra api-accounts cc options lists the units with their hierUnitId.');
+  return { objectNum, hierUnitId };
+}
+// The page's empty account (its working data D) with the choices, as submit() sends it
+// for a CNC create: clientName and lastSignIn removed; hierType, roleId and simphonyRole
+// kept, because the page removes them only for the other types; simphonyRole the role
+// chosen; roles one entry; the location choice of a type that is not BI on "all".
+export function cncCreateBody(username: string, email: string, role: CncRole): Record<string, unknown> {
+  return { isUserDisabled: false, userId: '', username, clientId: '', email, type: 'CNC', clientScopes: [], isOrgAccessAllowed: true, creationStatus: true, isApiAccountDeleted: false,
+    clientScope: 'BOTH', locationIdList: [], orgLevelId: '', hierType: '', roleId: '', simphonyRole: role.objectNum, redirectURLs: [], roles: [{ objectNum: role.objectNum, hierUnitId: role.hierUnitId }] };
+}

@@ -66,8 +66,8 @@ test('a write is built only for the addresses of the verbs that exist', () => {
   const state = { schemaVersion: 1, auth: { apiUrl: 'https://ra.example.invalid', orgName: 'SYN' } };
   assert.equal(write(state, 'biapiaccounts', '{}').url, 'https://ra.example.invalid/SYN/enterprise/v1/biapiaccounts');
   assert.equal(write(state, `biapiaccounts/${id(1)}`, '{}').method, 'POST'); assert.equal(write(state, `biapiaccounts/sendApiDetails/${id(1)}`, '').body, '');
-  for (const good of ['apiaccounts', `apiaccounts/${id(1)}`, `apiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/${id(1)}`]) assert.equal(write(state, good, '').method, 'POST', good);
-  for (const bad of ['cncapiaccounts', `apiaccounts/retry/${id(1)}`, `cncapiaccounts/retry/${id(1)}`, 'ctapiaccounts', `biapiaccounts/retry/${id(1)}`, 'biapiaccounts/sendApiDetails', `biapiaccounts/${id(1)}/x`, 'biapiaccounts/x', 'biapiaccounts?type=BI', `biapiaccounts/sendApiDetails/${id(1)}/x`, `biapiaccounts/${id(1)}?x=1`, ''])
+  for (const good of ['apiaccounts', `apiaccounts/${id(1)}`, `apiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/${id(1)}`, 'cncapiaccounts']) assert.equal(write(state, good, '').method, 'POST', good);
+  for (const bad of [`apiaccounts/retry/${id(1)}`, `cncapiaccounts/retry/${id(1)}`, 'ctapiaccounts', `biapiaccounts/retry/${id(1)}`, 'biapiaccounts/sendApiDetails', `biapiaccounts/${id(1)}/x`, 'biapiaccounts/x', 'biapiaccounts?type=BI', `biapiaccounts/sendApiDetails/${id(1)}/x`, `biapiaccounts/${id(1)}?x=1`, ''])
     assert.throws(() => write(state, bad, '{}'), { exitCode: 1 }, bad);
   for (const family of ['biapiaccounts', 'apiaccounts', 'cncapiaccounts']) assert.equal(write(state, `${family}/clearPassword/${id(1)}`, '').url, `https://ra.example.invalid/SYN/enterprise/v1/${family}/clearPassword/${id(1)}`);
   for (const bad of [`biapiaccounts/clearPassword`, `biapiaccounts/clearPassword/x`, `apiaccounts/clearPassword/${id(1)}/x`]) assert.throws(() => write(state, bad, ''), { exitCode: 1 }, bad);
@@ -327,4 +327,18 @@ test('every write in the guide is accepted offline, and the guide says what is n
     assert.doesNotMatch(help, /--type/, verb);
     assert.match(help, /--confirm/, verb); assert.match(help, /never sent again|sent twice|sends anything twice/i, verb); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/, verb);
   }
+});
+
+test('bi disable posts the whole account as an update would, with isUserDisabled true, once the name is given twice', async t => {
+  const s = await oracle(t);
+  const preview = data(await s.run(['api-accounts', 'bi', 'disable', 'synthetic_export']));
+  assert.equal(Object.keys(preview)[0], 'effect'); assert.equal(preview.builtFrom, 'page code');
+  assert.deepEqual(preview.request.body, { ...updateBody(byLevel(), { email: 'export@example.invalid', access: { mode: 'level', level: '7001' }, scopes: ['7002', '7009', '7010'] }), isUserDisabled: true });
+  const refused = await s.run(['api-accounts', 'bi', 'disable', 'synthetic_export', '--confirm', '--confirm-name', 'synthetic_export']);
+  assert.equal(refused.code, 6); assert.deepEqual(s.posts(), []);
+  const result = await s.run(['api-accounts', 'bi', 'disable', 'synthetic_export', '--confirm', '--confirm-name', 'Synthetic_Export']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(s.posts()[0].route, `biapiaccounts/${id(1)}`); assert.equal(data(result).asAsked, true); assert.equal(data(result).account.status, 'inactive');
+  const del = data(await s.run(['api-accounts', 'bi', 'delete', 'Synthetic_Export']));
+  assert.equal(del.request.body.isApiAccountDeleted, true); assert.equal(s.posts().length, 1);
 });
