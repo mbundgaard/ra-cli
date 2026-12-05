@@ -11,7 +11,7 @@ import { CliError, Exit, localResult } from './output.js';
 // Oracle's login service as its own page does. It is the one command that needs no saved
 // login: the link is the authority. Two requests exist here and nothing else, both on
 // the login host: usertokenvalidator (whose link is it) and resetPwd (set the password).
-// Asking for a link (forgotPassword) is deliberately not here; it is api-accounts reset-password.
+// Asking for a link is deliberately not here; it is api-accounts reset-password.
 //
 // Three things are secret and are never printed, logged or saved, whatever happens: the
 // link, its token and the password. So no error here carries a URL or a body, a dry run

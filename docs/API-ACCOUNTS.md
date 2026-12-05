@@ -23,22 +23,39 @@ ra api-accounts sts show Synthetic_Till
 ra api-accounts cc options
 ```
 
-The type is written in lower case: `bi`, `sts` or `cc`. Each type has its own verbs,
-and `ra api-accounts <type> --help` lists them. In the output, `type` is Oracle's own
+The type is written in lower case: `bi`, `sts` or `cc`. Every type has the same verbs;
+`ra api-accounts <type> --help` lists them with what each does for that type. In the output, `type` is Oracle's own
 value, so a `cc` account says `"type": "CNC"`. Only `types` works across the types.
 
 `ra api-accounts` reads them: which types the company has, the accounts of a type, one
-account in full, and what Oracle offers when an account is set up. It also creates and
-changes Business Intelligence accounts, and has Oracle mail an account its connection
-details or a link to reset its password: see "Changing accounts". This guide is
+account in full, and what Oracle offers when an account is set up. It also creates,
+changes, disables, enables and deletes accounts, and has Oracle mail an account its
+connection details or reset its password: see "Changing accounts". This guide is
 written for an agent using the `ra` command. How it works inside is in
 API-ACCOUNTS-NOTES.md in the source repository.
 
-The noun is in progress and its commands may still change. The reading commands were
-run against a live system on one company that has all three types. **The commands that
-change something have not yet been sent to Oracle by `ra`**: they are built from what
-Oracle's own page was seen sending, and were run against Oracle only up to the point
-where they would send. What could not be checked is listed under "What is not known".
+The noun is in progress and its commands may still change. **No command that changes
+something has been sent to Oracle by `ra` yet.** Each rests on one of two things, and
+the table says which:
+
+- **Watched**: Oracle's own page was watched in a browser sending that request, and
+  Oracle's answers were kept. `ra` sends the same.
+- **Page code**: built from Oracle's page code only. The one create that was watched
+  matched the page code field for field, which is why the code is trusted enough to
+  build from; but the request has never been seen. Its help says "built from Oracle's
+  page code, not yet run for real", and its output says `"builtFrom": "page code"`.
+
+| Verb | `bi` | `sts` | `cc` |
+| --- | --- | --- | --- |
+| `list`, `show`, `options` | run for real | run for real | run for real |
+| `create` | watched | page code | page code |
+| `update` | watched (`--email`, `--level`, `--locations`); page code (`--permissions`) | page code | watched (`--email`); page code (`--role`, `--unit`) |
+| `send-details` | watched | page code | page code |
+| `reset-password` | watched | watched | assumed: the request watched for `bi` and `sts` |
+| `disable`, `enable`, `delete` | page code | page code | page code |
+
+"Run for real" means `ra` itself sent the requests and read Oracle's answers. The table
+is updated as the commands are run.
 
 ## The steps
 
@@ -49,14 +66,9 @@ ra api-accounts <type> show <account>       # 3. one account: status, client ID,
 ra api-accounts <type> options              #    what an account of that type can be given
 ```
 
-| Verb | `bi` | `sts` | `cc` |
-| --- | --- | --- | --- |
-| `list`, `show`, `options` | yes | yes | yes |
-| `create`, `update`, `send-details` | yes | not yet | not yet |
-| `reset-password` | yes | yes, not yet tried | yes, not yet tried |
-
-A verb that is not there for a type does not exist under it: `ra api-accounts sts
-create` is an unknown command. See "What is not possible yet" for why.
+Every type has the same verbs. A word that is not a type or a verb is answered with
+the verbs there are: `ra api-accounts list` says to give a type first, and
+`ra api-accounts cc frob` lists the verbs of `cc`.
 
 To change something, see "Changing accounts": every such command sends nothing until
 it is given `--confirm`.
@@ -373,9 +385,16 @@ are texts of the customer's, not location references.
 
 ```sh
 ra api-accounts bi create --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
+ra api-accounts sts create --name <name> --email <address> (--all-locations | --locations <ids>) [--client-scope <value>] [--redirect-url <address>]...
+ra api-accounts cc create --name <name> --email <address> --role <objectNum> --unit <hierUnitId>
 ra api-accounts bi update <account> [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
-ra api-accounts bi send-details <account>
+ra api-accounts sts update <account> [--email <address>] [--all-locations | --locations <ids>] [--client-scope <value>] [--redirect-url <address>... | --clear-redirect-urls]
+ra api-accounts cc update <account> [--email <address>] [--role <objectNum>] [--unit <hierUnitId>]
+ra api-accounts <type> send-details <account>
 ra api-accounts <type> reset-password <account>
+ra api-accounts <type> disable <account> [--confirm-name <name>]
+ra api-accounts <type> enable <account> [--confirm-name <name>]
+ra api-accounts <type> delete <account> [--confirm-name <name>]
 ```
 
 **Each of these changes an account at Oracle or makes Oracle send a mail to a real
@@ -390,69 +409,95 @@ printed as Oracle now holds it.
 
 - **Never send a request twice.** If a command ends with exit code 10 and says no
   answer came back, whether Oracle carried the request out is not known. Read the
-  account (`ra api-accounts bi show`, or for a create, `ra api-accounts bi list`)
-  and decide from what you find. Sending again can make a second account or a second
-  mail.
+  account (`ra api-accounts <type> show`, or for a create, `ra api-accounts <type>
+  list`) and decide from what you find. Sending again can make a second account or a
+  second mail.
 - If Oracle refuses a request, its answer is printed unchanged and the command ends
   with exit code 11. Nothing is sent again.
 - If the request was accepted but the account could not be read afterwards, the
   output says `"sent": true` with `readBack` saying why, and the exit code is 11. The
   change was made: read the account, do not send it again.
-- Every ID is checked against Oracle's own lists first; an ID Oracle does not list is
-  refused and nothing is sent. Get the IDs from `ra api-accounts bi options`.
-- A disabled account (status `inactive`) and one whose creation failed are refused.
-  The portal does not change them either; enabling an account is not possible yet.
+- Every ID and value is checked against Oracle's own lists first; one Oracle does not
+  list is refused and nothing is sent. Get them from `ra api-accounts <type> options`.
+- An account whose creation failed (status `failed`) is refused by every verb. A
+  disabled account (status `inactive`) is refused by `update`, `send-details` and
+  `reset-password`, as the portal locks it: `enable` it first.
+- **A command built from page code has never been run for real.** Its preview is the
+  page code's request; the first real run is the check. Prefer the watched commands
+  where both would do.
 
-### Creating a BI account
+### Creating an account
 
 ```sh
 ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --level 7001 --permissions 7002,7003
 ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --locations 70001,70002 --permissions 7009
+ra api-accounts sts create --name Synthetic_Till --email integration@example.invalid --all-locations
+ra api-accounts sts create --name Synthetic_Till --email integration@example.invalid --locations 70001,70002 --client-scope CLOUD
+ra api-accounts cc create --name Synthetic_Menus --email integration@example.invalid --role 20 --unit 9002
 ```
 
-| Option | What it takes |
-| --- | --- |
-| `--name` | The account name: 1 to 25 characters, without `@`, `<`, `>` or a backslash. It must not be the name of a BI account already, in any case. |
-| `--email` | The address Oracle mails the link to set the account's password to. |
-| `--level` | One level of the hierarchy the account is limited to: an `id` from `levels` of `options`. |
-| `--locations` | Or the locations it is limited to: `id`s from `locations` of `options`, separated by commas. |
-| `--permissions` | Its data access permissions: `id`s from `permissions` of `options`, separated by commas. |
+| Option | Type | What it takes |
+| --- | --- | --- |
+| `--name` | all | The account name. `bi`: 1 to 25 characters, without `@`, `<`, `>` or a backslash. `sts` and `cc`: 1 to 40 characters. It must not be the name of an account of the type already, in any case. |
+| `--email` | all | The address Oracle mails the link to set the account's password to. |
+| `--level` or `--locations` | `bi` | One level of the hierarchy the account is limited to (an `id` from `levels` of `options`), or the locations (`id`s from `locations`, separated by commas). |
+| `--permissions` | `bi` | Its data access permissions: `id`s from `permissions` of `options`, separated by commas. |
+| `--all-locations` or `--locations` | `sts` | Every location, or the locations it may reach: `id`s from `options`. |
+| `--client-scope` | `sts` | One of the values `options` lists under `clientScope`. `BOTH` when not given, as on Oracle's page. |
+| `--redirect-url` | `sts` | A redirect address; give the option once per address, at most three. See "Redirect addresses". |
+| `--role` | `cc` | The Simphony role: an `objectNum` from `roles` of `options`. |
+| `--unit` | `cc` | The unit the role is given at: a `hierUnitId` from `units` of `options`. Any unit: the enterprise, a zone, a location or a revenue centre. |
 
 **Creating an account makes Oracle mail a link to set the account's password to the
-address given, by itself.** The mail is titled "Set your API account password". `ra`
-never sees the link or the password; whoever reads that mailbox sets the password. The
-mail cannot be called back: check the address before `--confirm`.
+address given, by itself** (seen for a `bi` account). The mail is titled "Set your API
+account password". `ra` never sees the link or the password; whoever reads that mailbox
+sets the password. The mail cannot be called back: check the address before
+`--confirm`.
 
 The output with `--confirm` is the new account as Oracle holds it, with its `userId` and
-its client ID (a new account has one at once), and `asAsked` and `differences` as for
-`update`.
+its client ID (a new `bi` account had one at once), and `asAsked` and `differences` as
+for `update`.
 
-### Changing a BI account
+**A `cc` account can change Simphony's configuration**, with the rights of its role at
+its unit. Check the role and the unit in the preview before `--confirm`.
+
+### Changing an account
 
 ```sh
 ra api-accounts bi update Synthetic_Export --email integration@example.invalid
 ra api-accounts bi update Synthetic_Export --locations 70001,70002
 ra api-accounts bi update Synthetic_Export --level 7001 --permissions 7002,7003
+ra api-accounts sts update Synthetic_Till --locations 70001 --client-scope LOCAL
+ra api-accounts sts update Synthetic_Till --all-locations
+ra api-accounts cc update Synthetic_Menus --email integration@example.invalid
+ra api-accounts cc update Synthetic_Menus --role 20 --unit 9002
 ```
 
-Give at least one of `--email`, `--level`, `--locations` and `--permissions`; what is
-not given stays as it is. `--level` and `--locations` exclude each other: an account is
-limited to one level or to selected locations, and giving one replaces the other.
-`--locations` and `--permissions` replace what the account has; they do not add to it.
-To add a location, give the account's present locations (from `show`) and the new one.
+Give at least one option; what is not given stays as it is. `--level`, `--locations`
+and `--all-locations` replace what the account may reach, and exclude each other.
+`--locations`, `--permissions` and `--redirect-url` replace what the account has; they
+do not add to it. To add a location, give the account's present locations (from
+`show`) and the new one. `cc` accounts have one role at one unit: `--role` and `--unit`
+replace them.
 
 Without `--confirm` the output holds:
 
 | Field | What it is |
 | --- | --- |
-| `changes` | What would change: `email`, `access` and `permissions`, each from what to what. |
-| `changes.duplicatesRemoved` | How many repeated permission IDs the account holds that would be sent once. |
+| `changes` | What would change, each from what to what. |
+| `changes.duplicatesRemoved` | `bi`: how many repeated permission IDs the account holds that would be sent once. |
 | `request` | The method, the address, the size and the whole body that `--confirm` would send. |
 
 If nothing would change, it says so and sends nothing, with or without `--confirm`.
 
 The body is the whole account, as Oracle answered it, with the changes: that is what
-Oracle's own page sends. It holds the account's email address and client ID.
+Oracle's own page sends. It holds the account's email address and client ID. A `cc`
+account is sent back with its one role and unit; an account holding no role or more
+than one is refused, because the page sends one back and the others could be lost.
+
+An account whose present limits cannot be told from Oracle's answer is refused with
+exit code 11: a `bi` account by `islocationLevel`, `orgLevelId` and `locationIdList`;
+an `sts` account by `isOrgAccessAllowed` and `locationIdList`.
 
 With `--confirm`:
 
@@ -460,13 +505,13 @@ With `--confirm`:
 | --- | --- |
 | `sent`, `status` | `true`, and Oracle's HTTP status. |
 | `answerFields` | The names of the fields of Oracle's answer. Their values are not printed. |
-| `asAsked` | `true` when Oracle now holds the email, access and permissions that were asked for. |
+| `asAsked` | `true` when Oracle now holds what was asked for. |
 | `differences` | Where it does not: `field`, what was `asked` and what Oracle `held`. |
 | `account`, `access` | The account as Oracle now holds it, as `show` prints it. |
 
 ### Permissions: what to give
 
-Give every permission the account is to have, by `id`. The permissions come in two
+Give every permission a `bi` account is to have, by `id`. The permissions come in two
 groups (see "What Oracle offers"):
 
 - **Any "totals and definitions" permission brings both "definitions only"
@@ -482,6 +527,15 @@ Each permission is sent once. Oracle stores an ID as often as it is sent, and so
 accounts hold IDs twice after saves in the portal; `update` sends them once, and says so
 under `duplicatesRemoved`.
 
+### Redirect addresses
+
+An `sts` account has a fixed default redirect address, `apiaccount://callback`, which
+cannot be changed and is not sent. Beside it, Oracle's page takes at most three
+addresses, by these rules, and so does `ra`: each starts with `https://`, has 5 to 256
+characters, and holds letters, digits and `- ; : & = + $ , ! # ' ( ) . * / ? @ _ ` ~`
+only (no `#` right after `https://`); no address twice, upper and lower case counting.
+Every account read had none.
+
 ### Sending an account its details
 
 ```sh
@@ -489,10 +543,11 @@ ra api-accounts bi send-details Synthetic_Export
 ra api-accounts bi send-details Synthetic_Export --confirm
 ```
 
-Oracle mails the account's connection details to the account's own email address: the
-account name, the enterprise short name, the authentication server, the application
-server and the client ID, with a link to Oracle's documentation. The output names the
-address under `mail.to`. The address cannot be chosen; change it with `update` first.
+Oracle mails the account's connection details to the account's own email address. For
+a `bi` account the mail held the account name, the enterprise short name, the
+authentication server, the application server and the client ID, with a link to
+Oracle's documentation. The output names the address under `mail.to`. The address
+cannot be chosen; change it with `update` first.
 
 **This is not a password reset.** The mail holds no password and no link to set one.
 
@@ -500,28 +555,64 @@ address under `mail.to`. The address cannot be chosen; change it with `update` f
 
 ```sh
 ra api-accounts bi reset-password Synthetic_Export
-ra api-accounts bi reset-password Synthetic_Export --confirm
+ra api-accounts sts reset-password Synthetic_Till --confirm
 ```
 
-This is the "forgot password" of Oracle's login page, asked for an API account. Oracle
-mails a link titled "Reset your password" to the account's own email address; the
-output names it under `mail.to`. **The user then sets the new password from the link**,
-with `ra password set` or by opening the link in a browser. `ra api-accounts` never sees
-the link or the password.
+**This can stop an integration.** By the warning Oracle's page shows before it sends
+the reset:
 
-The request goes to the login service of the active company, not to the portal, and
-names only the account and the enterprise short name. Oracle's answer (`"accepted":
-true`) says that it took the request, **not that a mail was delivered**: if the user
-receives nothing, check the address with `show` before asking again.
+- The account cannot sign in with its password from the moment the reset is accepted,
+  until a new password is set from the link Oracle mails (with `ra password set`, or in
+  a browser).
+- An integration that signs in again with the old password fails until then. Tokens it
+  already holds are reported, by the owner, to keep working. `ra` has tested neither.
+- The link goes to the account's own address, which the output names under
+  `effect.mailbox` and `mail.to`. **If nobody reads that mailbox, the account stays
+  without a password.** Check the address first, and change it with
+  `ra api-accounts <type> update --email` if it is wrong.
 
-It was tried for a `bi` account only. The request names no type, so it is there for
-`sts` and `cc` accounts too (`ra api-accounts sts reset-password <account>`); nobody
-has tried one. A disabled account is refused.
+The output leads with these, under `effect`. The request is the reset button of the
+account page: `POST {family}/clearPassword/{userId}`, with no body and the saved login.
+It was watched for `bi` and `sts` accounts; for `cc` it is assumed to be the same, and
+has not been watched. Oracle's answer says that it took the request, **not that a mail
+was delivered**. `ra api-accounts` never sees the link or the password.
 
-### Only bi
+It is not the login page's "forgot password", which leaves the present password
+working until the link is used.
 
-`create`, `update` and `send-details` exist for `bi` accounts only: nothing has been
-watched for the other types. Under `sts` and `cc` they are unknown commands.
+### Disabling, enabling and deleting
+
+```sh
+ra api-accounts bi disable Synthetic_Export
+ra api-accounts bi disable Synthetic_Export --confirm --confirm-name Synthetic_Export
+ra api-accounts sts enable Synthetic_Till --confirm --confirm-name Synthetic_Till
+ra api-accounts cc delete Synthetic_Menus
+```
+
+**These can break a live integration, and none of them has been run for real or
+watched.** They are built from Oracle's page code: the page saves a status like any
+other change, posting the whole account back with `isUserDisabled` true or false; a
+delete is the same request with `isApiAccountDeleted` true.
+
+- **`disable`**: the portal then shows the account as inactive and locks it. What that
+  does to an integration using it has not been seen: assume it stops. Whether tokens it
+  holds keep working is not known. `enable` undoes it.
+- **`enable`**: the account is active again. Whether an integration works again at once
+  has not been seen.
+- **`delete`**: **cannot be undone.** Oracle's page code has no request to bring a
+  deleted account back. An integration using it stops for good; a new account gets its
+  own client ID. Only a disabled account can be deleted, as in the portal: `disable` it
+  first. The portal shows a warning before it deletes; its wording is not known to `ra`.
+
+**The account is named twice.** `<account>` finds it, as for `show`. With `--confirm`,
+`--confirm-name` must be given too, and must be the account name exactly as Oracle
+gives it, upper and lower case included; the preview prints it under `confirmName`.
+If the two do not name the same account, nothing is sent. Run the command without
+`--confirm` first, read `effect`, and show it to the user.
+
+After a delete, the list of the type is read again: `gone` says whether the account is
+still in it, and `answerNamesAccount` whether Oracle's answer named it, which Oracle's
+page takes as the sign that the delete worked.
 
 ## When something goes wrong
 
@@ -532,14 +623,17 @@ refusal, and nothing is retried.
 
 | What you see | What it means |
 | --- | --- |
-| Exit 6, "Invalid command or arguments" | The type is not `bi`, `sts` or `cc`, the verb does not exist for that type, or an option is unknown. `ra api-accounts <type> --help` lists the verbs. |
+| Exit 6, "needs a type first", "is not a type", "has no verb" | The word after `api-accounts` must be `bi`, `sts` or `cc`, then a verb. The message lists the verbs. |
+| Exit 6, "Invalid command or arguments" | An option the verb does not take, or a word too many. `ra api-accounts <type> <verb> --help` lists the options. |
 | Exit 6, "Oracle does not offer ... accounts" | The company does not have that API. `ra api-accounts types` shows which it has. |
 | Exit 6, "No ... account has the name or userId" | Not in Oracle's list for that type. Check the spelling and the type. |
 | Exit 6, "... accounts are named" | Several accounts share the name: give the `userId` from the error. |
+| Exit 6, "--confirm-name" | `disable`, `enable` or `delete` with `--confirm` needs the account's exact name a second time. |
 | Exit 6, other | The command line is wrong; the message says what. Nothing was sent. |
 | Exit 10, "did not deliver" | No answer to a read within `--timeout`, or no connection. Lists can be slow: raise `--timeout`. Nothing was changed. |
 | Exit 10, "was sent and no answer came back" | A change was sent and its outcome is not known. Read the account before anything else; never send it again blindly. |
-| Exit 11, "does not say with certainty whether the account is limited to a level or to locations" | `update` could not tell the account's present limits from Oracle's answer, so it sent nothing. Make the change in the portal, and report it. |
+| Exit 11, "does not say with certainty" | The account's present limits could not be told from Oracle's answer, so nothing was sent. Make the change in the portal, and report it. |
+| Exit 11, "holds 2 roles" | A `cc` account with more than one role: the page would send one back. Nothing was sent. |
 | HTTP 400, `VALIDATION_ERRORS`, on an account | Oracle does not know that `userId` under that type. It can only happen when the account was deleted while the command ran. |
 | Exit 11, "unexpected shape" | Oracle answered something this version cannot read. Nothing of it is printed. |
 
@@ -549,12 +643,9 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, per r
 
 ## What is not possible yet
 
-- **Disabling, enabling and deleting** an account.
-- **Creating or changing an `sts` or `cc` account**, and sending one its details:
-  Oracle's portal has not been watched doing them for those types.
-- **Changing a BI account's name, redirect URLs or status.**
-- **Changing a disabled account.**
-- **Trying again to create an account whose status is `failed`.**
+- **Changing an account's name**, and a `bi` account's redirect addresses.
+- **Trying again to create an account whose status is `failed`.** The portal's "Try
+  again" is not built.
 - **Choosing where a mail goes.** Oracle mails the account's own address; change the
   address with `update` first.
 
@@ -580,7 +671,7 @@ Also not possible:
   portal once answered HTTP 500; whether that was a failed one is not known.
 - An `sts` account limited to several locations, and a `bi` account limited to several:
   every limited account that was read had one location or one level.
-- A redirect URL on an account: every account read had none.
+- A redirect address on an account: every account read had none.
 - How Oracle answers when the company does not have a type, or when the login may not
   see API accounts. The company that was read has all three types.
 - Whether every location in the Transaction Services log of `ra api-activity` is a
@@ -590,14 +681,15 @@ Also not possible:
   `types` says so in a note.
 - Whether any of this differs on another company or in another Oracle environment.
   Everything was read on one company.
-- **How Oracle answers `ra`'s own writes.** `create`, `update`, `send-details` and
-  `reset-password` send what Oracle's page was seen sending, and were run against
-  Oracle only without `--confirm`. The first of each that is sent will show it.
+- **How Oracle answers `ra`'s own writes.** None has been sent by `ra`. The first real
+  run of each will show it; see the table at the top for what each rests on.
 - What Oracle answers to a create; what it answers to a name that exists already; and
-  whether a name must be unique across the types (`create` checks the BI list only).
+  whether a name must be unique across the types (`create` checks the list of its own
+  type only).
 - What happens to an account's tokens, and to an integration signed in with it, when
-  the account is changed or its password is reset.
+  the account is changed, disabled or enabled.
 - Whether changing the email address mails anything.
-- What `reset-password` answers for a name Oracle does not know. It only ever sends a
-  name it has just read from Oracle.
-- What `send-details` mails for an account whose password was never set.
+- What `send-details` mails for an `sts` or `cc` account, or for an account whose
+  password was never set.
+- **Nothing under `cc` can be run for real for now**: the company where accounts are
+  tested has no Configuration and Content accounts.

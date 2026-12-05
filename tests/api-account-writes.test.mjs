@@ -317,12 +317,12 @@ test('a create whose answer names no account is reported, not repeated', async t
 test('every write in the guide is accepted offline, and the guide says what is not possible', async t => {
   const s = await oracle(t);
   const guide = await fs.readFile(guideFile('api-accounts'), 'utf8');
-  const writes = guide.split('\n').filter(line => /^ra api-accounts (bi|sts|cc) (create|update|send-details|reset-password) /.test(line) && !line.includes('<')).map(line => line.replace(/\s+#.*$/, ''));
+  const writes = guide.split('\n').filter(line => /^ra api-accounts (bi|sts|cc) (create|update|send-details|reset-password|disable|enable|delete) /.test(line) && !line.includes('<')).map(line => line.replace(/\s+#.*$/, ''));
   assert.ok(writes.length >= 6, `only ${writes.length} examples found`);
   for (const command of writes) { const result = await s.run([...command.split(/\s+/).slice(1), '--dry-run']); assert.equal(result.code, 0, `${command}\n${result.stderr}`); }
   assert.deepEqual(s.sent, []);
-  for (const text of [/Disabling, enabling and deleting/, /send-details[^\n]*is not a password reset|is not a password reset/, /tried for a `?bi`? account/i]) assert.match(guide, text);
-  for (const verb of ['bi create', 'bi update', 'bi send-details', 'bi reset-password', 'sts create', 'sts update', 'sts send-details', 'sts reset-password', 'cc send-details', 'cc reset-password']) {
+  for (const text of [/Disabling, enabling and deleting/, /send-details[^\n]*is not a password reset|is not a password reset/, /built from Oracle's page code/, /cannot be undone/, /If nobody reads that mailbox, the account stays\s+without a password/]) assert.match(guide, text);
+  for (const verb of ['bi', 'sts', 'cc'].flatMap(type => ['create', 'update', 'send-details', 'reset-password', 'disable', 'enable', 'delete'].map(verb => `${type} ${verb}`))) {
     const help = (await s.run(['api-accounts', ...verb.split(' '), '--help'])).stdout;
     assert.doesNotMatch(help, /--type/, verb);
     assert.match(help, /--confirm/, verb); assert.match(help, /never sent again|sent twice|sends anything twice/i, verb); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/, verb);

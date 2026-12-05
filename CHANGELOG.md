@@ -49,13 +49,18 @@ No version has been released yet.
   `show` reads one account by its user ID or name, with its email address and what it
   may reach, the IDs named from Oracle's own lists; `options` lists what an account of
   a type can be given: connection values, client scope, permissions, locations with
-  their location reference, levels, Simphony roles and hierarchy units. `create` and
-  `update` make and change Business Intelligence accounts (email address, level or
-  locations, permissions); `send-details` has Oracle mail an account its connection
-  details; `reset-password` has Oracle mail a link to reset an account's password. These
-  send nothing without `--confirm`, check every ID against Oracle's lists, never send a
-  request twice, and read the account back. Disabling and deleting come later. The
-  commands wait up to 120 seconds for an answer. In progress.
+  their location reference, levels, Simphony roles and hierarchy units. For every type,
+  `create` and `update` make and change accounts (email address; level or locations
+  and permissions; all or selected locations, client scope and redirect addresses; role
+  and unit); `send-details` has Oracle mail an account its connection details;
+  `reset-password` is the account page's reset, after which the account cannot sign in
+  until a new password is set from the mailed link; `disable`, `enable` and `delete`
+  need the account's name a second time. These send nothing without `--confirm`, check
+  every value against Oracle's lists, never send a request twice, and read the account
+  back. What was watched in Oracle's page and what is built from its page code only is
+  marked in each command's help and in the guide; none has been sent by `ra` yet. A
+  type or verb that does not exist is answered with the ones that do. The commands wait
+  up to 120 seconds for an answer. In progress.
 - `password`: `set` sets an account's password from the link Oracle mails ("set" after
   an account is created, "reset" after a reset was asked for), without a browser and
   without a saved login. The link's host must be a login service ra knows. The command

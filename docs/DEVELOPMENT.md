@@ -27,9 +27,9 @@ noun's status and guide. `ra docs`, the help shown for `ra` without arguments, t
 table and the changelog all follow that list.
 
 One noun reads noun, type, verb: `ra api-accounts <type> <verb>` (owner decision,
-2026-12-05). The type (`bi`, `sts`, `cc`) is a command of its own with its own help, and
-offers only the verbs that exist for that type of account; `ra api-accounts types` is
-the one verb directly under the noun. Tests that walk the command tree must go one level
+2026-12-05). The type (`bi`, `sts`, `cc`) is a command of its own with its own help; every
+type has the same verbs, and `ra api-accounts types` is the one verb directly under the
+noun. A word that is not a type or a verb is answered with the ones there are. Tests that walk the command tree must go one level
 deeper there.
 
 | Status | Meaning |
@@ -108,13 +108,16 @@ against Oracle and the guide matches what was seen.
   the families apiaccounts, biapiaccounts and cncapiaccounts only; `read()` builds every
   one of them and refuses anything else. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
   evidence behind every request form and for what the writes will need.
-- api-account-writes.ts: the api-accounts verbs that change something: create, update and
-  send-details under bi, reset-password under every type. write() builds a POST to the three watched addresses of
-  the BI family only, forgotPassword() the one request to the login service. Nothing is
-  sent without --confirm, and nothing is ever sent twice.
+- api-account-writes.ts: the api-accounts verbs that change something, under every type:
+  create, update, send-details, reset-password, disable, enable, delete. write() builds
+  a POST to one of four addresses per family (the family, an account, sendApiDetails and
+  clearPassword of an account) and nothing else. Nothing is sent without --confirm, and
+  nothing is ever sent twice. api-account-sts.ts and api-account-cnc.ts hold the rules
+  and bodies of those two types, built from Oracle's page code; the notes say what was
+  watched and what was not.
 - password-link.ts: the noun `password`, one verb (set). Two POST requests on the login
   host of a mailed link, usertokenvalidator and resetPwd, with no saved login and no
-  cookie; nothing else, deliberately not forgotPassword (api-accounts reset-password). The link, its token and
+  cookie; nothing else, deliberately not asking for a link (api-accounts reset-password does that). The link, its token and
   the password are never printed or saved. See PASSWORD.md for use and
   PASSWORD-NOTES.md for the evidence.
 - password.ts: the hidden terminal prompt, used by `auth login --interactive` and

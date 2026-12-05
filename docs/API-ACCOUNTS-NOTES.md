@@ -5,10 +5,12 @@ For developers of RaCli. The guide for the agent using the CLI is
 page code, are in `research/api-accounts/` and `research/enterprise-api/`; where they
 differ from this file, this file is right.
 
-Stage 1 of the noun is everything that only reads, and most of this file is about it.
-The writes come after, each only once it has been watched in a browser session with
-the owner. "What the writes will need", at the end, keeps apart what has been seen,
-what is only read from Oracle's page code, and what is unknown.
+Stage 1 of the noun is everything that only reads. Stage 2 built the writes that were
+watched in a browser, for BI accounts. Stage 3 built every verb for every type, from
+what was watched where it was, and from Oracle's page code where it was not; "Stage 3"
+says which is which and what the first real run of each must show. "What the writes will
+need", at the end, keeps apart what has been seen, what is only read from Oracle's page
+code, and what is unknown.
 
 ## Decisions
 
@@ -35,19 +37,22 @@ not an option. The noun reads noun, type, verb, where every other noun reads nou
 
 | Command | Oracle's type | Verbs |
 | --- | --- | --- |
-| `ra api-accounts bi` | `BI` | list, show, options, create, update, send-details, reset-password |
-| `ra api-accounts sts` | `STS` | list, show, options, reset-password |
-| `ra api-accounts cc` | `CNC` | list, show, options, reset-password |
+| `ra api-accounts bi` | `BI` | list, show, options, create, update, send-details, reset-password, disable, enable, delete |
+| `ra api-accounts sts` | `STS` | the same |
+| `ra api-accounts cc` | `CNC` | the same |
 | `ra api-accounts types` | | which of the three Oracle offers |
+
+(At the decision, `sts` and `cc` had list, show, options and reset-password only;
+stage 3 gave every type every verb.)
 
 - `--type` is gone, with no alias: nobody had used the commands. The output keeps
   Oracle's value in `type`, so a `cc` account says `CNC`; `types` gives each type's
   `command` beside it.
 - The type words are lower case only, as verbs are. `BI` or `cnc` is an unknown
   command (exit code 6, as for any unknown verb). The help shows only the three.
-- A verb that has not been watched for a type is not offered under it. There is no
-  verb that exists only to refuse: `ra api-accounts sts create` is an unknown command.
-  `watchedType()`, which refused the other types in stage 2, is gone.
+- There is no verb that exists only to refuse. `watchedType()`, which refused the other
+  types in stage 2, is gone. A word that is not a verb of the type is answered with the
+  verbs it has (see "Errors that name the verbs" in stage 3).
 - There is no list across the types any more. `types` says which exist; `list` is per
   type. In stage 1, `list` without `--type` read the three flags and every list
   offered: six requests, one of them up to half a minute long per type.
@@ -478,6 +483,10 @@ Stage 2:
 
 ## Stage 2: the writes
 
+Kept as it was built. Since then, in stage 3: `reset-password` sends `clearPassword`,
+not `forgotPassword`; `write()` knows the other families; and the order of the first
+real runs is the one under "First real runs" in stage 3, on the owner's own enterprise.
+
 From the coordinator's brief for stage 2 (2026-12-05), with two changes the same evening
 after the owner tried more in the portal:
 
@@ -701,6 +710,257 @@ every one of them is `ra api-accounts bi <verb>` but `reset-password`, which any
 
 In every case, keep the command's whole output: the request it printed without
 `--confirm`, and the result with it.
+
+## Stage 3: every verb for every type
+
+From the coordinator's brief for stage 3 (2026-12-05), widened the same day by the
+owner's instruction to build as much as can be built from what is known:
+
+- Under each of `bi`, `sts` and `cc` the same verbs: list, show, options, create,
+  update, send-details, reset-password, disable, enable, delete.
+- What each rests on is said in its help, in the guide's table and below: **watched**
+  in a browser with Oracle's answers kept, or **built from Oracle's page code only**,
+  "not yet run for real". The BI create that was watched matched the page code field
+  for field; that is why the code is trusted enough to build from.
+- A verb built from code must still not guess: where the code has two readings, it
+  refuses and says what is open.
+- `reset-password` moved from the login service's `forgotPassword` to the account
+  page's own reset button, `clearPassword` (watched for BI and STS).
+- disable, enable and delete need the account named a second time.
+- **No POST was sent, and none may be, until the coordinator says so.** The live reads
+  allowed at first were withdrawn during the stage; see "Live requests in stage 3".
+
+### What each verb sends, and what it rests on
+
+`{f}` is the family: `biapiaccounts`, `apiaccounts` or `cncapiaccounts`. Every write is
+a POST under `/{org}/enterprise/v1/`, with the saved login (the ID token), built only
+by `write()`, which knows four addresses per family and nothing else (`retry` never).
+
+| Verb | Request | `bi` | `sts` | `cc` |
+| --- | --- | --- | --- | --- |
+| `create` | `POST {f}`, the page's empty account with the choices | watched | page code | page code |
+| `update` | `POST {f}/{userId}`, the whole account with the changes | watched (email, level, locations); page code (permissions) | page code | watched (email); page code (role, unit) |
+| `send-details` | `POST {f}/sendApiDetails/{userId}`, no body | watched | page code | page code |
+| `reset-password` | `POST {f}/clearPassword/{userId}`, no body | watched | watched | assumed (see below) |
+| `disable`, `enable` | `POST {f}/{userId}`, the whole account, `isUserDisabled` true or false | page code | page code | page code |
+| `delete` | `POST {f}/{userId}`, the whole account, `isApiAccountDeleted: true` | page code | page code | page code |
+
+Every write: nothing sent without `--confirm`; every value checked against Oracle's
+lists; the whole account posted back on a change, as read; sent once, never retried;
+read back afterwards; an outcome without an answer called unknown. A disabled account is
+refused by update, send-details and reset-password (the portal locks it); a failed one
+by every verb (the portal offers only "Try again", which is not built).
+
+The page code is the copy in the research (`apiaccount.js` and its templates, C1 to
+C3). It is older than the account page's reset button: `clearPassword` is not in it.
+
+### Transaction Services: create and update (`api-account-sts.ts`)
+
+Built from the page's `submit()` and its validators; checked against what stage 1 read
+of STS accounts.
+
+| Rule | Where it comes from |
+| --- | --- |
+| Name 1 to 40 characters, nothing else checked (spaces at either end and control characters refused by RaCli) | The name input's validators: `userNameValidation` = the shared `min1CharacterValidators` (length 1 to 40) for every type but BI |
+| Email 5 to 59 characters, `[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` | The shared `emailValidation`; the same check as for BI |
+| Client scope one of the values Oracle lists, `BOTH` when not given | `formData().clientScope` is chosen from `apiaccounts/clientScope?type=STS`; `submit()` sets `BOTH` when absent; the page's empty account has `BOTH` |
+| Every location, or one or more selected locations | `submit()`: `currentSelectedlocation` `all` gives `isOrgAccessAllowed: true`, `locationIdList: []`, `orgLevelId` untouched; `selected` gives `false`, the IDs, `orgLevelId: null`, and the page refuses an empty selection |
+| Location IDs sent as strings | The page sends the IDs it holds: strings from the location list, numbers as read when the selection was not reopened. Strings are what the watched BI change sent and Oracle took |
+| Present mode from `isOrgAccessAllowed` with `locationIdList`; anything else refused | Stage 1 read: `true` without a list on the account for all locations, `false` with a list on the limited one; the page reads it the same way (`initialLocationSelection`). Unlike BI, where that flag was false on every account |
+| Redirect addresses: at most 3, each `https://` and 5 to 256 characters of the page's character set, none twice (case-sensitive) | `redirectUrlValidation` (the regular expression is copied unchanged), `validateLength(5, 256)`, `verifyUniqueRedirectUrl`, `maxRedirectURLArrLength = 3` |
+| The default redirect address is not sent and not asked for | The template shows `apiaccount://callback` in a disabled field; `submit()` sends `redirectURLs` from the added addresses only. The watched BI create sent `[]`. The research's "default redirect URL required" is that disabled field, which always has its value |
+| Create body: the 14 fields of the page's empty account, as for BI | `D` in the page code, less `clientName` and `lastSignIn` (removed on create) and `hierType`, `roleId`, `simphonyRole` (removed for every type but CNC) |
+| Update body: the account as read, less `lastSignIn`, `hierType`, `simphonyRole`, `roleId`; `clientScope` and `isUserDisabled` defaulted; `isApiAccountDeleted: false` | `submit()`, as for the watched BI update |
+
+`update` replaces the redirect addresses with the ones given, or removes them all with
+`--clear-redirect-urls`. The page cannot edit an address it has saved, only delete it
+and add another (`canEditredirectURL`); the body is the same list either way.
+
+**What the first real `sts create` and `sts update` must show:** the answer has a
+`userId`, and the account reads back `asAsked: true`; for every location
+`isOrgAccessAllowed: true` with no `locationIdList`; for selected locations `false` with
+the IDs as numbers; the client scope as sent; a redirect address as sent. That Oracle
+takes `orgLevelId: ""` on a create for every location, as the page sends it.
+
+### Configuration and Content: update, create (`api-account-cnc.ts`)
+
+**The email update was watched** (`research/api-accounts/browser-session.md`, the CNC
+section): `POST cncapiaccounts/{userId}`, the detail as read with `name` dropped from
+each role and five fields added, `simphonyRole` (1), `clientScope: "BOTH"`,
+`isOrgAccessAllowed: true`, `locationIdList: []`, `isApiAccountDeleted: false`; no
+`hierType`, no `roleId`. Answered 200 with the account. `cncUpdateBody()` builds exactly
+that, and a test compares it field by field.
+
+**`simphonyRole` is the number of the account's role, by the page code.** When the page
+opens an account whose creation finished, it sets `simphonyRole = roles[0].objectNum`
+and the selected unit to `roles[0].hierUnitId` (the handler of the detail GET).
+`submit()` then rebuilds `roles` as `[{ objectNum: simphonyRole, hierUnitId }]`, the
+unit being the one chosen in the tree or else the one read. The role dropdown is keyed
+by `objectNum`. So the 1 seen was the role's own `objectNum`, which was 1; it is not a
+constant. The code settles it for every role; RaCli does not refuse other numbers. A
+save on an account whose role is not 1 will confirm it.
+
+What the code does leave open, and is refused:
+
+- **An account with no role or more than one.** `submit()` sends `roles[0]` only, so an
+  account holding two would lose one. Every CNC account read held one. Refused with
+  exit code 11 by update, disable, enable and delete.
+- A role or unit that Oracle's lists do not hold: refused.
+
+**`cc update --role` and `--unit`**, and **`cc create`**, are page code:
+
+- Update: the same body as the watched one, with `roles: [{objectNum, hierUnitId}]`
+  and `simphonyRole` the new role's `objectNum`.
+- Create: the page's empty account `D` with `type: "CNC"`, less `clientName` and
+  `lastSignIn`; for CNC the page keeps `hierType: ""`, `roleId: ""` and sets
+  `simphonyRole` to the chosen `objectNum`; `roles: [{objectNum, hierUnitId}]` appended;
+  `isOrgAccessAllowed: true` and `locationIdList: []` (the location choice of a type
+  that is not BI stays on "all"); `clientScope: "BOTH"`; `redirectURLs: []` (the
+  redirect section of the add form is switched off for CNC: `typeSelected() === 'CNC'
+  && false`); `orgLevelId: ""`. 17 fields.
+- The name follows the STS rule (`userNameValidation`, 1 to 40); the address the same
+  check. The page refuses a create without a unit (`msgNoLocationSelected`) or a role
+  (`msgNoRoleSelected`); both options are required.
+- Any unit of the tree can be chosen: the tree (`CnC_location_selection`, from
+  `getAllLocationsAndHierarchies`) is single selection with no filter on the kind, from
+  the enterprise down to a revenue centre.
+
+**What one watched CNC save must settle** (for the owner, in the browser):
+
+1. A change of role on an existing account: the body's `roles` and `simphonyRole`
+   (expected: both the new `objectNum`), and the account read afterwards.
+2. A change of unit: `roles[0].hierUnitId` the chosen unit, and which units the tree
+   lets one choose (expected: any).
+3. A create: the body (expected: the 17 fields above, including `hierType: ""` and
+   `roleId: ""`), Oracle's answer, and whether a mail goes out as for BI.
+4. Whether the page's `clientScope`, `isOrgAccessAllowed` and `locationIdList` matter
+   to Oracle for this type at all (they were sent and not read back).
+5. Ideally: a save on an account whose role is not `objectNum` 1, to see `simphonyRole`
+   take that number.
+
+**Nothing under `cc` can be run for real by us**: the enterprise where accounts are
+tested has no Configuration and Content accounts (Oracle answers 403 for the family
+there), and creates are not allowed on the first company.
+
+### disable, enable, delete
+
+From the page code: the status is a button set bound to `formData().isUserDisabled`
+(`formStatusList`: `false` active, `true` inactive), saved by `submit()` like any change:
+the whole account to `POST {f}/{userId}`. Delete is the delete tab's button, the same
+`submit()` with `isApiAccountDeleted: true`, and **the page shows that button only for a
+disabled account** (`isUserInactive() === true`). The page takes an answer whose
+`userId` is empty as a failed delete (`lblErrorDelete`).
+
+RaCli builds the body as the type's update would with nothing changed (`asIs`), then
+sets the flag. `delete` refuses an account that is not disabled, as the page does.
+After a delete it reads the list of the type and reports `gone` and
+`answerNamesAccount`.
+
+**Can a delete be undone?** The page code has no request that brings an account back:
+no restore, no undelete, and a deleted account is not listed. The page shows a warning
+before it deletes (`deleteMsgForActiveUserSummary`, `deletemsgDetail`); the wording is in
+a translation bundle that the research did not capture.
+
+**The account is named twice.** With `--confirm`, `--confirm-name` must equal the
+account name exactly as Oracle gives it (case-sensitive), compared after the account is
+read. `<account>` may be a user ID or the name in any case, so a slip there cannot hit
+another account unless the second name is that account's exact name too. Without
+`--confirm` the option is not needed and the preview prints the name to give.
+
+What disable does to an integration is not known, and is said so: the output assumes
+the integration stops.
+
+**What the first real runs must show:** `disable`: the account reads `isUserDisabled:
+true`, status `inactive`, and nothing else changed (`changed` names only those two);
+whether an integration's token still works. `enable`: back to `active`. `delete` (of
+an account made for it): Oracle's answer names the `userId`, and the account is gone
+from the list; its detail then answers 400.
+
+### reset-password: the account page's reset (`clearPassword`)
+
+`POST {f}/clearPassword/{userId}`, no body, with the saved login: answered 200, empty,
+for a BI and an STS account (the record's last section). For CNC the same address is
+**assumed**: not watched, and not in the copy of the page code, which is older than the
+button. The help and output say so; it is the weakest of all the writes.
+
+By the warning the page shows before it sends it, the account cannot sign in until its
+password is set through the mailed link; by the owner, tokens it already holds keep
+working. RaCli has tested neither. The output leads with `effect`: sign-in stops, an
+integration signing in again fails until a new password is set, the link goes to the
+address shown, and an unread mailbox leaves the account without a password, so check
+the address first (`update --email`).
+
+**`forgotPassword` is no longer used by this noun.** What was learned about it stays
+true: it is what the login page's "forgot password" sends (`POST
+{login host}/oidc-provider/v1/user/forgotPassword` with `{userName, orgName}` and
+`X-Requested-With`, no login); it works from code without any cookie (sent once from a
+scratch script for the owner's test account, answered 200 `{"status":true}`); and it
+leaves the present password working until the link is used.
+
+**What the first real `reset-password` must show:** 200 and an empty answer; the mail's
+title and which link it carries (`root=setpwd` or `root=resetpwd`); that the account can
+no longer sign in with the old password; that a token it held still works.
+
+### send-details for STS and CNC
+
+The page's `onSendApiDetails` posts to `{f}/sendApiDetails/{userId}` for every type
+(the button is on every type's details form). Watched for BI only. **The first real
+run must show** 200, an empty answer, the account unchanged, and what the mail holds
+for that type (an STS account has no application server).
+
+### Errors that name the verbs
+
+A word after `api-accounts` that is not a type, or none, and a word after a type that
+is not its verb, or none, are answered with exit code 6 and what there is: the three
+types, or the verbs of that type, and for a verb under no type the three commands that
+have it. The noun and each type carry a hidden variadic argument for this, rather than
+`allowExcessArguments`, which Commander passes on to every subcommand and would let a
+verb take words it should refuse.
+
+### Live requests in stage 3
+
+Before the owner's rule below: `ra api-accounts types` once (three GET, answered 200;
+the first run of `types` as a command), and once `ra api-accounts bi list extra` by
+mistake, while checking that a stray word is refused (it was not, at that moment; the
+fault is fixed and tested): two GET, the feature flag and the BI list, answered 200.
+Both on the first company, with a token renewal. Nothing since. No POST.
+
+### Not verified in stage 3
+
+- **Every write**: none has been sent by RaCli.
+- Everything built from page code (the guide's table), and `cc reset-password`, which
+  rests on neither code nor a watch.
+- **Nothing under `cc`**: it cannot be run for real for now (see above).
+- What disable, enable and a reset do to an integration's tokens.
+- Oracle's answer to any create, update, status change or delete beyond the ones
+  watched; the text of the page's delete warning.
+
+### First real runs
+
+**Live testing of accounts is done only on the owner's own enterprise**, reads as well
+as writes. **No new account may ever be created on the first company**, by anyone, for
+any reason. The owner's enterprise has BI and Transaction Services accounts and no
+Configuration and Content.
+
+Proposed order, from least to most risk, each first without `--confirm` and the whole
+output kept:
+
+1. Reads there: `types`, `bi list`, `sts list`, `bi options`, `sts options`, `show` of
+   an account of each type: the shapes match the first company's.
+2. `bi create` by level, of an account made for the tests (watched): the account to
+   work on from then on. Then `sts create` with `--all-locations` (page code).
+3. `send-details` on each (BI watched, STS page code).
+4. `update --email` on each; then `bi update` level → locations → level (watched),
+   checking `islocationLevel`; then `sts update` all → selected → all and a client
+   scope (page code); then `bi update --permissions` (page code); then an `sts` redirect
+   address added and cleared.
+5. `reset-password` on each test account (watched), with the mailbox read, and the
+   password set again with `ra password set`.
+6. `disable`, then `enable`, on each test account (page code).
+7. `delete` of each test account, disabled first (page code): the last, as it cannot
+   be undone.
+
+Nothing under `cc`.
 
 ## What the writes will need
 
