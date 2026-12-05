@@ -166,12 +166,29 @@ filtered on.
 | `stsg2` | The location reference: a short code the customer sets for each property in Simphony's configuration. It is not the location's name, not the ID the other nouns take, and not the location number (`locNum` in subjects). |
 | `cncapi` | Nothing. Its calls carry no location. |
 
-`ra` cannot translate a location reference into a name or an ID: no list it reads holds
-the reference. The reference is kept in Simphony's configuration, which Reporting and
-Analytics does not serve. Oracle's Configuration and Content API has it, as `locRef` in
-the location hierarchy, and the sibling tool for that API lists the hierarchy with
-`cc hierarchy list`. So when the user names a location by name, ask them for its
-reference, or look it up there.
+**To translate a location reference, use `ra api-accounts options`.** The list of
+locations an API account can be limited to holds every location with its name and its
+location reference together, as `locationName` and `locRef`:
+
+```sh
+ra api-accounts options --type STS                    # every location: id, locationName, locRef
+ra api-accounts options --type STS --name harbour     # only the locations with "harbour" in the name
+```
+
+So a reference from the `stsg2` log is found there under `locRef`, with the location's
+name beside it; and a name the user gives leads to the reference to put in
+`--location`. Use `--type BI` on a company that has no Transaction Services accounts;
+its list holds the same locations. See `ra docs api-accounts`.
+
+The `id` in that list belongs to API accounts only. It is not the location ID that
+`ra reports`, `ra subjects` and `ra checks` take. To get from a reference to that ID,
+take the name from the list above and find the name in `ra checks options` or
+`ra subjects lookup locations`. On the one company where the lists were compared, all
+183 locations had the same name in both, each name once.
+
+The reference itself is kept in Simphony's configuration. Oracle's Configuration and
+Content API has it too, as `locRef` in the location hierarchy, and the sibling tool for
+that API lists the hierarchy with `cc hierarchy list`: the other place to look it up.
 
 **Do not take a location reference for a location number**, even when it looks like
 one. Many customers set the reference equal to the location number, and on one company
@@ -307,7 +324,8 @@ Start with what the user knows and narrow:
 1. **When.** Convert the time to UTC and take a few minutes around it:
    `--from 2026-01-31T18:25 --to 2026-01-31T18:35`.
 2. **Where.** Add `--location` with the location reference (`stsg2`) or part of the
-   location's name (`biapi`). The reference is the customer's own code; see "Locations".
+   location's name (`biapi`). The reference is the customer's own code:
+   `ra api-accounts options --type STS` gives it for a name; see "Locations".
 3. **What kind.** Add `--method POST` to leave out the polling GETs, or `--status 400`
    for a failure.
 4. Look at `totalRecords`. If it is still large, narrow the window further rather than
@@ -339,8 +357,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 - **Other filters.** Only method, status, location and the exact second. Not the
   operation, the account, the address, the URL, a text in a payload, or a range of
   status codes. Narrow the window and read the list instead.
-- **Translating a location reference** into a name or an ID, or filtering a log by a
-  location's ID. See "Locations".
+- **Filtering a log by a location's ID or, for `stsg2`, by its name.** The log holds
+  neither. Translate first: see "Locations".
 - **Searching inside payloads.** A payload is read one call at a time, by ID.
 - **All pages in one command**, or all payloads of a list.
 - **A payload over 16 MiB.** The command stops with exit code 11 and delivers nothing;
@@ -361,6 +379,9 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 - How many calls a window may hold before Oracle takes longer than `--timeout` allows.
   It lies somewhere above 650,000 on the one busy log that was tried.
 - How Oracle answers a `requestId` that belongs to another API.
+- Whether every reference in the `stsg2` log is a `locRef` in the list of
+  `ra api-accounts options`. The two hold the same kind of value; they were not
+  compared value by value.
 - Whether `locationName` holds the name (`biapi`) and the reference (`stsg2`) on other
   companies too. It was compared with the location lists on one company only.
 - Whether the rest holds elsewhere. The filters, the edges of the window, the seven days

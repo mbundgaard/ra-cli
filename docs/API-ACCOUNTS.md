@@ -302,25 +302,36 @@ connection values are not narrowed.
 
 ### Locations, their IDs and their references
 
-One line of `locations` holds three things about a location together:
+**`options` lists every location of the company with its name and its location
+reference.** One line of `locations` holds three things about a location together:
 
 | Field | What it is |
 | --- | --- |
-| `id` | The ID an API account is limited by. |
+| `id` | The ID an API account is limited by. It belongs to API accounts only. |
 | `locationName` | The location's name. |
 | `locRef` | The location reference: the customer's own short code for the location in Simphony. The Transaction Services log of `ra api-activity` names locations by such a reference. |
 
-So this list translates a location reference into a name, and a name into a reference:
+So this list is where `ra` translates a location reference into a name, and a name
+into a reference:
 
 ```sh
 ra api-accounts options --type STS --name harbour
 ```
 
 **The `id` here is not the location ID that `ra reports`, `ra subjects` and `ra checks`
-take.** They are different numbers for the same location. The name is the same in both:
-to get from a reference to that other ID, find the name here and look the name up
-there (`ra checks options`, or `ra subjects lookup locations`). On the one company
-compared, every name was in both lists, once.
+take.** They are different numbers for the same location, and neither is the
+reference. Use this `id` with API accounts and nowhere else.
+
+To get from a location reference to the ID the other nouns take, go by the name:
+
+1. Find the reference under `locRef` in `ra api-accounts options --type STS` and read
+   its `locationName`.
+2. Find that name in `ra checks options` or `ra subjects lookup locations` and read
+   the ID there.
+
+On the one company where the two lists were compared, all 183 locations had the same
+name in both, and each name occurred once. Nothing makes names unique in general: if a
+name occurs twice, ask the user which location is meant.
 
 The `BI` list held a few locations more than the `STS` list. The references of levels
 are texts of the customer's, not location references.
