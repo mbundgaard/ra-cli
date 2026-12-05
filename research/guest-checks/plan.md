@@ -1,7 +1,8 @@
 # Guest checks: plan for the `checks` noun
 
-> A proposal of 5 December 2026, not a decision and not a description of the CLI.
-> Nothing here is built. It rests on [search-from-portal-code.md](search-from-portal-code.md)
+> A proposal of 5 December 2026, since agreed with the owner; the open questions at the
+> end are answered there. What was seen live is in `docs/CHECKS-NOTES.md`, which is
+> right where the two differ. Part 1 is built (`ra checks options`, `ra checks find`); part 2 is not. It rests on [search-from-portal-code.md](search-from-portal-code.md)
 > (read from Oracle's page code) and [guest-checks.md](guest-checks.md) (one browser
 > session in October). When the noun exists, its guide is `docs/CHECKS.md` and what was
 > verified goes in `docs/CHECKS-NOTES.md`. See the [research index](../README.md).
@@ -72,10 +73,9 @@ needed to open it (business date, location ID, guest-check ID). This is a delibe
 difference from `reports`, where Oracle's answer is never handed to the agent: a list of
 checks is what the command is for.
 
-The answer has the form of a report answer, so the rows have to be read out of a report
-table. If Oracle's CSV export of the same search (`checkSearch/generateCSV`) holds the
-same rows, it is the cleaner source for the columns; the IDs still come from the report
-answer. One real answer decides this.
+The answer has the form of a report answer: one table of five columns, and on each row
+the three IDs in the check number's drill-down. The rows are read out of that table.
+The CSV export was refused (HTTP 406) and is not used.
 
 ### How it is built
 
@@ -124,12 +124,19 @@ work was. The browser is useful beside it for two things the script cannot give:
 form's HTML view (which length rule belongs to which field), and seeing the screen next
 to what RaCli reads, so that the columns are named as the portal names them.
 
-## Open questions
+## Decided
 
-1. May a search result be printed as rows? Proposed: yes.
-2. The noun `checks` with `options` and `find`, later `show`, `journal`, `receipt`?
-3. Which company, location and dates for the live look, and may the script go first?
-4. Is the restriction on reference and table text acceptable, or are there real check
-   references with characters it would refuse?
-5. Should RaCli keep the form's seven-day limit if Oracle turns out not to enforce it?
-6. Part 2: what should a journal be for the agent, text or PDF?
+1. A search result is printed as rows, and a found check in full: a check is data for
+   the agent, not a report (owner).
+2. The noun is `checks`, with `options` and `find`; later `show`, `journal`, `receipt`.
+3. The live look was done on 2026-12-05 on one location of the MTE4 test company, with
+   RaCli's own login; see `docs/CHECKS-NOTES.md`.
+4. The restriction on reference and table text stands. None of the test checks had a
+   reference, so there is no evidence against it; it is relaxed only on evidence.
+5. Oracle does not enforce the seven-day limit; RaCli applies it anyway, as `reports`
+   applies the page's rules.
+6. Part 2 prints the journal and receipt as text, line by line, as Oracle sends them.
+
+Learned live that changes the proposal above: names match whole and ignore case (no
+partial name search); an unknown ID finds nothing rather than everything; an empty
+search is Oracle's message QE020.

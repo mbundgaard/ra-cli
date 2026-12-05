@@ -28,5 +28,10 @@ No version has been released yet.
   day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar, line, area and scatter
   charts, receipts and journal tapes are drawn; a table too wide for a page is cut into several. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
   file) are removed.
+- `checks`: find guest checks for troubleshooting. `options` lists the locations that
+  can be searched and a location's tender types, revenue centres, menu items, order
+  types, order channels and discounts; `find` searches one location by business dates or
+  opened time with every criterion of the portal's search form, and prints the checks
+  found with what identifies each one. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.

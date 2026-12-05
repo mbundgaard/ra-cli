@@ -8,6 +8,7 @@ import { environments, environment } from './environments.js';
 import { promptPassword } from './password.js';
 import { registerReports } from './reports.js';
 import { registerSubjects } from './subjects.js';
+import { registerChecks } from './checks.js';
 import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -132,6 +133,7 @@ figures from. reports show says which options a report takes; reports options li
     });
   registerReports(root, store, setExit);
   registerSubjects(root, store, setExit);
+  registerChecks(root, store, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);
