@@ -1,15 +1,20 @@
 import { Command } from 'commander';
-import { StateStore, baseUrl, type State } from './state.js';
+import { StateStore, type State } from './state.js';
 import { apiRequest, readBody, readJson, type Options, type Session } from './execute.js';
 import { CliError, Exit, tableResult } from './output.js';
 import type { HttpRequest } from './transport.js';
-import { DEFINITIONS, PLACES, SCOPES, TOTALS, TYPES, accountName, accountOptions, accountReader, typeCommand, typeCommands, biAccess, findAccount, read, readAccount, readPermissions, readPlaces, record, root, shown,
+import { cncRoleAsRead, cncUpdateBody, describeRole, type CncRole } from './api-account-cnc.js';
+import { clientScopeValue, describeStsAccess, redirectAddresses, sameStsAccess, stsAccessAsRead, stsCreateBody, stsDifferences, stsName, stsUpdateBody, stsWantedAccess, type StsWanted } from './api-account-sts.js';
+import { DEFINITIONS, PLACES, SCOPES, TOTALS, TYPES, accountName, accountOptions, accountReader, typeCommand, typeCommands, biAccess, findAccount, read, readAccount, readClientScope, readPermissions, readPlaces, readRoles, readUnits, record, root, shown, stsAccess, cncAccess, ROLES, UNITS,
   type Account, type AccountType, type Permissions, type Place, type Places, type Planned } from './api-accounts.js';
 
-// The writes of API accounts: send-details, update and create, for Business Intelligence
-// accounts only, and reset-password. Each is a POST that Oracle's own page was watched sending in a browser
-// (research/api-accounts/browser-session.md); nothing here is built from page code
-// alone, except where a comment says so. A write is sent once, only with --confirm,
+// The writes of API accounts. For Business Intelligence accounts: create, update and
+// send-details, each a POST Oracle's own page was watched sending in a browser
+// (research/api-accounts/browser-session.md). For every type: reset-password, the
+// account page's reset button (clearPassword), watched for BI and STS. For CNC: update
+// of the email address, watched once. Built from Oracle's page code alone, and not yet
+// run for real: create and update for Transaction Services accounts (the rules are in
+// api-account-sts.ts) and send-details for STS and CNC. A write is sent once, only with --confirm,
 // only after every ID in it was found in Oracle's own lists, and it is never sent
 // again: when no answer comes back, the outcome is unknown and the command says so.
 // No password, token or link passes through here: Oracle mails those itself.
@@ -17,21 +22,17 @@ import { DEFINITIONS, PLACES, SCOPES, TOTALS, TYPES, accountName, accountOptions
 
 const BI = TYPES.find(type => type.type === 'BI')!;
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// The one place a write is built. Three addresses exist: the family (create), an account
-// (update), and send details for an account. Nothing else, and no other family.
+// The one place a write is built. Four addresses exist in a family: the family itself
+// (create), an account (update), and send details and clear password for an account.
+// Which of them is built for which family is listed here: create for BI and STS, update
+// for all three (CNC: the email address only), send details and clear password for all
+// three. Nothing else; `retry` and a CNC create never.
+const WRITES: Record<string, readonly string[]> = { biapiaccounts: ['create', 'update', 'send', 'clear'], apiaccounts: ['create', 'update', 'send', 'clear'], cncapiaccounts: ['update', 'send', 'clear'] };
 export function write(state: State, relative: string, body: string, timeout?: number): HttpRequest {
-  const [family, first, second, ...rest] = relative.split('/');
-  const known = family === BI.family && rest.length === 0 && (first === undefined || (second === undefined && USER_ID.test(first)) || (first === 'sendApiDetails' && second !== undefined && USER_ID.test(second)));
-  if (!known) throw new CliError(1, 'Not a write this version knows; nothing was sent');
+  const [family = '', first, second, ...rest] = relative.split('/');
+  const kind = rest.length ? undefined : first === undefined ? 'create' : second === undefined && USER_ID.test(first) ? 'update' : first === 'sendApiDetails' && second !== undefined && USER_ID.test(second) ? 'send' : first === 'clearPassword' && second !== undefined && USER_ID.test(second) ? 'clear' : undefined;
+  if (!kind || !WRITES[family]?.includes(kind)) throw new CliError(1, 'Not a write this version knows; nothing was sent');
   return apiRequest(state, `${root(state)}/${relative}`, body, timeout);
-}
-// Asking for a password reset is the login page's own "forgot password": one request to
-// the login service, which takes no login. It names the account and the enterprise and
-// nothing else. Oracle then mails a link to the account's address.
-export function forgotPassword(state: State, userName: string, orgName: string, timeout = 30): HttpRequest {
-  if (!state.auth.authUrl) throw new CliError(Exit.notConfigured, 'Configure --auth-url first');
-  return { url: `${baseUrl(state.auth.authUrl)}/oidc-provider/v1/user/forgotPassword`, method: 'POST', body: JSON.stringify({ userName, orgName }),
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, timeoutMs: timeout * 1000 };
 }
 
 // --- What the command line gives -------------------------------------------------------
@@ -45,9 +46,9 @@ export function newName(value: string): string {
   if (!value || value !== value.trim() || value.length > 25 || /[@<>\\\u0000-\u001f\u007f]/.test(value)) throw new CliError(Exit.usage, '--name takes an account name of 1 to 25 characters, without @, <, > or a backslash');
   return value;
 }
-export function ids(value: string, option: string): string[] {
+export function ids(value: string, option: string, word = 'bi'): string[] {
   const parts = value.split(/[\s,]+/).filter(Boolean);
-  if (!parts.length || !parts.every(part => /^\d{1,15}$/.test(part))) throw new CliError(Exit.usage, `${option} takes IDs separated by commas, as printed by ra api-accounts bi options`);
+  if (!parts.length || !parts.every(part => /^\d{1,15}$/.test(part))) throw new CliError(Exit.usage, `${option} takes IDs separated by commas, as printed by ra api-accounts ${word} options`);
   return [...new Set(parts)];
 }
 function oneId(value: string, option: string): string {
@@ -173,7 +174,19 @@ export function differences(asked: Wanted, held: Record<string, unknown>, places
 
 const NOT_SENT = 'Nothing was sent. This is what --confirm would send, once.';
 const MAIL_DETAILS = 'The account name, the enterprise short name, the authentication server, the application server and the client ID, with a link to Oracle\'s documentation. No password and no link to set one.';
-const MAIL_RESET = 'A link to reset the account\'s password. ra does not see the link or the password.';
+const MAIL_RESET = 'A link to set a new password for the account. ra does not see the link or the password.';
+// What a reset does, by the warning of Oracle's page and by the owner; ra has tested neither.
+const RESET_EFFECT = `What the reset does, by the warning Oracle's page shows before it sends it: the
+account cannot sign in with its password from the moment the reset is accepted, until
+a new password is set from the link Oracle mails to the account's address (with ra
+password set, or in a browser). An integration that signs in again with the old
+password fails until then. Tokens it already holds are reported to keep working (by
+the owner; ra has not tested either statement).`;
+const resetEffect = (email: string, change: string): Record<string, string> => ({
+  signIn: 'By Oracle\'s page: the account cannot sign in with its password from the moment the reset is accepted, until a new password is set from the mailed link (ra password set, or a browser).',
+  integrations: 'An integration that signs in again with the old password fails until then. Tokens it already holds are reported to keep working. ra has tested neither.',
+  mailbox: `The link goes to ${email}. If nobody reads that mailbox, the account stays without a password: check the address first (${change}).`,
+});
 const NEXT_RESET = 'Whoever reads that mailbox sets the new password from the link: with ra password set, or by opening the link in a browser.';
 const MAIL_PASSWORD = 'A link to set the account\'s password. ra does not see the link or the password.';
 
@@ -307,7 +320,9 @@ by itself, and sending it again by hand could make a second account.
       if (back.username !== username) differ.unshift({ field: 'username', asked: username, held: typeof back.username === 'string' ? back.username : null });
       tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, ...held(back, userId, lists), note: `Oracle mails a link to set the account's password to ${email}.` });
       setExit(Exit.ok);
-    });  writeOptions(bi.command('update <account>').description('[changes-oracle][network] Change a BI account: its email address, the level or locations it is limited to, its permissions'))
+    });
+
+  writeOptions(bi.command('update <account>').description('[changes-oracle][network] Change a BI account: its email address, the level or locations it is limited to, its permissions'))
     .option('--email <address>', 'The account\'s new email address')
     .option('--level <id>', 'Limit the account to this level of the hierarchy: an id from the levels of ra api-accounts bi options')
     .option('--locations <ids>', 'Limit the account to these locations: ids from the locations of ra api-accounts bi options, separated by commas')
@@ -380,104 +395,331 @@ ra api-accounts bi show before sending anything again. Nothing is ever sent twic
       setExit(Exit.ok);
     });
 
-  writeOptions(bi.command('send-details <account>').description('[changes-oracle][network] Have Oracle mail a BI account\'s connection details to the account\'s email address'))
+  // --- Transaction Services: create and update, built from Oracle's page code -----------
+  const STS = TYPES.find(type => type.type === 'STS')!, sts = subs.get(STS)!;
+  const collect = (value: string, previous: string[] | undefined): string[] => [...(previous ?? []), value];
+  const STS_LISTS: Planned[] = [{ relative: SCOPES.STS, note: 'the client scope values, to check the one given' }, { relative: PLACES.STS, note: 'the locations, to check the IDs' }];
+  const stsLists = async (session: Session, operation: string, opts: Options): Promise<{ scopes: string[]; places: Places } | undefined> => {
+    const scopes = await reader.get(session, SCOPES.STS, `${operation} scope`, 'the client scope values', opts); if (scopes === undefined) return undefined;
+    const places = await reader.get(session, PLACES.STS, `${operation} locations`, 'the locations', opts); if (places === undefined) return undefined;
+    return { scopes: readClientScope(scopes), places: readPlaces(places) };
+  };
+  const stsHeld = (back: Record<string, unknown>, userId: string, places: Places): Record<string, unknown> => {
+    const account = readAccount(back, STS, userId);
+    return { account: shown(account), access: stsAccess(account, places) };
+  };
+  const FROM_CODE = 'Built from Oracle\'s page code; not yet sent to Oracle by ra.';
+
+  writeOptions(sts.command('create').description('[changes-oracle][network] Create an STS account; Oracle mails a link to set its password to the address given. Built from Oracle\'s page code, not yet run for real'))
+    .option('--name <name>', 'Required. The account name: 1 to 40 characters')
+    .option('--email <address>', 'Required. The email address Oracle mails the link to set the password to')
+    .option('--all-locations', 'The account may reach every location')
+    .option('--locations <ids>', 'The account may reach only these locations: ids from ra api-accounts sts options, separated by commas')
+    .option('--client-scope <value>', 'One of the client scope values ra api-accounts sts options lists; BOTH when not given, as on Oracle\'s page')
+    .option('--redirect-url <address>', 'A redirect address beside the fixed default; give the option once per address, at most 3', collect)
     .addHelpText('after', `
 Examples:
-  ra api-accounts bi send-details Synthetic_Export
-  ra api-accounts bi send-details Synthetic_Export --confirm
+  ra api-accounts sts create --name Synthetic_Till --email integration@example.invalid --all-locations
+  ra api-accounts sts create --name Synthetic_Till --email integration@example.invalid --locations 70001,70002 --client-scope CLOUD
+  ra api-accounts sts create --name Synthetic_Till --email integration@example.invalid --all-locations --redirect-url https://example.invalid/callback --confirm
 
-Oracle mails the account's connection details to the account's own email address. The
-mail was seen to hold the account name, the enterprise short name, the authentication
-server, the application server and the client ID, with a link to Oracle's
-documentation. It holds no password and no link to set one: this does not reset a
-password. The address cannot be chosen here; ra api-accounts bi update changes it.
+--name, --email and one of --all-locations and --locations are required. The client
+scope is BOTH unless --client-scope says otherwise. Redirect addresses are optional:
+the default, apiaccount://callback, is always there and cannot be changed. A redirect
+address starts with https://, has 5 to 256 characters, and at most three can be given.
 
-Without --confirm nothing is sent: the command finds the account, reads it and prints
-the request it would send and the address the mail would go to. With --confirm the
-request is sent once and the account is read again.
-<account> is the userId or the whole username, as for ra api-accounts bi show.
-A disabled account is refused: the portal does not send its details either.
-If no answer comes back, whether the mail went out is not known, and reading the
-account does not tell. The request is never sent again by itself.
+${FROM_CODE} The request is the one Oracle's page builds for a Transaction Services
+account; the same page's request for a Business Intelligence account was watched and
+matched it field for field. The first real run will show whether Oracle takes it.
+
+Creating an account makes Oracle mail a link to set the account's password to the
+address given, by itself (seen for a BI account). ra never sees the link or the
+password. Check the address before adding --confirm: the mail cannot be called back.
+
+Without --confirm nothing is sent. The command checks that no STS account has the name
+and that Oracle lists every ID and the client scope, and prints the request it would
+send: the method, the address and the whole body. With --confirm the request is sent
+once, and the new account is read and printed with "asAsked" and "differences".
+If no answer comes back, whether the account exists is not known: look for the name in
+ra api-accounts sts list before anything else. The request is never sent again by
+itself, and sending it again by hand could make a second account.
 `)
-    .action(async (value: string, opts: WriteOptions) => {
-      const given = accountName(value), operation = 'api-accounts bi send-details';
-      const opened = await open(operation, given, opts, [{ relative: `${BI.family}/sendApiDetails/{userId}`, post: true, note: 'sent only with --confirm: has Oracle mail the account\'s connection details' }, BACK]);
-      if (!opened) return;
-      const { key, session, detail } = opened;
-      changeable(detail, 'its details cannot be sent');
-      if (typeof detail.email !== 'string' || !detail.email) throw new CliError(Exit.api, 'Oracle gave no email address for the account; nothing was sent');
-      const relative = `${BI.family}/sendApiDetails/${detail.userId}`;
-      const head = { company: key, type: BI.type, account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
-      const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds: MAIL_DETAILS };
-      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: NOT_SENT }); setExit(Exit.ok); return; }
-      const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'send the account\'s details', opts, 'Whether the mail went out cannot be read from the account. Ask the owner of the address before sending again.');
+    .action(async (opts: WriteOptions & { name?: string; email?: string; allLocations?: boolean; locations?: string; clientScope?: string; redirectUrl?: string[] }) => {
+      const operation = 'api-accounts sts create';
+      if (opts.name === undefined || opts.email === undefined) throw new CliError(Exit.usage, 'create needs --name, --email and one of --all-locations and --locations');
+      if (!!opts.allLocations === (opts.locations !== undefined)) throw new CliError(Exit.usage, 'Give one of --all-locations and --locations: an account may reach every location or selected ones');
+      const username = stsName(opts.name), email = emailAddress(opts.email), locations = opts.locations === undefined ? undefined : ids(opts.locations, '--locations', 'sts');
+      const redirects = redirectAddresses(opts.redirectUrl ?? []);
+      if (opts.clientScope !== undefined && !opts.clientScope.trim()) throw new CliError(Exit.usage, '--client-scope needs a value');
+      const started = await reader.begin(operation, STS, opts, [{ relative: STS.list, note: 'the STS accounts, to see that the name is free' }, ...STS_LISTS,
+        { relative: STS.family, post: true, note: 'sent only with --confirm: the new account. Oracle then mails a link to set its password to the address given' }, { relative: STS.detail('{userId}'), note: 'sent only after the write: the new account as Oracle holds it' }],
+      'The name, the client scope and the IDs are checked against Oracle\'s lists on a real run. Nothing was sent now.');
+      if (!started) return;
+      const { key, session } = started;
+      const accounts = await reader.listOf(session, STS, `${operation} list`, opts);
+      if (!accounts) return;
+      const taken = accounts.filter(entry => entry.username.toLowerCase() === username.toLowerCase());
+      if (taken.length) throw new CliError(Exit.usage, `An STS account named ${JSON.stringify(taken[0]!.username)} exists (userId ${taken[0]!.userId}); nothing was sent`, 'Choose another name, or change that account with ra api-accounts sts update.');
+      const lists = await stsLists(session, operation, opts);
+      if (!lists) return;
+      const wanted: StsWanted = { email, access: stsWantedAccess(!!opts.allLocations, locations, lists.places)!, clientScope: clientScopeValue(opts.clientScope ?? 'BOTH', lists.scopes), redirectURLs: redirects };
+      const body = stsCreateBody(username, wanted), text = JSON.stringify(body);
+      const request = { method: 'POST', url: write(session.state, STS.family, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
+      const head = { company: key, type: STS.type, builtFrom: 'page code', create: { username, email, ...describeStsAccess(wanted.access, lists.places), clientScope: wanted.clientScope, redirectURLs: wanted.redirectURLs } };
+      const mail = { to: email, holds: MAIL_PASSWORD };
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
+      const lookFor = 'Look for the name before anything else: ra api-accounts sts list. Sending the request again could make a second account.';
+      const answer = await send(session.authorize(write(session.state, STS.family, text, opts.timeout)), operation, 'create the account', opts, lookFor);
       if (!answer) return;
-      const back = await readBack(session, detail.userId, operation, opts);
-      if (failed(back)) { tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, readBack: back.failed, note: 'Oracle accepted the request. The account could not be read afterwards; the request was not sent again.' }); setExit(Exit.api); return; }
-      const after = readAccount(back, BI, detail.userId);
-      const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(after[field]));
-      tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, changed, account: shown(after), note: `Oracle accepted the request. It mails the details to ${detail.email}. "changed" names the fields of the account that read differently afterwards.` });
+      const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
+      let userId: string | undefined;
+      try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); if (record(parsed) && typeof parsed.userId === 'string' && USER_ID.test(parsed.userId)) userId = parsed.userId; } catch { /* handled below */ }
+      if (userId === undefined) { tableResult(operation, { ...sent, readBack: 'Oracle\'s answer named no userId', note: `Oracle accepted the request, but its answer does not say which account it made. Nothing was sent again. ${lookFor}` }); setExit(Exit.api); return; }
+      const back = await readBack(session, userId, operation, opts, STS);
+      if (failed(back)) { tableResult(operation, { ...sent, userId, readBack: back.failed, note: `Oracle accepted the request. The new account could not be read; nothing was sent again. Read it: ra api-accounts sts show ${userId}` }); setExit(Exit.api); return; }
+      const differ = stsDifferences(wanted, back, lists.places);
+      if (back.username !== username) differ.unshift({ field: 'username', asked: username, held: typeof back.username === 'string' ? back.username : null });
+      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, ...stsHeld(back, userId, lists.places), note: `Oracle mails a link to set the account's password to ${email}.` });
       setExit(Exit.ok);
     });
 
-  // reset-password, under every type: the request names no type.
-  for (const type of TYPES) {
-    const command = typeCommand(type), operation = `api-accounts ${type.word} reset-password`, tried = type === BI;
-    writeOptions(subs.get(type)!.command('reset-password <account>').description(`[changes-oracle][network] Ask Oracle to mail a link to reset a ${type.type} account's password to the account's email address`))
+  writeOptions(sts.command('update <account>').description('[changes-oracle][network] Change an STS account: its email address, locations, client scope, redirect addresses. Built from Oracle\'s page code, not yet run for real'))
+    .option('--email <address>', 'The account\'s new email address')
+    .option('--all-locations', 'Let the account reach every location')
+    .option('--locations <ids>', 'Limit the account to these locations: ids from ra api-accounts sts options, separated by commas')
+    .option('--client-scope <value>', 'The client scope: one of the values ra api-accounts sts options lists')
+    .option('--redirect-url <address>', 'The redirect addresses the account is to have, all of them: give the option once per address, at most 3', collect)
+    .option('--clear-redirect-urls', 'Remove every redirect address but the fixed default')
+    .addHelpText('after', `
+Examples:
+  ra api-accounts sts update Synthetic_Till --email integration@example.invalid
+  ra api-accounts sts update Synthetic_Till --locations 70001,70002
+  ra api-accounts sts update Synthetic_Till --all-locations --client-scope BOTH --confirm
+  ra api-accounts sts update Synthetic_Till --redirect-url https://example.invalid/callback
+
+Give at least one of the options; what is not given stays as it is. --all-locations and
+--locations exclude each other. --locations and --redirect-url replace what the account
+has; they do not add to it. --clear-redirect-urls removes them all.
+
+${FROM_CODE} The body is what Oracle's page posts: the whole account as Oracle answered
+it, with the changes. The same for a Business Intelligence account was watched.
+
+Without --confirm nothing is sent: the command finds the account, reads it and Oracle's
+lists, checks every value against them, and prints "changes" and the whole "request".
+With --confirm the request is sent once, the account is read again and printed with
+"asAsked" and "differences". If nothing would change, nothing is sent.
+An account whose present locations cannot be told from Oracle's answer is refused, and
+so is a disabled one. If no answer comes back, whether the account was changed is not
+known: read it with ra api-accounts sts show before sending anything again. Nothing is
+ever sent twice.
+`)
+    .action(async (value: string, opts: WriteOptions & { email?: string; allLocations?: boolean; locations?: string; clientScope?: string; redirectUrl?: string[]; clearRedirectUrls?: boolean }) => {
+      const given = accountName(value), operation = 'api-accounts sts update';
+      if (opts.email === undefined && !opts.allLocations && opts.locations === undefined && opts.clientScope === undefined && opts.redirectUrl === undefined && !opts.clearRedirectUrls) throw new CliError(Exit.usage, 'Give what to change: --email, --all-locations, --locations, --client-scope, --redirect-url or --clear-redirect-urls');
+      if (opts.allLocations && opts.locations !== undefined) throw new CliError(Exit.usage, 'Give --all-locations or --locations, not both');
+      if (opts.clearRedirectUrls && opts.redirectUrl !== undefined) throw new CliError(Exit.usage, 'Give --redirect-url or --clear-redirect-urls, not both');
+      if (opts.clientScope !== undefined && !opts.clientScope.trim()) throw new CliError(Exit.usage, '--client-scope needs a value');
+      const email = opts.email === undefined ? undefined : emailAddress(opts.email), locations = opts.locations === undefined ? undefined : ids(opts.locations, '--locations', 'sts');
+      const redirects = opts.redirectUrl === undefined ? undefined : redirectAddresses(opts.redirectUrl);
+      const opened = await open(operation, given, opts, [...STS_LISTS, { relative: `${STS.family}/{userId}`, post: true, note: 'sent only with --confirm: the whole account with the changes' },
+        { relative: STS.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], STS);
+      if (!opened) return;
+      const { key, session, raw, detail } = opened;
+      changeable(detail, 'it cannot be changed');
+      const lists = await stsLists(session, operation, opts);
+      if (!lists) return;
+      if (typeof raw.email !== 'string') throw new CliError(Exit.api, 'Oracle\'s answer for the account has an unexpected shape; contents withheld');
+      // The account as it is. A client scope Oracle does not list is not passed on.
+      const nowScope = raw.clientScope === undefined ? 'BOTH' : typeof raw.clientScope === 'string' && lists.scopes.includes(raw.clientScope) ? raw.clientScope : undefined;
+      if (nowScope === undefined && opts.clientScope === undefined) throw new CliError(Exit.api, 'The account\'s client scope is not one Oracle lists; nothing was sent', 'Give --client-scope with one of the values ra api-accounts sts options lists.');
+      const nowRedirects = Array.isArray(raw.redirectURLs) ? raw.redirectURLs.filter((url): url is string => typeof url === 'string') : [];
+      const now = { access: stsAccessAsRead(raw, lists.places), clientScope: nowScope, redirectURLs: nowRedirects };
+      const wanted: StsWanted = { email: email ?? raw.email, access: stsWantedAccess(!!opts.allLocations, locations, lists.places) ?? now.access,
+        clientScope: opts.clientScope === undefined ? now.clientScope! : clientScopeValue(opts.clientScope, lists.scopes), redirectURLs: opts.clearRedirectUrls ? [] : redirects ?? now.redirectURLs };
+      const changes: Record<string, unknown> = {};
+      if (wanted.email !== raw.email) changes.email = { from: raw.email, to: wanted.email };
+      if (!sameStsAccess(now.access, wanted.access)) changes.access = { from: describeStsAccess(now.access, lists.places), to: describeStsAccess(wanted.access, lists.places) };
+      if (wanted.clientScope !== now.clientScope) changes.clientScope = { from: now.clientScope ?? raw.clientScope ?? null, to: wanted.clientScope };
+      if (wanted.redirectURLs.length !== now.redirectURLs.length || !wanted.redirectURLs.every(url => now.redirectURLs.includes(url))) changes.redirectURLs = { from: now.redirectURLs, to: wanted.redirectURLs };
+      const head = { company: key, type: STS.type, builtFrom: 'page code', account: { userId: detail.userId, username: detail.username, status: detail.status } };
+      if (!Object.keys(changes).length) { tableResult(operation, { ...head, sent: false, changes, note: 'The account already is as asked. Nothing was sent.' }); setExit(Exit.ok); return; }
+      const relative = `${STS.family}/${detail.userId}`, body = stsUpdateBody(raw, wanted), text = JSON.stringify(body);
+      const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
+      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts sts show ${detail.userId}`);
+      if (!answer) return;
+      const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
+      const back = await readBack(session, detail.userId, operation, opts, STS);
+      if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts sts show ${detail.userId}` }); setExit(Exit.api); return; }
+      const differ = stsDifferences(wanted, back, lists.places);
+      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, ...stsHeld(back, detail.userId, lists.places) });
+      setExit(Exit.ok);
+    });
+
+  // send-details, under every type: the same request in each family, by the page code.
+  for (const type of [BI, STS, TYPES.find(each => each.type === 'CNC')!]) {
+    const command = typeCommand(type), operation = `api-accounts ${type.word} send-details`, seen = type === BI;
+    const holds = seen ? MAIL_DETAILS : `Not seen for ${type.type} accounts. For a BI account the mail held: ${MAIL_DETAILS}`;
+    writeOptions(subs.get(type)!.command('send-details <account>').description(`[changes-oracle][network] Have Oracle mail a ${type.type} account's connection details to the account's email address${seen ? '' : '. Built from Oracle\'s page code, not yet run for real'}`))
       .addHelpText('after', `
 Examples:
-  ${command} reset-password Synthetic_Export
-  ${command} reset-password Synthetic_Export --confirm
+  ${command} send-details Synthetic_Export
+  ${command} send-details Synthetic_Export --confirm
 
-This is the "forgot password" of Oracle's login page, asked for an API account. Oracle
-mails a link titled "Reset your password" to the account's own email address. The
-address cannot be chosen here${tried ? '; ra api-accounts bi update changes it' : ', and ra cannot change it for this type yet'}.
-Whoever reads that mailbox sets the new password from the link, with ra password set
-or by opening the link in a browser. ra never sees the link or the password.
+Oracle mails the account's connection details to the account's own email address.
+${seen ? `The mail was seen to hold the account name, the enterprise short name, the
+authentication server, the application server and the client ID, with a link to
+Oracle's documentation.` : `${FROM_CODE} It is the request Oracle's page sends for every
+type; it was seen for a BI account, whose mail held the account name, the enterprise
+short name, the authentication server, the application server and the client ID, with
+a link to Oracle's documentation. What it mails for a ${type.type} account is not known.`}
+It holds no password and no link to set one: this does not reset a password
+(${command} reset-password does). The address cannot be chosen here${type.type === 'CNC' ? ', and ra cannot\nchange it for this type yet' : `; ${command} update\nchanges it`}.
 
 Without --confirm nothing is sent: the command finds the account, reads it and prints
 the request it would send and the address the mail would go to. With --confirm the
 request is sent once and the account is read again.
 <account> is the userId or the whole username, as for ${command} show.
-The request goes to the login service of the active company and names the account and
-the enterprise short name, nothing else. Oracle's answer says that it accepted the
-request, not that a mail was delivered.
-${tried ? 'It was tried for a BI account.' : `It was tried for a BI account only. The request names no type, so it is offered for
-${type.type} accounts too; nobody has tried one.`} A disabled account is refused.
-If no answer comes back, whether Oracle mailed the link is not known, and reading the
+A disabled account is refused: the portal does not send its details either.
+If no answer comes back, whether the mail went out is not known, and reading the
 account does not tell. The request is never sent again by itself.
 `)
       .action(async (value: string, opts: WriteOptions) => {
         const given = accountName(value);
-        const opened = await open(operation, given, opts, [{ relative: '', post: true, address: state => forgotPassword(state, '', '').url, note: 'sent only with --confirm, to the login service and without the login: asks Oracle to mail a link to reset the password' },
+        const opened = await open(operation, given, opts, [{ relative: `${type.family}/sendApiDetails/{userId}`, post: true, note: 'sent only with --confirm: has Oracle mail the account\'s connection details' },
+          { relative: type.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], type);
+        if (!opened) return;
+        const { key, session, detail } = opened;
+        changeable(detail, 'its details cannot be sent');
+        if (typeof detail.email !== 'string' || !detail.email) throw new CliError(Exit.api, 'Oracle gave no email address for the account; nothing was sent');
+        const relative = `${type.family}/sendApiDetails/${detail.userId}`;
+        const head = { company: key, type: type.type, ...(seen ? {} : { builtFrom: 'page code' }), account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
+        const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds };
+        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: seen ? NOT_SENT : `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
+        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'send the account\'s details', opts, 'Whether the mail went out cannot be read from the account. Ask the owner of the address before sending again.');
+        if (!answer) return;
+        const back = await readBack(session, detail.userId, operation, opts, type);
+        if (failed(back)) { tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, readBack: back.failed, note: 'Oracle accepted the request. The account could not be read afterwards; the request was not sent again.' }); setExit(Exit.api); return; }
+        const after = readAccount(back, type, detail.userId);
+        const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(after[field]));
+        tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, changed, account: shown(after), note: `Oracle accepted the request. It mails the details to ${detail.email}. "changed" names the fields of the account that read differently afterwards.` });
+        setExit(Exit.ok);
+      });
+  }
+
+  // reset-password, under every type: the account page's own reset button (clearPassword).
+  // Watched for BI and STS; for CNC the same address is assumed: not watched, and not in
+  // the copy of the page code RaCli has, which is older than the button.
+  for (const type of TYPES) {
+    const command = typeCommand(type), operation = `api-accounts ${type.word} reset-password`, seen = type.type !== 'CNC';
+    const emailChange = `${command} update --email`;
+    writeOptions(subs.get(type)!.command('reset-password <account>').description(`[changes-oracle][network] Reset a ${type.type} account's password: it cannot sign in until a new one is set from the link Oracle mails${seen ? '' : '. Not yet run for real'}`))
+      .addHelpText('after', `
+Examples:
+  ${command} reset-password Synthetic_Export
+  ${command} reset-password Synthetic_Export --confirm
+
+${RESET_EFFECT}
+Check the address first: if nobody reads that mailbox, the account stays without a
+password. ${emailChange} changes it.
+
+This is the reset button of the account page in Oracle's portal: one request,
+clearPassword, with the account's userId, sent with the saved login. ${seen ? `It was watched for
+BI and STS accounts.` : `It was watched for
+BI and STS accounts; for ${type.type} accounts the same request is assumed, and has not been
+watched or sent.`} The new password is set from the link, with ra password set or in a
+browser. ra never sees the link or the password.
+
+Without --confirm nothing is sent: the command finds the account, reads it and prints
+what the reset does, the address the mail would go to and the request. With --confirm
+the request is sent once and the account is read again. Oracle's answer says that it
+accepted the request, not that a mail was delivered.
+<account> is the userId or the whole username, as for ${command} show.
+A disabled account is refused. If no answer comes back, whether the password was reset
+is not known, and reading the account does not tell. The request is never sent again
+by itself.
+`)
+      .action(async (value: string, opts: WriteOptions) => {
+        const given = accountName(value);
+        const opened = await open(operation, given, opts, [{ relative: `${type.family}/clearPassword/{userId}`, post: true, note: 'sent only with --confirm: resets the password; Oracle mails a link to set a new one' },
           { relative: type.detail('{userId}'), note: 'sent only after the request: the account, read again' }], type);
         if (!opened) return;
         const { key, session, detail } = opened;
-        changeable(detail, 'a reset of its password has not been tried');
+        changeable(detail, 'its password cannot be reset');
         if (typeof detail.email !== 'string' || !detail.email) throw new CliError(Exit.api, 'Oracle gave no email address for the account; nothing was sent');
-        // The enterprise short name as Oracle gives it for the account. It is the one the login is for.
-        const org = detail.orgShortName;
-        if (typeof org !== 'string' || !org || org.toLowerCase() !== String(session.state.auth.orgName).toLowerCase()) throw new CliError(Exit.api, 'The enterprise short name Oracle gives for the account is not the one of the saved login; nothing was sent');
-        const built = forgotPassword(session.state, detail.username, org, opts.timeout);
-        const head = { company: key, type: type.type, account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
-        const request = { method: built.method, url: built.url, body: JSON.parse(built.body!) as unknown }, mail = { to: detail.email, holds: MAIL_RESET };
+        const relative = `${type.family}/clearPassword/${detail.userId}`;
+        const effect = resetEffect(detail.email, emailChange);
+        const head = { effect, company: key, type: type.type, account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email }, ...(seen ? {} : { builtFrom: 'the request watched for BI and STS; not watched for CNC' }) };
+        const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds: MAIL_RESET };
         if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, next: NEXT_RESET, note: NOT_SENT }); setExit(Exit.ok); return; }
-        const answer = await send(built, operation, 'ask for a password reset', opts, 'Whether Oracle mailed the link cannot be read from the account. Ask the owner of the address before asking again.');
+        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'reset the password', opts, 'Whether the password was reset cannot be read from the account. Ask the owner of the address whether a mail came before sending anything again.');
         if (!answer) return;
-        // Oracle answers {"status": true}. Nothing else of the answer is used or printed.
-        let accepted: boolean | null = null;
-        try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); if (record(parsed) && typeof parsed.status === 'boolean') accepted = parsed.status; } catch { /* reported as null */ }
-        const sent = { ...head, sent: true, status: answer.status, accepted, mail, next: NEXT_RESET };
-        const said = accepted === true ? `Oracle accepted the request. That says a reset was asked for, not that a mail was delivered. The link goes to ${detail.email}.`
-          : 'Oracle answered, but not with the acceptance that was seen before ("status": true). Whether a link was mailed is not known. The request was not sent again.';
+        const sent = { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, next: NEXT_RESET };
+        const said = `Oracle accepted the request. By Oracle's page, the account cannot sign in with a password from now until a new one is set from the link mailed to ${detail.email}. That the mail was delivered is not known.`;
         const back = await readBack(session, detail.userId, operation, opts, type);
-        if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `${said} The account could not be read afterwards.` }); setExit(Exit.api); return; }
+        if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `${said} The account could not be read afterwards; the request was not sent again.` }); setExit(Exit.api); return; }
         const after = readAccount(back, type, detail.userId);
         const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(after[field]));
         tableResult(operation, { ...sent, changed, account: shown(after), note: `${said} "changed" names the fields of the account that read differently afterwards.` });
-        setExit(accepted === true ? Exit.ok : Exit.api);
+        setExit(Exit.ok);
       });
   }
+
+  // --- Configuration and Content: the email address only ---------------------------------
+  const CNC = TYPES.find(type => type.type === 'CNC')!, cc = subs.get(CNC)!;
+  writeOptions(cc.command('update <account>').description('[changes-oracle][network] Change a CC account\'s email address; its role and unit are sent back as they are'))
+    .requiredOption('--email <address>', 'Required. The account\'s new email address')
+    .addHelpText('after', `
+Examples:
+  ra api-accounts cc update Synthetic_Menus --email integration@example.invalid
+  ra api-accounts cc update Synthetic_Menus --email integration@example.invalid --confirm
+
+Only the email address can be changed. The body is what Oracle's page was watched
+posting when the address of such an account was changed: the whole account as Oracle
+answered it, with its one role and unit sent back as they are. Changing the role or the
+unit, and creating an account, are not possible yet: the page has not been watched
+doing them, and such an account can change Simphony's configuration.
+
+Without --confirm nothing is sent: the command finds the account, reads it with the
+roles and units Oracle lists, and prints "changes" and the whole "request". With
+--confirm the request is sent once, the account is read again and printed with
+"asAsked" and "differences". If the address already is the one given, nothing is sent.
+An account with no role or more than one is refused: the page sends one role back, so
+the others could be lost. So is a disabled account. If no answer comes back, whether
+the account was changed is not known: read it with ra api-accounts cc show before
+sending anything again. Nothing is ever sent twice.
+`)
+    .action(async (value: string, opts: WriteOptions & { email: string }) => {
+      const given = accountName(value), operation = 'api-accounts cc update', email = emailAddress(opts.email);
+      const opened = await open(operation, given, opts, [{ relative: ROLES, note: 'the roles, to check the account\'s' }, { relative: UNITS, note: 'the units, to check the account\'s' },
+        { relative: `${CNC.family}/{userId}`, post: true, note: 'sent only with --confirm: the whole account with the new address' }, { relative: CNC.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], CNC);
+      if (!opened) return;
+      const { key, session, raw, detail } = opened;
+      changeable(detail, 'it cannot be changed');
+      if (typeof raw.email !== 'string') throw new CliError(Exit.api, 'Oracle\'s answer for the account has an unexpected shape; contents withheld');
+      const rolesAnswer = await reader.get(session, ROLES, `${operation} roles`, 'the roles', opts); if (rolesAnswer === undefined) return;
+      const unitsAnswer = await reader.get(session, UNITS, `${operation} units`, 'the units', opts); if (unitsAnswer === undefined) return;
+      const roles = readRoles(rolesAnswer), units = readUnits(unitsAnswer);
+      const role = cncRoleAsRead(raw, roles, units);
+      const head = { company: key, type: CNC.type, account: { userId: detail.userId, username: detail.username, status: detail.status }, role: describeRole(role, roles, units) };
+      if (raw.email === email) { tableResult(operation, { ...head, sent: false, changes: {}, note: 'The account already has this address. Nothing was sent.' }); setExit(Exit.ok); return; }
+      const changes = { email: { from: raw.email, to: email } };
+      const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, email), text = JSON.stringify(body);
+      const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: NOT_SENT }); setExit(Exit.ok); return; }
+      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts cc show ${detail.userId}`);
+      if (!answer) return;
+      const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
+      const back = await readBack(session, detail.userId, operation, opts, CNC);
+      if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts cc show ${detail.userId}` }); setExit(Exit.api); return; }
+      const differ: { field: string; asked: unknown; held: unknown }[] = [];
+      if (back.email !== email) differ.push({ field: 'email', asked: email, held: typeof back.email === 'string' ? back.email : null });
+      let heldRole: CncRole | undefined;
+      try { heldRole = cncRoleAsRead(back, roles, units); } catch (error) { if (!(error instanceof CliError)) throw error; }
+      if (!heldRole || heldRole.objectNum !== role.objectNum || heldRole.hierUnitId !== role.hierUnitId) differ.push({ field: 'roles', asked: [role], held: Array.isArray(back.roles) ? back.roles : null });
+      const after = readAccount(back, CNC, detail.userId);
+      tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, roles, units) });
+      setExit(Exit.ok);
+    });
 
 }

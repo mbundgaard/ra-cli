@@ -210,9 +210,9 @@ const isRevenueCenter = (unit: Unit): boolean => unit.hierType.toLowerCase() ===
 // The requests of options, and of the names show adds to an account.
 export const PLACES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/getAllLocationsAndHierarchies?type=locations', BI: 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy' };
 export const SCOPES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/clientScope?type=STS', BI: 'biapiaccounts/clientScope?type=BI' };
-const ROLES = 'cncapiaccounts/getCnCRoles', UNITS = 'cncapiaccounts/getAllLocationsAndHierarchies';
+export const ROLES = 'cncapiaccounts/getCnCRoles', UNITS = 'cncapiaccounts/getAllLocationsAndHierarchies';
 const connection = (type: AccountType): string => `${type.family}/getConnectionValues`, features = (type: AccountType): string => `${type.family}/getAvailableFeatures`;
-export interface Planned { relative: string; note: string; label?: string; post?: boolean; address?: (state: State) => string }
+export interface Planned { relative: string; note: string; label?: string; post?: boolean }
 
 // A list of accounts was seen to take Oracle 36 seconds, and every command for one
 // account reads a list first. So this noun waits longer for an answer than the others.
@@ -262,14 +262,19 @@ and the verb comes after the type:
   ra api-accounts sts <verb>   Simphony Transaction Services accounts
   ra api-accounts cc <verb>    Configuration and Content API accounts (Oracle's type CNC)
 
-Every type has list, show, options and reset-password; bi also has create, update and
-send-details. ra api-accounts <type> --help says what each does for that type.
+bi and sts have list, show, options, create, update, send-details and reset-password;
+cc has them all but create, and its update changes the email address only.
+ra api-accounts <type> --help says what each does for that type. What has only been built from Oracle's page code, and not yet run for
+real, says so in its help.
 The verbs that change something or make Oracle send a mail send nothing without
---confirm, and never send anything twice. Disabling, enabling and deleting an account
-are not possible yet.
+--confirm, and never send anything twice. reset-password stops the account signing in
+with its password until a new one is set from the mailed link. Disabling, enabling and
+deleting an account are not possible yet.
 An account's output holds its client ID and email address, never a password or a
 secret: Oracle does not send one, and mails every password link itself.
 `;
+const RESET = `reset-password: by the warning of Oracle's page, the account cannot sign in with its
+password from the moment of the reset until a new one is set from the mailed link.`;
 const TYPE_HELP: Record<AccountType['word'], string> = {
   bi: `
 A Business Intelligence API account is what an integration signs in with to call
@@ -283,12 +288,13 @@ permissions.
   ra api-accounts bi create --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
   ra api-accounts bi update <account> [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
   ra api-accounts bi send-details <account>   Oracle mails the account its connection details
-  ra api-accounts bi reset-password <account> Oracle mails a link to reset the password
+  ra api-accounts bi reset-password <account> reset the password; Oracle mails a link to set a new one
 
 list, show and options only read. The others change an account or make Oracle send a
 mail: without --confirm they read, check and print the request they would send; with
 it they send it once and read the account back. Disabling, enabling and deleting an
 account, and changing its name or redirect URLs, are not possible yet.
+${RESET}
 `,
   sts: `
 A Simphony Transaction Services account is what an integration (a till, an ordering or
@@ -299,14 +305,21 @@ scope (BOTH, LOCAL or CLOUD).
   ra api-accounts sts list                     the accounts, with status and client ID
   ra api-accounts sts show <account>           one account: email, client ID, what it may reach
   ra api-accounts sts options                  the locations and client scope values Oracle offers
-  ra api-accounts sts reset-password <account> Oracle mails a link to reset the password
+  ra api-accounts sts create --name <name> --email <address> (--all-locations | --locations <ids>) [--client-scope <value>] [--redirect-url <address>]
+  ra api-accounts sts update <account> [--email <address>] [--all-locations | --locations <ids>] [--client-scope <value>] [--redirect-url <address> | --clear-redirect-urls]
+  ra api-accounts sts send-details <account>   Oracle mails the account its connection details
+  ra api-accounts sts reset-password <account> reset the password; Oracle mails a link to set a new one
 
 options lists every location with its name and its location reference: that is where
 a reference from ra api-activity is translated into a name.
-Creating and changing these accounts and sending their details are not possible yet:
-Oracle's portal has not been watched doing them for this type. reset-password was tried
-for a BI account only; the request it sends names no type. It sends nothing without
---confirm.
+list, show and options only read. The others change an account or make Oracle send a
+mail: without --confirm they read, check and print the request they would send; with
+it they send it once and read the account back.
+create, update and send-details are built from Oracle's page code and have not yet
+been sent to Oracle by ra: the first real run is the check. reset-password is the
+account page's reset button, watched for an STS account. Disabling, enabling and
+deleting an account, and changing its name, are not possible yet.
+${RESET}
 `,
   cc: `
 A Configuration and Content API account is what a tool signs in with to read or change
@@ -318,12 +331,19 @@ revenue centre).
   ra api-accounts cc list                      the accounts, with status and client ID
   ra api-accounts cc show <account>            one account: email, client ID, its role and unit
   ra api-accounts cc options                   the roles and the units of the hierarchy Oracle offers
-  ra api-accounts cc reset-password <account>  Oracle mails a link to reset the password
+  ra api-accounts cc update <account> --email <address>   the email address only
+  ra api-accounts cc send-details <account>    Oracle mails the account its connection details
+  ra api-accounts cc reset-password <account>  reset the password; Oracle mails a link to set a new one
 
-Creating and changing these accounts and sending their details are not possible yet:
-Oracle's portal has not been watched doing them for this type. reset-password was tried
-for a BI account only; the request it sends names no type. It sends nothing without
---confirm.
+list, show and options only read. The others send nothing without --confirm.
+update was watched once in Oracle's page, changing the address; the role and unit are
+sent back as they are. send-details is built from Oracle's page code, and
+reset-password from the request watched for BI and STS accounts; neither has been
+sent for a CC account.
+Creating an account and changing its role or unit are not possible yet. Such an account
+can change Simphony's configuration, and the page has never been watched setting a role
+or a unit: ra waits for that before building them.
+${RESET}
 `,
 };
 // The type commands, for the verbs that are registered elsewhere.
@@ -376,7 +396,7 @@ const OPTIONS_HELP: Record<AccountType['word'], string> = {
 export type AccountReader = ReturnType<typeof accountReader>;
 export function accountReader(store: StateStore, setExit: (code: number) => void) {
   // A planned POST is only ever printed here, by a dry run; it is built for sending elsewhere.
-  const url = (state: State, request: Planned, opts: Options): string => request.address ? request.address(state) : request.post ? apiRequest(state, `${root(state)}/${request.relative}`, '', opts.timeout).url : read(state, request.relative, opts.timeout).url;
+  const url = (state: State, request: Planned, opts: Options): string => request.post ? apiRequest(state, `${root(state)}/${request.relative}`, '', opts.timeout).url : read(state, request.relative, opts.timeout).url;
   const dry = (operation: string, key: string, state: State, opts: Options, planned: Planned[], note?: string): void => {
     localResult(operation, { dryRun: true, company: key, networkSent: false, requests: planned.map(request => ({ method: request.post ? 'POST' : 'GET', url: url(state, request, opts), note: request.note })), ...(note ? { note } : {}) });
     setExit(Exit.ok);
@@ -416,6 +436,21 @@ export function accountReader(store: StateStore, setExit: (code: number) => void
 export function registerApiAccounts(root_: Command, store: StateStore, setExit: (code: number) => void): void {
   const noun = root_.command('api-accounts').description('The accounts integrations use to call the customer\'s Simphony APIs: list and read them, see what Oracle offers, create and change Business Intelligence accounts');
   noun.addHelpText('after', HELP);
+  // A word that is not a type, or none: say what the noun takes, rather than Commander's
+  // general "invalid command". The verbs of each type are read from the commands, so
+  // the verbs added by api-account-writes.ts are named too.
+  const ORDER = [TYPES[1]!, TYPES[0]!, TYPES[2]!];
+  const verbsOf = (type: AccountType): string[] => noun.commands.find(command => command.name() === type.word)!.commands.map(command => command.name()).filter(name => name !== 'help');
+  // A hidden argument, not allowExcessArguments: that setting would pass to every verb.
+  noun.argument('[word...]').usage('<type> <verb> [options] | types').action((given: string[]) => {
+    const word = given[0], words = 'bi, sts or cc';
+    if (word === undefined) throw new CliError(Exit.usage, `Give a type after ra api-accounts: ${words}, or the verb types`, 'ra api-accounts --help says what each type is; ra api-accounts <type> --help lists its verbs.');
+    const asType = ORDER.find(type => type.word === word.toLowerCase() || type.type.toLowerCase() === word.toLowerCase());
+    if (asType) throw new CliError(Exit.usage, `The type is written ${asType.word}, in lower case: ${typeCommand(asType)} <verb>`, `${typeCommand(asType)} --help lists its verbs: ${verbsOf(asType).join(', ')}.`);
+    const having = ORDER.filter(type => verbsOf(type).includes(word));
+    if (having.length) throw new CliError(Exit.usage, `${JSON.stringify(word)} needs a type first: ${having.map(type => `${typeCommand(type)} ${word}`).join(', ')}`, `The types are ${words}; ra api-accounts <type> --help lists the verbs of each.`);
+    throw new CliError(Exit.usage, `${JSON.stringify(word)} is not a type of API account: give ${words}, or the verb types`, 'ra api-accounts --help says what each type is; ra api-accounts <type> --help lists its verbs.');
+  });
   const { dry, get, begin, listOf } = accountReader(store, setExit);
   // Oracle's flag for every type. A family that refuses the question is reported as not
   // offered, with the status, the way the portal's page hides such a type.
@@ -458,6 +493,14 @@ type. The accounts are listed per type: ra api-accounts bi list, sts list, cc li
   for (const type of [TYPES[1]!, TYPES[0]!, TYPES[2]!]) {
     const sub = noun.command(type.word).description(`${type.api} accounts (${type.type}): ${type.type === 'BI' ? 'list, show, options, create, update, send-details, reset-password' : 'list, show, options, reset-password'}`);
     sub.addHelpText('after', `${TYPE_HELP[type.word]}\n${GUIDE_HINT('api-accounts')}\n`);
+    // A verb this type does not have, or none: name the verbs it has.
+    sub.argument('[word...]').usage('<verb> [options]').action((words: string[]) => {
+      const word = words[0], own = verbsOf(type), hint = `${typeCommand(type)} --help says what each verb does.`;
+      if (word === undefined) throw new CliError(Exit.usage, `Give a verb after ${typeCommand(type)}: ${own.join(', ')}`, hint);
+      const elsewhere = ORDER.filter(other => other !== type && verbsOf(other).includes(word));
+      throw new CliError(Exit.usage, `${typeCommand(type)} has no verb ${JSON.stringify(word)}; its verbs are ${own.join(', ')}`,
+        `${elsewhere.length ? `${word} exists for ${elsewhere.map(other => other.word).join(' and ')} only: it has not been built for ${type.word}, see ra docs api-accounts. ` : ''}${hint}`);
+    });
     const command = typeCommand(type), prefix = `api-accounts ${type.word}`;
 
     accountOptions(sub.command('list').description(`[read-only][network] List the ${type.type} accounts`))

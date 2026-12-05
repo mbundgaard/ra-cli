@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { setup, tokens } from './helpers.mjs';
 import { guideFile } from '../dist/docs.js';
 import { TYPES, readPermissions, readPlaces } from '../dist/api-accounts.js';
-import { accessAsRead, createBody, differences, emailAddress, forgotPassword, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, write } from '../dist/api-account-writes.js';
+import { accessAsRead, createBody, differences, emailAddress, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, write } from '../dist/api-account-writes.js';
 
 const BASE = '/test-enterprise/enterprise/v1/';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -35,7 +35,6 @@ async function oracle(t, overrides = {}) {
     const send = (value, status = 200, type = 'application/json') => { res.writeHead(status, type ? { 'Content-Type': type } : {}); res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)); };
     const key = `${req.method} ${route}`;
     if (overrides[key]) return overrides[key](send, text);
-    if (req.method === 'POST' && route === '/oidc-provider/v1/user/forgotPassword') { assert.equal(req.headers.authorization, undefined); return send({ status: true }); }
     assert.equal(req.headers.authorization, 'Bearer synthetic-id');
     if (req.method === 'GET') {
       const routes = { 'apiaccounts/getAvailableFeatures': flags('simphonyEnabled'), 'biapiaccounts/getAvailableFeatures': flags('biApiEnabled'), 'cncapiaccounts/getAvailableFeatures': flags('cncapiEnabled'),
@@ -48,7 +47,7 @@ async function oracle(t, overrides = {}) {
       return send({ status: 400, code: 'VALIDATION_ERRORS' }, 400);
     }
     assert.equal(req.method, 'POST'); assert.equal(req.headers['content-type'], 'application/json');
-    if (/^biapiaccounts\/sendApiDetails\/[0-9a-f-]+$/.test(route)) { assert.equal(text, ''); return send(undefined, 200, null); }
+    if (/^(biapiaccounts|apiaccounts)\/(sendApiDetails|clearPassword)\/[0-9a-f-]+$/.test(route)) { assert.equal(text, ''); return send(undefined, 200, null); }
     const body = JSON.parse(text);
     const stored = { ...body, ...(body.isOrgAccessAllowed ? { islocationLevel: true, orgLevelId: body.orgLevelId, locationIdList: undefined } : { islocationLevel: false, orgLevelId: undefined, locationIdList: body.locationIdList.map(Number) }), isOrgAccessAllowed: false,
       locationRefList: body.isOrgAccessAllowed ? [hierarchy.find(p => p.id === String(body.orgLevelId)).locRef] : body.locationIdList.map(l => hierarchy.find(p => p.id === String(l)).locRef), isApiAccountDeleted: undefined };
@@ -63,15 +62,15 @@ async function oracle(t, overrides = {}) {
 }
 const data = result => JSON.parse(result.stdout).data;
 
-test('a write is built only for the three watched addresses of the BI family', () => {
+test('a write is built only for the addresses of the verbs that exist', () => {
   const state = { schemaVersion: 1, auth: { apiUrl: 'https://ra.example.invalid', orgName: 'SYN' } };
   assert.equal(write(state, 'biapiaccounts', '{}').url, 'https://ra.example.invalid/SYN/enterprise/v1/biapiaccounts');
   assert.equal(write(state, `biapiaccounts/${id(1)}`, '{}').method, 'POST'); assert.equal(write(state, `biapiaccounts/sendApiDetails/${id(1)}`, '').body, '');
-  for (const bad of ['apiaccounts', `apiaccounts/${id(1)}`, 'cncapiaccounts', `biapiaccounts/retry/${id(1)}`, 'biapiaccounts/sendApiDetails', `biapiaccounts/${id(1)}/x`, 'biapiaccounts/x', 'biapiaccounts?type=BI', `biapiaccounts/sendApiDetails/${id(1)}/x`, `biapiaccounts/${id(1)}?x=1`, ''])
+  for (const good of ['apiaccounts', `apiaccounts/${id(1)}`, `apiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/sendApiDetails/${id(1)}`, `cncapiaccounts/${id(1)}`]) assert.equal(write(state, good, '').method, 'POST', good);
+  for (const bad of ['cncapiaccounts', `apiaccounts/retry/${id(1)}`, `cncapiaccounts/retry/${id(1)}`, 'ctapiaccounts', `biapiaccounts/retry/${id(1)}`, 'biapiaccounts/sendApiDetails', `biapiaccounts/${id(1)}/x`, 'biapiaccounts/x', 'biapiaccounts?type=BI', `biapiaccounts/sendApiDetails/${id(1)}/x`, `biapiaccounts/${id(1)}?x=1`, ''])
     assert.throws(() => write(state, bad, '{}'), { exitCode: 1 }, bad);
-  const reset = forgotPassword({ schemaVersion: 1, auth: { authUrl: 'https://login.example.invalid/' } }, 'Synthetic_Export', 'SYN');
-  assert.deepEqual({ ...reset, timeoutMs: undefined }, { url: 'https://login.example.invalid/oidc-provider/v1/user/forgotPassword', method: 'POST', body: '{"userName":"Synthetic_Export","orgName":"SYN"}',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, timeoutMs: undefined });
+  for (const family of ['biapiaccounts', 'apiaccounts', 'cncapiaccounts']) assert.equal(write(state, `${family}/clearPassword/${id(1)}`, '').url, `https://ra.example.invalid/SYN/enterprise/v1/${family}/clearPassword/${id(1)}`);
+  for (const bad of [`biapiaccounts/clearPassword`, `biapiaccounts/clearPassword/x`, `apiaccounts/clearPassword/${id(1)}/x`]) assert.throws(() => write(state, bad, ''), { exitCode: 1 }, bad);
 });
 
 test('what the command line gives is checked offline', () => {
@@ -198,20 +197,17 @@ test('nothing is sent for what cannot be checked: unknown IDs, other types, uncl
     [['bi', 'update', 'Synthetic_Odd', '--email', 'new@example.invalid', '--confirm'], 11, /does not say with certainty whether the account is limited to a level or to locations; nothing was sent.*Seen: islocationLevel absent/],
     [['bi', 'update', 'Synthetic_Big', '--email', 'new@example.invalid', '--confirm'], 11, /cannot be posted back unchanged/],
     [['bi', 'update', 'Synthetic', '--email', 'new@example.invalid', '--confirm'], 6, /No BI account has the name/],
-    [['sts', 'update', 'Synthetic_Till', '--email', 'new@example.invalid', '--confirm'], 6, /Invalid command or arguments/], // not offered for sts
     [['bi', 'update', 'Synthetic_Export', '--confirm'], 6, /Give what to change/],
     [['bi', 'update', 'Synthetic_Export', '--level', '7001', '--locations', '70001', '--confirm'], 6, /not both/],
     [['bi', 'update', 'Synthetic_Export', '--email', 'nope', '--confirm'], 6, /--email takes one email address/],
     [['bi', 'update', 'Synthetic_Export', '--level', '7001,7002', '--confirm'], 6, /--level takes one ID/],
     [['bi', 'send-details', 'Synthetic_Off', '--confirm'], 6, /its details cannot be sent/],
-    [['sts', 'send-details', 'Synthetic_Till', '--confirm'], 6, /Invalid command or arguments/],
-    [['bi', 'reset-password', 'Synthetic_Off', '--confirm'], 6, /a reset of its password has not been tried/],
+    [['bi', 'reset-password', 'Synthetic_Off', '--confirm'], 6, /its password cannot be reset/],
     [['bi', 'create', '--name', 'synthetic_export', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /A BI account named \\"Synthetic_Export\\" exists/],
     [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--locations', '70001', '--permissions', '7002', '--confirm'], 6, /Give one of --level and --locations/],
     [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--confirm'], 6, /create needs --name, --email, --permissions/],
     [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--locations', '70099', '--permissions', '7002', '--confirm'], 6, /70099 is not a location/],
     [['bi', 'create', '--name', 'Synthetic@New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /--name takes an account name/],
-    [['cc', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /Invalid command or arguments/],
   ];
   for (const [args, code, message] of cases) {
     const result = await s.run(['api-accounts', ...args]);
@@ -222,7 +218,7 @@ test('nothing is sent for what cannot be checked: unknown IDs, other types, uncl
 
 test('a write Oracle refuses is printed unchanged, and one that gets no answer is called unknown; neither is sent again', async t => {
   let answer = send => send('{"status":400,"code":"VALIDATION_ERRORS"}', 400);
-  const s = await oracle(t, { [`POST biapiaccounts/${id(1)}`]: send => answer(send), 'POST biapiaccounts': send => answer(send), [`POST biapiaccounts/sendApiDetails/${id(1)}`]: send => answer(send), 'POST /oidc-provider/v1/user/forgotPassword': send => answer(send) });
+  const s = await oracle(t, { [`POST biapiaccounts/${id(1)}`]: send => answer(send), 'POST biapiaccounts': send => answer(send), [`POST biapiaccounts/sendApiDetails/${id(1)}`]: send => answer(send), [`POST biapiaccounts/clearPassword/${id(1)}`]: send => answer(send) });
   const refused = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm']);
   assert.equal(refused.code, 11); assert.equal(refused.stdout, '{"status":400,"code":"VALIDATION_ERRORS"}');
   assert.match(refused.stderr, /Oracle answered HTTP 400 to the request to change the account; its answer is printed unchanged\. It was not sent again\. Read the account before sending anything again: ra api-accounts bi show/);
@@ -235,9 +231,9 @@ test('a write Oracle refuses is printed unchanged, and one that gets no answer i
   const details = await s.run(['api-accounts', 'bi', 'send-details', 'Synthetic_Export', '--confirm', '--timeout', '1']);
   assert.equal(details.code, 10); assert.match(details.stderr, /whether Oracle carried it out is not known/);
   const reset = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm', '--timeout', '1']);
-  assert.equal(reset.code, 10); assert.match(reset.stderr, /ask for a password reset was sent and no answer came back.*Ask the owner of the address before asking again/);
+  assert.equal(reset.code, 10); assert.match(reset.stderr, /reset the password was sent and no answer came back.*Ask the owner of the address whether a mail came before sending anything again/);
   assert.equal(s.posts().length, 5); // one each, never twice
-  assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/${id(1)}`, `biapiaccounts/${id(1)}`, 'biapiaccounts', `biapiaccounts/sendApiDetails/${id(1)}`, '/oidc-provider/v1/user/forgotPassword']);
+  assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/${id(1)}`, `biapiaccounts/${id(1)}`, 'biapiaccounts', `biapiaccounts/sendApiDetails/${id(1)}`, `biapiaccounts/clearPassword/${id(1)}`]);
 });
 
 test('a write Oracle accepted is reported even when the account cannot be read afterwards', async t => {
@@ -264,35 +260,28 @@ test('send-details has Oracle mail the connection details, says to whom, and is 
   assert.equal(s.sent.at(-1).route, `biapiaccounts/${id(1)}?type=BI`);
 });
 
-test('reset-password asks the login service, without the login, for the account Oracle just named', async t => {
+test('reset-password is the account page\'s reset: it leads with what the reset does, names the address, and posts clearPassword once', async t => {
   const s = await oracle(t);
   const preview = await s.run(['api-accounts', 'bi', 'reset-password', 'synthetic_export']);
   assert.equal(preview.code, 0, preview.stderr);
   const shown = data(preview);
-  assert.deepEqual(shown.request, { method: 'POST', url: `${s.url}/oidc-provider/v1/user/forgotPassword`, body: { userName: 'Synthetic_Export', orgName: 'test-enterprise' } });
-  assert.deepEqual(shown.mail, { to: 'export@example.invalid', holds: 'A link to reset the account\'s password. ra does not see the link or the password.' }); assert.match(shown.next, /ra password set, or by opening the link in a browser/);
+  assert.equal(Object.keys(shown)[0], 'effect');
+  assert.match(shown.effect.signIn, /cannot sign in with its password from the moment the reset is accepted, until a new password is set from the mailed link/);
+  assert.match(shown.effect.integrations, /signs in again with the old password fails until then. Tokens it already holds are reported to keep working. ra has tested neither/);
+  assert.match(shown.effect.mailbox, /export@example\.invalid\. If nobody reads that mailbox, the account stays without a password: check the address first \(ra api-accounts bi update --email\)/);
+  assert.deepEqual(shown.request, { method: 'POST', url: `${s.url}${BASE}biapiaccounts/clearPassword/${id(1)}`, body: null });
+  assert.equal(shown.mail.to, 'export@example.invalid'); assert.match(shown.next, /ra password set, or by opening the link in a browser/);
   assert.deepEqual(s.posts(), []);
   const result = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
   assert.equal(result.code, 0, result.stderr);
   const [post] = s.posts();
-  assert.equal(post.route, '/oidc-provider/v1/user/forgotPassword'); assert.equal(post.headers.authorization, undefined); assert.equal(post.headers['x-requested-with'], 'XMLHttpRequest');
-  assert.deepEqual(JSON.parse(post.body), { userName: 'Synthetic_Export', orgName: 'test-enterprise' });
+  assert.equal(post.route, `biapiaccounts/clearPassword/${id(1)}`); assert.equal(post.body, ''); assert.equal(post.headers.authorization, 'Bearer synthetic-id');
   const out = data(result);
-  assert.equal(out.accepted, true); assert.match(out.note, /^Oracle accepted the request\. That says a reset was asked for, not that a mail was delivered\. The link goes to export@example\.invalid\./);
-  // Another type is accepted, because the request names none; the account is read from its own family.
-  const sts = data(await s.run(['api-accounts', 'sts', 'reset-password', 'Synthetic_Till']));
-  assert.equal(sts.type, 'STS'); assert.equal(sts.request.body.userName, 'Synthetic_Till'); assert.equal(s.posts().length, 1);
+  assert.equal(out.sent, true); assert.equal(out.status, 200); assert.ok(out.effect);
+  assert.match(out.note, /^Oracle accepted the request\. By Oracle's page, the account cannot sign in with a password from now until a new one is set from the link mailed to export@example\.invalid\. That the mail was delivered is not known\./);
+  assert.equal(s.sent.at(-1).route, `biapiaccounts/${id(1)}?type=BI`);
   const dry = data(await s.run(['api-accounts', 'bi', 'reset-password', 'x', '--dry-run']));
-  assert.deepEqual(dry.requests.map(request => `${request.method} ${request.url.slice(s.url.length)}`), [`GET ${BASE}biapiaccounts/getAvailableFeatures`, `GET ${BASE}biapiaccounts?type=BI`, `GET ${BASE}biapiaccounts/{userId}?type=BI`, 'POST /oidc-provider/v1/user/forgotPassword', `GET ${BASE}biapiaccounts/{userId}?type=BI`]);
-});
-
-test('reset-password refuses an account of another enterprise, and an answer that is not the acceptance is not called one', async t => {
-  const s = await oracle(t, { 'POST /oidc-provider/v1/user/forgotPassword': send => send({ status: false }) });
-  s.accounts.set(id(4), { ...byLevel(), userId: id(4), username: 'Synthetic_Elsewhere', orgShortName: 'OTHER' });
-  const other = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Elsewhere', '--confirm']);
-  assert.equal(other.code, 11); assert.match(other.stderr, /not the one of the saved login; nothing was sent/); assert.deepEqual(s.posts(), []);
-  const odd = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
-  assert.equal(odd.code, 11); assert.equal(data(odd).accepted, false); assert.match(data(odd).note, /not with the acceptance that was seen before.*not known.*not sent again/);
+  assert.deepEqual(dry.requests.map(request => `${request.method} ${request.url.slice(s.url.length)}`), [`GET ${BASE}biapiaccounts/getAvailableFeatures`, `GET ${BASE}biapiaccounts?type=BI`, `GET ${BASE}biapiaccounts/{userId}?type=BI`, `POST ${BASE}biapiaccounts/clearPassword/{userId}`, `GET ${BASE}biapiaccounts/{userId}?type=BI`]);
   assert.equal(s.posts().length, 1);
 });
 
@@ -333,7 +322,7 @@ test('every write in the guide is accepted offline, and the guide says what is n
   for (const command of writes) { const result = await s.run([...command.split(/\s+/).slice(1), '--dry-run']); assert.equal(result.code, 0, `${command}\n${result.stderr}`); }
   assert.deepEqual(s.sent, []);
   for (const text of [/Disabling, enabling and deleting/, /send-details[^\n]*is not a password reset|is not a password reset/, /tried for a `?bi`? account/i]) assert.match(guide, text);
-  for (const verb of ['bi create', 'bi update', 'bi send-details', 'bi reset-password', 'sts reset-password', 'cc reset-password']) {
+  for (const verb of ['bi create', 'bi update', 'bi send-details', 'bi reset-password', 'sts create', 'sts update', 'sts send-details', 'sts reset-password', 'cc send-details', 'cc reset-password']) {
     const help = (await s.run(['api-accounts', ...verb.split(' '), '--help'])).stdout;
     assert.doesNotMatch(help, /--type/, verb);
     assert.match(help, /--confirm/, verb); assert.match(help, /never sent again|sent twice|sends anything twice/i, verb); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/, verb);

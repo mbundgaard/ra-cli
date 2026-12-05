@@ -2,7 +2,7 @@
 
 > Written by the coordinator on 5 December 2026 and brought in from the workspace's `briefs/` folder. It records what Oracle's page sent in a browser, not what RaCli has sent; see the [research index](../README.md). It was already sanitised: no names, addresses, IDs, tokens or passwords.
 >
-> It is the evidence behind the writes of `api-accounts` (`send-details`, `update`, `create`, for Business Intelligence accounts). `docs/API-ACCOUNTS-NOTES.md`, "What the writes will need", says what of it is built, what is still only read from the page code, and what is unknown. The part on setting a password from the emailed link belongs to a later noun, `password`.
+> It is the evidence behind the writes of `api-accounts` (`send-details`, `update`, `create`, for Business Intelligence accounts, and `update` of a Configuration and Content account's email address). The sections from "Asking for a reset" on were added to the brief later and brought in on the same day; "Configuration and Content accounts" and "The account page's own reset button" are the last of them; the reset button is what `reset-password` sends. `docs/API-ACCOUNTS-NOTES.md`, "What the writes will need", says what of it is built, what is still only read from the page code, and what is unknown. The part on setting a password from the emailed link belongs to a later noun, `password`.
 
 A record for building the writes of `api-accounts` and the noun `password`. The owner
 worked in Oracle's portal in a Camoufox browser; the coordinator read the requests the
@@ -158,3 +158,154 @@ that has one is not yet seen; the login page's own "forgot password" is the cand
 A freshly created account read back at once has its `clientId` and `clientName`, reads
 `isOrgAccessAllowed: false` with `islocationLevel: true` and its `orgLevelId` (it was
 created by level), and holds the ten permissions once each.
+
+## Asking for a reset: the login page's "forgot password"
+
+Works for an API account as for a person. On the login host, no login, no
+Authorization header, no session cookie (the browser sent only the login page's own
+state cookies):
+
+```
+POST /oidc-provider/v1/user/forgotPassword
+Content-Type: application/json        X-Requested-With: XMLHttpRequest
+{ "userName": <the account's name>, "orgName": <the enterprise short name> }
+```
+
+Answer seen: 200, `{"status":true}`. What it answers for a name that does not exist
+was not tried.
+
+The mail is titled "Reset your password", says the reset was requested "for your API
+account" with date and time, and carries
+
+```
+https://{login host}/oidc-ui/?root=resetpwd&token={token}
+```
+
+(`root=resetpwd`, where the mail after create has `root=setpwd`.) The token has the
+same form, and its first part, the UUID, was the same as in the "set password" link of
+the same account. It is **not** the account's `opUserId`, which the validator returns
+and which is another UUID.
+
+## The first call of the link, sent from code with no cookies
+
+`POST /oidc-provider/v1/user/usertokenvalidator/{token}` from Node, with only
+`Content-Type` and `X-Requested-With`:
+
+- A live token: **200**. Answer seen: `opUserId` (uuid), `organizationId` (number),
+  `orgName`, `orgShortName: null`, `userName`, `emailAddress`, `language: null`,
+  `landingPage`, `firstName: null`, `lastName: null`, `isDenyListPwdPolicyEnabled: true`.
+  So the link alone gives the account's name and address, and the two IDs `resetPwd`
+  needs. Cookies are not needed for this call.
+- A made-up token of the right form: **500**,
+  `{status:500, message:"Cannot process your request because we cannot retrieve the data requested", traceId, code:"RESOURCE_FETCH_FAILED"}`.
+
+## Setting the password from a reset link
+
+Watched once more, with the answers kept:
+
+1. `POST user/usertokenvalidator/{token}`: 200, the answer described above.
+2. `POST user/resetPwd` with the header **`reason: reset`** (it was `reason: set` for
+   the link that came with create) and the same body as before:
+   `{opUserId, organizationId, currentPwd: <the NEW password>, pwdResetToken}`.
+   Answer seen: **200, `{"status":true}`**.
+3. The page then went to the login page.
+
+The browser was signed out this time: it sent no session cookie on either call, only
+the login page's own state cookies. `opUserId` and `organizationId` in the body are
+the two values the validator returned.
+
+Still to see: the answer to a refused password (400, 98 bytes; it was not kept the
+first time and no refusal was provoked the second time), where the password rules can
+be read, what `forgotPassword` answers for a name that does not exist, and
+`resetPwd` sent from code with no cookies at all.
+
+## Correction: `resetPwd` needs a `tenantId` header
+
+Found on the first run from code, which Oracle answered with 400
+`{"status":400,"message":"Required values are not present","code":"BAD_REQUEST"}` for
+any password. The earlier listing of the browser's headers in this record left one
+out by mistake. The browser sent, on all three `resetPwd` requests:
+
+```
+tenantId: {uuid}        reason: set | reset        X-Requested-With: XMLHttpRequest
+```
+
+The `tenantId` is the first part of the link's token: the token decodes from base64 to
+`{uuid}.{16 letters and digits}`, and that UUID is the tenant. (Above it is described
+as "not the account's opUserId"; it is the tenant's ID.) The link survived the two
+failed attempts.
+
+Oracle's page code for the screen, `/oidc-ui/js/application/global/passset/passset.js`
+on the login host, shows the rest:
+
+- The password is sent as typed, in `currentPwd`.
+- The page itself requires 12 to 128 characters before it sends.
+- A refused password is answered 400 with `failedPasswordPolicyRules`, a list of
+  entries with a `key`; the code names `numPasswordsInHistory` and
+  `passwordContainsDenyList`.
+
+## Configuration and Content accounts (`cncapiaccounts`), on the first company
+
+Watched: the page opened for the type, the list, one account opened, its email changed
+and saved, the account opened again. Answers seen for all of it.
+
+| Request | Answer seen |
+| --- | --- |
+| `GET cncapiaccounts/getLocationsAndHierarchies` | bare array of hierarchy units, each with `name:{en-US, defaultLang}`, `hierType`, … (sent when the type is chosen) |
+| `GET cncapiaccounts?type=CNC` | bare array (4): `userId, username, clientName, clientId, isUserDisabled, isClientDisabled, lastSignIn, type, activeTokens, creationStatus, authZRole, roles:[{3 keys}]` |
+| `GET cncapiaccounts/{userId}` (**no `?type=`**) | `userId, username, email, clientName, clientId, isUserDisabled, isClientDisabled, type, activeTokens, orgShortName, creationStatus, authenticationServer, applicationServer, authZRole, redirectURLs:[], roles:[{objectNum:number, name:{}, hierUnitId:number}]` |
+| `GET cncapiaccounts/getAllLocationsAndHierarchies` | `{items:[units …]}` (sent when an account is opened) |
+| `GET cncapiaccounts/getCnCRoles` | bare array (11): `{objectNum:number, name:{en-US, defaultLang}}` |
+| `GET cncapiaccounts` (no query) | the list again, after the save |
+
+The page also read `biapiaccounts/clientScope?type=BI` when the account was opened; it
+does that for every type.
+
+**Update**: `POST cncapiaccounts/{userId}`, 200, answered with the account. The body
+was the detail as read, with these differences:
+
+| Field | In the detail | Sent |
+| --- | --- | --- |
+| `email` | the old address | the new one |
+| `roles` | `[{objectNum, name:{}, hierUnitId}]` | `[{objectNum, hierUnitId}]`: `name` dropped |
+| `simphonyRole` | absent | `1` |
+| `clientScope` | absent | `"BOTH"` |
+| `isOrgAccessAllowed` | absent | `true` |
+| `locationIdList` | absent | `[]` |
+| `isApiAccountDeleted` | absent | `false` |
+
+No `hierType` and no `roleId` in the body. The answer had `roles` with `name:{}` again
+and no `simphonyRole`. The account read again afterwards held the new email and the
+same role and unit.
+
+- **`simphonyRole: 1` is not understood.** The account's role had `objectNum` 1, so it
+  may be the role's number or a constant. A save on an account whose role has another
+  number, or a change of role, settles it.
+- The role and the unit were not changed, so how a new role or unit is written is
+  still only what the page code says. Create, disable, enable and delete were not done.
+
+## The account page's own reset button: `clearPassword`
+
+The account page has a reset button. Pressed on a BI account on the first company:
+
+```
+POST biapiaccounts/clearPassword/{userId}        (no body)
+```
+
+Answer seen: 200, empty, no content type. The page then read the list again. It is
+sent with the portal's login, like "send details".
+
+Not yet known: what the mail says and which link it carries (`root=setpwd` or
+`root=resetpwd`), and, as the name suggests, whether the account's present password
+stops working at once. That matters: `forgotPassword` leaves the old password in
+place until the link is used; a cleared password would stop a running integration.
+
+The same button on a Transaction Services account: `POST apiaccounts/clearPassword/{userId}`,
+no body, 200, empty answer, then the list read again. So the request is the same in
+both families watched; `cncapiaccounts` was not tried.
+
+**What the reset does, from the page's own confirmation and the owner:** before it
+sends `clearPassword`, the page warns that after a reset the account cannot sign in
+until its password has been set through the link in the mail. So the present password
+stops working at once. Per the owner, tokens the account already holds keep working;
+only signing in with the password is affected. RaCli has not tested either statement.
