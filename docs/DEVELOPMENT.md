@@ -102,6 +102,13 @@ against Oracle and the guide matches what was seen.
   `read()` builds every one of them and refuses anything else. The page's writes (all
   POST) are not built. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
   evidence behind every request form and for what the writes will need.
+- password-link.ts: the noun `password`, one verb (set). Two POST requests on the login
+  host of a mailed link, usertokenvalidator and resetPwd, with no saved login and no
+  cookie; nothing else is built, deliberately not forgotPassword. The link, its token and
+  the password are never printed or saved. See PASSWORD.md for use and
+  PASSWORD-NOTES.md for the evidence.
+- password.ts: the hidden terminal prompt, used by `auth login --interactive` and
+  `password set`.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
   puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.

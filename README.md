@@ -21,6 +21,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `checks` | ready | Find guest checks by the portal's search criteria; read one check's details, journal and receipt | [docs/CHECKS.md](docs/CHECKS.md) |
 | `api-activity` | ready | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
 | `api-accounts` | in-progress | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers. Read only so far | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
+| `password` | in-progress | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 In progress means usable for what its guide describes, but incomplete.

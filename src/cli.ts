@@ -11,6 +11,7 @@ import { registerSubjects } from './subjects.js';
 import { registerChecks } from './checks.js';
 import { registerApiActivity } from './api-activity.js';
 import { registerApiAccounts } from './api-accounts.js';
+import { registerPassword } from './password-link.js';
 import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -49,6 +50,8 @@ api-activity reads Oracle's log of the calls to the customer's Simphony APIs and
 stored request and response of a call; it saves nothing but a file named with --out.
 api-accounts reads the accounts integrations use to call those APIs: it lists them,
 shows one with its client ID and what it may reach, and saves nothing. It changes nothing yet.
+password set sets an account's password from the link Oracle mails; it needs no saved
+login and never takes the password as an argument.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -142,6 +145,7 @@ shows one with its client ID and what it may reach, and saves nothing. It change
   registerChecks(root, store, setExit);
   registerApiActivity(root, store, setExit);
   registerApiAccounts(root, store, setExit);
+  registerPassword(root, store, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);

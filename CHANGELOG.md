@@ -50,5 +50,12 @@ No version has been released yet.
   a type can be given: connection values, client scope, permissions, locations with
   their location reference, levels, Simphony roles and hierarchy units. Reading only:
   creating, changing, disabling and deleting an account come later. In progress.
+- `password`: `set` sets an account's password from the link Oracle mails ("set" after
+  an account is created, "reset" after a reset was asked for), without a browser and
+  without a saved login. The link's host must be a login service ra knows. The command
+  shows whose link it is (`--check` stops there), takes the new password at a hidden
+  prompt typed twice, from `--password-file` or from `--password-stdin`, never as an
+  argument, and sets it with one request. The link, its token and the password are never
+  printed or saved. In progress: tested against a simulated login service only.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.
