@@ -96,7 +96,7 @@ const nameRoom = (labels: string[], slot: number, measure: Measure): number => {
 function legend(body: string[], entries: string[], width: number, measure: Measure): number {
   let x = 0, y = 0;
   entries.forEach((entry, index) => {
-    const shown = clip(entry, SIZE, Math.min(width - 12, 160), measure), needed = 12 + measure(shown, SIZE) + 10;
+    const shown = clip(entry, SIZE, Math.min(width - 12, 200), measure), needed = 12 + measure(shown, SIZE) + 10;
     if (x > 0 && x + needed > width) { x = 0; y += SIZE + 4; }
     body.push(`<rect x="${round(x)}" y="${round(y + 1)}" width="6" height="6" fill="${PALETTE[index % PALETTE.length]}"/>`, label(x + 9, y + SIZE, shown));
     x += needed;
@@ -123,23 +123,39 @@ export function barSvg(points: ChartPoint[], options: ChartOptions, measure: Mea
   return svg(width, options.height, body);
 }
 
-/** Bars side by side: one group per place on the axis, one colour per series, with a legend above. */
+/**
+ * One group per place on the axis, one colour per series, with a legend above. The series
+ * stand side by side, or on top of each other when the chart is stacked.
+ */
 export function groupedBarSvg(block: GroupedChartBlock, options: ChartOptions, measure: Measure): string {
-  const body: string[] = [], { width, reference } = options, count = block.series.length;
-  const values = block.groups.flatMap(group => group.values.flatMap(value => value ? [value.value] : []));
+  const body: string[] = [], { width, reference } = options, count = block.series.length, stacked = block.stacked === true;
+  // A stacked bar reaches the sum of its positive values, and below zero the sum of its negative ones.
+  const reach = (sign: number): number[] => block.groups.map(group => group.values.reduce((sum, value) => sum + (value && Math.sign(value.value) === sign ? value.value : 0), 0));
+  const values = stacked ? [...reach(1), ...reach(-1)] : block.groups.flatMap(group => group.values.flatMap(value => value ? [value.value] : []));
   const axis = axisFor([...values, ...(reference ? [reference.value] : [])], options.dataType, options.locale);
-  const key: string[] = [], keyHeight = legend(key, block.series, width, measure);
+  // A single stacked bar cannot show its figures, so the legend carries them.
+  const only = stacked && block.groups.length === 1 ? block.groups[0] : undefined;
+  const entries = block.series.map((name, index) => { const value = only?.values[index]; return value ? `${name}: ${value.text}` : name; });
+  const key: string[] = [], keyHeight = legend(key, entries, width, measure);
   body.push(...key);
   const widest = (options.valueTitle ? 12 : 0) + Math.max(...axis.ticks.map(tick => measure(axis.figure(tick), SIZE))) + 8;
-  const slot = (width - widest - 6) / block.groups.length, barWidth = Math.min(slot * 0.8 / count, 24);
+  const slot = (width - widest - 6) / block.groups.length, barWidth = stacked ? Math.min(slot * 0.62, 46) : Math.min(slot * 0.8 / count, 24);
   const labels = block.groups.map(group => group.name);
   const area = frame(body, axis, options, keyHeight + 12, nameRoom(labels, slot, measure) + 4, measure);
+  const bar = (x: number, from: number, to: number, barWide: number, position: number): void => {
+    const top = area.y(Math.max(from, to)), bottom = area.y(Math.min(from, to));
+    body.push(`<rect x="${round(x)}" y="${round(top)}" width="${round(Math.max(barWide, 0.6))}" height="${round(Math.max(bottom - top, 0.3))}" fill="${PALETTE[position % PALETTE.length]}"/>`);
+  };
   block.groups.forEach((group, index) => {
-    const start = area.left + slot * (index + 0.5) - barWidth * count / 2;
+    const middle = area.left + slot * (index + 0.5);
+    let up = 0, down = 0;
     group.values.forEach((value, position) => {
       if (!value) return;
-      const from = area.y(Math.max(value.value, 0)), to = area.y(Math.min(value.value, 0));
-      body.push(`<rect x="${round(start + barWidth * position)}" y="${round(from)}" width="${round(Math.max(barWidth - 0.6, 0.6))}" height="${round(Math.max(to - from, 0.3))}" fill="${PALETTE[position % PALETTE.length]}"/>`);
+      if (!stacked) { bar(middle - barWidth * count / 2 + barWidth * position, 0, value.value, barWidth - 0.6, position); return; }
+      if (value.value === 0) return;
+      const from = value.value > 0 ? up : down, to = from + value.value;
+      if (value.value > 0) up = to; else down = to;
+      bar(middle - barWidth / 2, from, to, barWidth, position);
     });
   });
   names(body, labels, slot, area.left, area.top + area.plot + SIZE + 3, measure);

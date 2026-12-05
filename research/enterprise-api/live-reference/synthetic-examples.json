@@ -1,0 +1,55 @@
+{
+  "notice": "Synthetic fixtures only. Not captured customer/account/activity records. Schema subsets, not complete API specifications.",
+  "activityPage": {
+    "items": [{
+      "requestId": "11111111-1111-4111-8111-111111111111",
+      "requestDateTime": "2026-01-01T12:00:00.12345600",
+      "locationName": "SYNTHETIC_LOCATION",
+      "userName": "SYNTHETIC_USER",
+      "requestName": "SYNTHETIC_OPERATION",
+      "httpMethod": "POST",
+      "url": "https://example.invalid/synthetic",
+      "statusCode": 200,
+      "executionTime": 10,
+      "totalRecords": 1
+    }],
+    "limit": 50,
+    "count": 1,
+    "hasMore": false,
+    "offset": 0,
+    "totalRecords": 1
+  },
+  "emptyPagePastEnd": {
+    "items": [],
+    "limit": 50,
+    "count": 0,
+    "hasMore": false,
+    "offset": 1,
+    "totalRecords": 0
+  },
+  "truncatedPreview": {
+    "jsonPayload": "{\"items\":[{\"synthetic\":true},",
+    "moreThanNRecords": true
+  },
+  "largerDownloadFlagRetained": {
+    "jsonPayload": "{\"items\":[{\"synthetic\":true},{\"synthetic\":false}]}",
+    "moreThanNRecords": true
+  },
+  "accountList": [{
+    "userId": "22222222-2222-4222-8222-222222222222",
+    "username": "SYNTHETIC_ACCOUNT",
+    "clientId": "synthetic-client-id",
+    "clientScope": "BOTH",
+    "isUserDisabled": false,
+    "type": "STS",
+    "activeTokens": 0,
+    "creationStatus": true,
+    "authZRole": 0
+  }],
+  "notes": [
+    "executionTime unit is unverified; example 10 has no claimed unit.",
+    "authZRole example 0 is illustrative, not a verified role encoding.",
+    "Absent optional fields must not be treated as invalid JSON.",
+    "A flagged download is not automatically invalid or incomplete merely because the preview flag remains true. Preserve retrieval mode and flag without asserting original-response completeness."
+  ]
+}

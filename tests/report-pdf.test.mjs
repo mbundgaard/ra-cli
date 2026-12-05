@@ -57,6 +57,12 @@ test('charts are drawn as text and shapes, with axis figures in the chosen local
   const side = groupedBarSvg(grouped, { width: 300, height: 200, dataType: 'currency', locale: 'invariant', valueTitle: 'Amount', categoryTitle: 'Day', reference: grouped.reference }, measure);
   assert.equal((side.match(/<rect /g) ?? []).length, 2 + 3); // two legend squares, three bars: a missing value draws nothing
   assert.match(side, />Synthetic A</); assert.match(side, />Mon</); assert.match(side, />Day</);
+  // Stacked: one bar per group. The axis reaches the sum, and a single bar's legend carries the figures.
+  const stack = { ...grouped, stacked: true, reference: undefined, groups: [{ name: 'Mon', values: [point('Synthetic A', 700), point('Synthetic B', 600)] }] };
+  const pile = groupedBarSvg(stack, { width: 300, height: 200, dataType: 'currency', locale: 'invariant' }, measure);
+  assert.match(pile, />1,400</); assert.match(pile, />Synthetic A: 700\.00</);
+  const xs = [...pile.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].slice(2).map(match => match.slice(1).map(Number));
+  assert.equal(xs.length, 2); assert.equal(xs[0][0], xs[1][0]); assert.ok(Math.abs(xs[1][1] + xs[1][3] - xs[0][1]) < 0.02, 'the second series sits on the first');
   const dots = scatterSvg(scatter, { width: 300, height: 200, locale: 'invariant' }, measure);
   assert.equal((dots.match(/<circle /g) ?? []).length, 2); assert.match(dots, />Count</); assert.match(dots, />-100</);
   // A count axis steps in whole numbers.

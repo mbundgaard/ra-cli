@@ -1,0 +1,1570 @@
+{
+  "note": "Selected read-only research-window metadata; may include repeated collector reads. Query values, headers, session IDs, entry IDs and response bodies omitted. requestId is browser-local event correlation, not an API entry ID.",
+  "events": [
+    {
+      "seq": 2682,
+      "kind": "request",
+      "requestId": "r736",
+      "method": "GET",
+      "ts": "2026-11-17T10:32:09.126Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/clientScope",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2683,
+      "kind": "response",
+      "requestId": "r736",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:32:09.517Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/clientScope",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2685,
+      "kind": "request",
+      "requestId": "r737",
+      "method": "GET",
+      "ts": "2026-11-17T10:32:15.624Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/clientScope",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2686,
+      "kind": "response",
+      "requestId": "r737",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:32:15.797Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/clientScope",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2694,
+      "kind": "request",
+      "requestId": "r738",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:25.463Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/getAvailableFeatures",
+      "queryKeys": []
+    },
+    {
+      "seq": 2695,
+      "kind": "response",
+      "requestId": "r738",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:25.638Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/getAvailableFeatures",
+      "queryKeys": [],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2697,
+      "kind": "request",
+      "requestId": "r739",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:25.670Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/getAvailableFeatures",
+      "queryKeys": []
+    },
+    {
+      "seq": 2698,
+      "kind": "response",
+      "requestId": "r739",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:25.783Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/getAvailableFeatures",
+      "queryKeys": [],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2700,
+      "kind": "request",
+      "requestId": "r740",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:25.879Z",
+      "path": "/{company}/enterprise/v1/apiaccounts",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2707,
+      "kind": "response",
+      "requestId": "r740",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:32.298Z",
+      "path": "/{company}/enterprise/v1/apiaccounts",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2709,
+      "kind": "request",
+      "requestId": "r741",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:32.312Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2710,
+      "kind": "response",
+      "requestId": "r741",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:33.395Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2712,
+      "kind": "request",
+      "requestId": "r742",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:33.423Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/{id}",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2713,
+      "kind": "response",
+      "requestId": "r742",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:37.036Z",
+      "path": "/{company}/enterprise/v1/apiaccounts/{id}",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2715,
+      "kind": "request",
+      "requestId": "r743",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:37.065Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/{id}",
+      "queryKeys": [
+        "type"
+      ]
+    },
+    {
+      "seq": 2716,
+      "kind": "response",
+      "requestId": "r743",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:37.215Z",
+      "path": "/{company}/enterprise/v1/biapiaccounts/{id}",
+      "queryKeys": [
+        "type"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2718,
+      "kind": "request",
+      "requestId": "r744",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:37.286Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2719,
+      "kind": "response",
+      "requestId": "r744",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:37.714Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2721,
+      "kind": "request",
+      "requestId": "r745",
+      "method": "GET",
+      "ts": "2026-11-17T10:33:37.792Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2722,
+      "kind": "response",
+      "requestId": "r745",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:33:44.163Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2724,
+      "kind": "request",
+      "requestId": "r746",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:25.979Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2725,
+      "kind": "response",
+      "requestId": "r746",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:26.368Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2727,
+      "kind": "request",
+      "requestId": "r747",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:26.457Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2728,
+      "kind": "response",
+      "requestId": "r747",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:26.818Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2730,
+      "kind": "request",
+      "requestId": "r748",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:26.865Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2731,
+      "kind": "response",
+      "requestId": "r748",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:27.272Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2733,
+      "kind": "request",
+      "requestId": "r749",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:27.390Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2734,
+      "kind": "response",
+      "requestId": "r749",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:27.937Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2736,
+      "kind": "request",
+      "requestId": "r750",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:28.003Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2737,
+      "kind": "response",
+      "requestId": "r750",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:28.345Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2739,
+      "kind": "request",
+      "requestId": "r751",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:28.410Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2746,
+      "kind": "response",
+      "requestId": "r751",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:31.090Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2748,
+      "kind": "request",
+      "requestId": "r752",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:31.134Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2752,
+      "kind": "response",
+      "requestId": "r752",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:32.230Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2754,
+      "kind": "request",
+      "requestId": "r754",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:32.274Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2755,
+      "kind": "response",
+      "requestId": "r754",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:33.239Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2757,
+      "kind": "request",
+      "requestId": "r755",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:33.285Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2758,
+      "kind": "response",
+      "requestId": "r755",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:34.719Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2760,
+      "kind": "request",
+      "requestId": "r756",
+      "method": "GET",
+      "ts": "2026-11-17T10:34:34.794Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2761,
+      "kind": "response",
+      "requestId": "r756",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:34:35.079Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2781,
+      "kind": "request",
+      "requestId": "r757",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:26.834Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2782,
+      "kind": "response",
+      "requestId": "r757",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:27.236Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2784,
+      "kind": "request",
+      "requestId": "r758",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:27.240Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ]
+    },
+    {
+      "seq": 2785,
+      "kind": "response",
+      "requestId": "r758",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:27.584Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2787,
+      "kind": "request",
+      "requestId": "r759",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:27.586Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2788,
+      "kind": "response",
+      "requestId": "r759",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:27.906Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2790,
+      "kind": "request",
+      "requestId": "r760",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:27.907Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2791,
+      "kind": "response",
+      "requestId": "r760",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:28.239Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2793,
+      "kind": "request",
+      "requestId": "r761",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:28.244Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2794,
+      "kind": "response",
+      "requestId": "r761",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:28.559Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2796,
+      "kind": "request",
+      "requestId": "r762",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:28.562Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2797,
+      "kind": "response",
+      "requestId": "r762",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:28.910Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2799,
+      "kind": "request",
+      "requestId": "r763",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:28.914Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2800,
+      "kind": "response",
+      "requestId": "r763",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:29.269Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2802,
+      "kind": "request",
+      "requestId": "r764",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:29.271Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2809,
+      "kind": "response",
+      "requestId": "r764",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:32.538Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2811,
+      "kind": "request",
+      "requestId": "r765",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:32.542Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ]
+    },
+    {
+      "seq": 2812,
+      "kind": "response",
+      "requestId": "r765",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:33.505Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2814,
+      "kind": "request",
+      "requestId": "r766",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:33.508Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2815,
+      "kind": "response",
+      "requestId": "r766",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:38:34.437Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2817,
+      "kind": "request",
+      "requestId": "r767",
+      "method": "GET",
+      "ts": "2026-11-17T10:38:34.441Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2818,
+      "kind": "response",
+      "requestId": "r767",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:39:27.704Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2820,
+      "kind": "request",
+      "requestId": "r768",
+      "method": "GET",
+      "ts": "2026-11-17T10:39:27.709Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2821,
+      "kind": "response",
+      "requestId": "r768",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:39:27.933Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2823,
+      "kind": "request",
+      "requestId": "r769",
+      "method": "GET",
+      "ts": "2026-11-17T10:39:27.935Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2833,
+      "kind": "response",
+      "requestId": "r769",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:40:03.879Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2835,
+      "kind": "request",
+      "requestId": "r771",
+      "method": "GET",
+      "ts": "2026-11-17T10:40:03.881Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2836,
+      "kind": "response",
+      "requestId": "r771",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:40:07.841Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2845,
+      "kind": "request",
+      "requestId": "r772",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:10.224Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2846,
+      "kind": "response",
+      "requestId": "r772",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:10.579Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2848,
+      "kind": "request",
+      "requestId": "r773",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:10.630Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2849,
+      "kind": "response",
+      "requestId": "r773",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:10.918Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2851,
+      "kind": "request",
+      "requestId": "r774",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:10.936Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2852,
+      "kind": "response",
+      "requestId": "r774",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:12.278Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2854,
+      "kind": "request",
+      "requestId": "r775",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:12.365Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2855,
+      "kind": "response",
+      "requestId": "r775",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:12.601Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2863,
+      "kind": "request",
+      "requestId": "r776",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:57.052Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2864,
+      "kind": "response",
+      "requestId": "r776",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:57.403Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2866,
+      "kind": "request",
+      "requestId": "r777",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:57.460Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ]
+    },
+    {
+      "seq": 2867,
+      "kind": "response",
+      "requestId": "r777",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:57.779Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2869,
+      "kind": "request",
+      "requestId": "r778",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:57.866Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2870,
+      "kind": "response",
+      "requestId": "r778",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:58.147Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2872,
+      "kind": "request",
+      "requestId": "r779",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:58.174Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2873,
+      "kind": "response",
+      "requestId": "r779",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:41:58.457Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2875,
+      "kind": "request",
+      "requestId": "r780",
+      "method": "GET",
+      "ts": "2026-11-17T10:41:58.481Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2876,
+      "kind": "response",
+      "requestId": "r780",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:42:02.778Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "httpMethod",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2878,
+      "kind": "request",
+      "requestId": "r781",
+      "method": "GET",
+      "ts": "2026-11-17T10:42:02.805Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ]
+    },
+    {
+      "seq": 2879,
+      "kind": "response",
+      "requestId": "r781",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:42:03.638Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate",
+        "statusCode"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2881,
+      "kind": "request",
+      "requestId": "r782",
+      "method": "GET",
+      "ts": "2026-11-17T10:42:03.714Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2882,
+      "kind": "response",
+      "requestId": "r782",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:42:04.555Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2884,
+      "kind": "request",
+      "requestId": "r783",
+      "method": "GET",
+      "ts": "2026-11-17T10:42:04.628Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2895,
+      "kind": "response",
+      "requestId": "r783",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:42:52.422Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "requestDateTime",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2924,
+      "kind": "request",
+      "requestId": "r786",
+      "method": "GET",
+      "ts": "2026-11-17T10:46:58.451Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2925,
+      "kind": "response",
+      "requestId": "r786",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:46:58.834Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2927,
+      "kind": "request",
+      "requestId": "r787",
+      "method": "GET",
+      "ts": "2026-11-17T10:46:58.856Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2928,
+      "kind": "response",
+      "requestId": "r787",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:46:59.214Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2930,
+      "kind": "request",
+      "requestId": "r788",
+      "method": "GET",
+      "ts": "2026-11-17T10:46:59.266Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2931,
+      "kind": "response",
+      "requestId": "r788",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:46:59.638Z",
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2933,
+      "kind": "request",
+      "requestId": "r789",
+      "method": "GET",
+      "ts": "2026-11-17T10:46:59.677Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2934,
+      "kind": "response",
+      "requestId": "r789",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:46:59.928Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2936,
+      "kind": "request",
+      "requestId": "r790",
+      "method": "GET",
+      "ts": "2026-11-17T10:46:59.983Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ]
+    },
+    {
+      "seq": 2937,
+      "kind": "response",
+      "requestId": "r790",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:47:02.555Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi",
+      "queryKeys": [
+        "endDate",
+        "limit",
+        "locationName",
+        "offset",
+        "startDate"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2939,
+      "kind": "request",
+      "requestId": "r791",
+      "method": "GET",
+      "ts": "2026-11-17T10:47:02.604Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2940,
+      "kind": "response",
+      "requestId": "r791",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:47:04.077Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    },
+    {
+      "seq": 2942,
+      "kind": "request",
+      "requestId": "r792",
+      "method": "GET",
+      "ts": "2026-11-17T10:47:04.117Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ]
+    },
+    {
+      "seq": 2943,
+      "kind": "response",
+      "requestId": "r792",
+      "method": "GET",
+      "status": 200,
+      "ts": "2026-11-17T10:47:04.370Z",
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{id}",
+      "queryKeys": [
+        "isDownload"
+      ],
+      "contentType": "application/json",
+      "hasContentDisposition": false
+    }
+  ]
+}

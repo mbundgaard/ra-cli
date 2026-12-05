@@ -118,6 +118,8 @@ Investigation workspace:
 
 The investigation docs contain real business identifiers. They are local references,
 not fixtures or content to copy into RaCli source, tests, npm packages, or public docs.
+On 2026-12-05 the owner had them brought into `research/` in this repository, with those
+identifiers replaced by stand-ins; see `research/README.md`. The originals stay local.
 Do not inspect old saved C# session files or reuse their credentials. Previously found
 sessions belonged to a different environment/company and were deliberately not used.
 

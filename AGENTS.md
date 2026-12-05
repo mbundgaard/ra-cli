@@ -15,6 +15,11 @@ called merely to validate code; get explicit account, location/date and operatio
 - Guides must stay true to the commands. Developer notes and live evidence go in separate
   files (docs/SUBJECTS-NOTES.md, docs/AUTHENTICATION.md). A subject filter rule is only
   added or changed with live evidence, recorded in docs/SUBJECTS-NOTES.md. 
+- research/ holds what was found out about the R&A portal before RaCli existed, one folder
+  per area (guest checks, employees, locations, API accounts, API activity and more), with
+  an index in research/README.md. Read the area's folder before starting a noun. It is
+  evidence from a browser and from Oracle's page code, not verified through RaCli, and it
+  is not in the package. It holds no customer data: keep it that way.
 - Reports (owner, 2026-12-04/05): a report's result is a PDF that resembles the portal's
   report, made with pdfmake. Oracle's report JSON is report content, not data: never print
   it or hand it to the agent. The reader (report-model.ts) and the renderer (report-pdf.ts)

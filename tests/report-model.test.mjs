@@ -59,7 +59,7 @@ test('Oracle\'s style names: emphasis, tones, italics, hidden cells and padding 
     row([[''], [''], ['Synthetic A'], [''], ['Variance']], { 'col-0': 'grid_header_generic', 'col-1': 'empty_col', 'col-2': 'grid_header_generic', 'col-3': 'empty_col', 'col-4': 'grid_header_generic' }),
     row([['x'], ['x'], ['x'], ['x'], ['x']], Object.fromEntries([0, 1, 2, 3, 4].map(index => [`col-${index}`, 'hidden_cell']))),
     row([['Synthetic Good'], [''], ['5', 'integer'], [''], ['0.5', 'percent']], { 'col-0': 'body_7_alt', 'col-2': 'aboveavg', 'col-4': 'oj-fbgbu-conditional-low' }),
-    row([['Synthetic Voids'], [''], ['-3', 'integer'], [''], ['']], { 'col-0': 'body_8_italic indent_6', 'col-2': 'italics' }),
+    row([['Synthetic Voids'], [''], ['-3', 'integer'], [''], ['']], { 'col-0': 'note_7_italic indent_6', 'col-2': 'italics' }),
     row([['Synthetic Sum'], [''], ['2', 'integer'], [''], ['']], { 'col-0': 'body_8_bold', 'col-2': 'header_3' })] })]);
   const doc = read([topic(3, 'grid', { rawData: [row([['Synthetic']], { 'col-0': 'brand_new_class' })] })]);
   assert.deepEqual(doc.warnings, ['unknown style class \'brand_new_class\', ignored']);
@@ -85,6 +85,12 @@ test('charts: one bar or slice per value, grouped bars, scatter, and a table whe
   const grouped = blocksOf([topic(7, 'bar', { ...two, dualY: 'off' })])[0];
   assert.equal(grouped.kind, 'groupedChart'); assert.deepEqual(grouped.series, ['2026-01-31', '2026-02-01']); assert.equal(grouped.groupTitle, 'Day');
   assert.deepEqual(grouped.groups.map(group => [group.name, ...group.values.map(value => value?.text)]), [['Synthetic Mon', '1', '3'], ['Synthetic Tue', '2', undefined]]);
+  // Oracle stacks the series of some charts: one bar per group, also when there is a single group.
+  const stacked = blocksOf([topic(6, 'bar', { ...two, stackValue: 'on' })])[0];
+  assert.equal(stacked.kind, 'groupedChart'); assert.equal(stacked.stacked, true); assert.equal(grouped.stacked, undefined);
+  const oneBar = blocksOf([topic(6, 'bar', { stackValue: 'on', groupData: ['Synthetic Total'], rawData: [{ name: 'Synthetic A', items: ['1'] }, { name: 'Synthetic B', items: ['2'] }] })])[0];
+  assert.equal(oneBar.kind, 'groupedChart'); assert.equal(oneBar.stacked, true); assert.deepEqual(oneBar.groups.map(group => group.values.map(value => value.value)), [[1, 2]]);
+  assert.equal(blocksOf([topic(6, 'bar', { stackValue: 'on', groupData: ['Mon', 'Tue'], rawData: [{ name: 'Synthetic A', items: ['1', '2'] }] })])[0].kind, 'chart');
   // Two value axes cannot share one scale truthfully: the values are shown as a table.
   const dual = read([topic(7, 'bar', { ...two, dualY: 'on' })]);
   assert.deepEqual(dual.warnings, ['a chart with two value axes is shown as a table of its values']);

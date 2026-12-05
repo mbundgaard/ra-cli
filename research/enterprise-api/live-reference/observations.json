@@ -1,0 +1,1545 @@
+{
+  "evidence": "observed-browser-session",
+  "recordedAt": "2026-11-17T10:49:08.486392+00:00",
+  "scope": "one company on MTE5, read-only portal-authenticated GETs; no CLI token test",
+  "privacy": "Field types, counts, flags, public scope metadata and comparisons only. No real account or activity IDs, names, addresses, payload contents, credentials or headers. undefined means field absent in a sampled row. Payload lengths are JavaScript UTF-16 code units, not bytes.",
+  "records": {
+    "bi-accounts": {
+      "path": "/{company}/enterprise/v1/biapiaccounts?type=BI",
+      "success": true,
+      "pagination": {},
+      "rowCount": 13,
+      "fieldTypes": {
+        "userId": [
+          "string"
+        ],
+        "username": [
+          "string"
+        ],
+        "clientId": [
+          "string"
+        ],
+        "isUserDisabled": [
+          "boolean"
+        ],
+        "type": [
+          "string"
+        ],
+        "isOrgAccessAllowed": [
+          "boolean"
+        ],
+        "locationIdList": [
+          "array"
+        ],
+        "clientScopes": [
+          "array"
+        ],
+        "activeTokens": [
+          "number"
+        ],
+        "orgLevelId": [
+          "number"
+        ],
+        "creationStatus": [
+          "boolean"
+        ],
+        "authZRole": [
+          "number"
+        ],
+        "lastSignIn": [
+          "undefined",
+          "string"
+        ]
+      },
+      "envelopeTypes": "array"
+    },
+    "bi-detail": {
+      "path": "/{company}/enterprise/v1/biapiaccounts/{firstAccount}?type=BI",
+      "success": true,
+      "shape": {
+        "userId": "string",
+        "username": "string",
+        "email": "string",
+        "clientName": "string",
+        "clientId": "string",
+        "isUserDisabled": "boolean",
+        "type": "string",
+        "isOrgAccessAllowed": "boolean",
+        "locationIdList": {
+          "type": "array",
+          "length": 1,
+          "samples": [
+            "number"
+          ]
+        },
+        "locationRefList": {
+          "type": "array",
+          "length": 1,
+          "samples": [
+            "string"
+          ]
+        },
+        "clientScopes": {
+          "type": "array",
+          "length": 10,
+          "samples": [
+            "string",
+            "string",
+            "string"
+          ]
+        },
+        "activeTokens": "number",
+        "orgShortName": "string",
+        "creationStatus": "boolean",
+        "authenticationServer": "string",
+        "applicationServer": "string",
+        "authZRole": "number",
+        "redirectURLs": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        },
+        "islocationLevel": "boolean"
+      }
+    },
+    "bi-features": {
+      "path": "/{company}/enterprise/v1/biapiaccounts/getAvailableFeatures",
+      "success": true,
+      "shape": {
+        "simphonyEnabled": "boolean",
+        "ctapiEnabled": "boolean",
+        "cncapiEnabled": "boolean",
+        "biApiEnabled": "boolean"
+      }
+    },
+    "biapi-boundary": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate={sampleTime}&endDate={sampleTime}&limit=50&offset=0",
+      "success": true,
+      "shape": {
+        "items": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        },
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      },
+      "pagination": {
+        "limit": 50,
+        "count": 0,
+        "hasMore": false,
+        "offset": 0,
+        "totalRecords": 0
+      },
+      "rowCount": 0,
+      "includesSample": false,
+      "matchChecks": {
+        "httpMethod": false,
+        "statusCode": false,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      }
+    },
+    "biapi-filter-httpMethod": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&httpMethod={sampleMethod}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 8192
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-filter-locationName": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&locationName={sampleLocation}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 128
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": true,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-filter-requestDateTime": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&requestDateTime={sampleDateColumn}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 55
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": true,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-filter-statusCode": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&statusCode={sampleStatus}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 8192
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-location-prefix": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&locationName={sampleLocationPrefix}&limit=50&offset=0",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 260
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-max-duration-response-download": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{maxDurationEntry}?isDownload=true",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "equalsPreview": false,
+      "moreThanNRecords": true,
+      "payloadLength": 80636,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "biapi-max-duration-response-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{maxDurationEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": true,
+      "payloadLength": 13964,
+      "payloadJsonValid": false
+    },
+    "biapi-page0": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 8190
+      },
+      "rowCount": 50,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-page50": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=50",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 50,
+        "totalRecords": 8190
+      },
+      "rowCount": 50,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-page8150": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=8150",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 40,
+        "hasMore": false,
+        "offset": 8150,
+        "totalRecords": 8190
+      },
+      "rowCount": 40,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string",
+          "undefined"
+        ],
+        "sourceIP": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "biapi-page8190": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=8190",
+      "success": true,
+      "shape": {
+        "items": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        },
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      },
+      "pagination": {
+        "limit": 50,
+        "count": 0,
+        "hasMore": false,
+        "offset": 8190,
+        "totalRecords": 0
+      },
+      "rowCount": 0
+    },
+    "biapi-request-download": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{firstEntry}?isDownload=true",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "equalsPreview": true,
+      "moreThanNRecords": false,
+      "payloadLength": 40,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "biapi-request-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/request/{firstEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": false,
+      "payloadLength": 40,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "biapi-response-download": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{firstEntry}?isDownload=true",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "equalsPreview": true,
+      "moreThanNRecords": false,
+      "payloadLength": 11865,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "biapi-response-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/biapi/response/{firstEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": false,
+      "payloadLength": 11865,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "comparisons": [
+      {
+        "category": "stsg2",
+        "methodTested": "POST",
+        "statusTested": 200,
+        "datePattern": "9999-99-99T99:99:99.99999999",
+        "requestIdsAllUUID": true,
+        "page0And50IdOverlap": 0,
+        "firstPageSortedDescending": true,
+        "locationPrefixRows": 50,
+        "allPrefixRowsContainFragment": true,
+        "allPrefixRowsStartWithFragment": false
+      },
+      {
+        "category": "biapi",
+        "methodTested": "POST",
+        "statusTested": 200,
+        "datePattern": "9999-99-99T99:99:99.99999999",
+        "requestIdsAllUUID": true,
+        "page0And50IdOverlap": 0,
+        "firstPageSortedDescending": true,
+        "locationPrefixRows": 50,
+        "allPrefixRowsContainFragment": true,
+        "allPrefixRowsStartWithFragment": true
+      }
+    ],
+    "sts-accounts": {
+      "path": "/{company}/enterprise/v1/apiaccounts?type=STS",
+      "success": true,
+      "pagination": {},
+      "rowCount": 12,
+      "fieldTypes": {
+        "userId": [
+          "string"
+        ],
+        "username": [
+          "string"
+        ],
+        "clientId": [
+          "string"
+        ],
+        "clientScope": [
+          "string"
+        ],
+        "isUserDisabled": [
+          "boolean"
+        ],
+        "lastSignIn": [
+          "string",
+          "undefined"
+        ],
+        "type": [
+          "string"
+        ],
+        "activeTokens": [
+          "number"
+        ],
+        "creationStatus": [
+          "boolean"
+        ],
+        "authZRole": [
+          "number"
+        ]
+      },
+      "envelopeTypes": "array"
+    },
+    "sts-detail": {
+      "path": "/{company}/enterprise/v1/apiaccounts/{firstAccount}?type=STS",
+      "success": true,
+      "shape": {
+        "userId": "string",
+        "username": "string",
+        "email": "string",
+        "clientName": "string",
+        "clientId": "string",
+        "clientScope": "string",
+        "isUserDisabled": "boolean",
+        "type": "string",
+        "isOrgAccessAllowed": "boolean",
+        "activeTokens": "number",
+        "orgShortName": "string",
+        "creationStatus": "boolean",
+        "authenticationServer": "string",
+        "authZRole": "number",
+        "redirectURLs": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        }
+      }
+    },
+    "sts-features": {
+      "path": "/{company}/enterprise/v1/apiaccounts/getAvailableFeatures",
+      "success": true,
+      "shape": {
+        "simphonyEnabled": "boolean",
+        "ctapiEnabled": "boolean",
+        "cncapiEnabled": "boolean",
+        "biApiEnabled": "boolean"
+      }
+    },
+    "stsg2-boundary": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate={sampleTime}&endDate={sampleTime}&limit=50&offset=0",
+      "success": true,
+      "shape": {
+        "items": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        },
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      },
+      "pagination": {
+        "limit": 50,
+        "count": 0,
+        "hasMore": false,
+        "offset": 0,
+        "totalRecords": 0
+      },
+      "rowCount": 0,
+      "includesSample": false,
+      "matchChecks": {
+        "httpMethod": false,
+        "statusCode": false,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      }
+    },
+    "stsg2-filter-httpMethod": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&httpMethod={sampleMethod}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 178
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-filter-locationName": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&locationName={sampleLocation}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 14,
+        "hasMore": false,
+        "offset": 0,
+        "totalRecords": 14
+      },
+      "rowCount": 14,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": false,
+        "statusCode": true,
+        "locationName": true,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ],
+        "queryParameters": [
+          "undefined",
+          "string"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-filter-requestDateTime": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&requestDateTime={sampleDateColumn}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 1,
+        "hasMore": false,
+        "offset": 0,
+        "totalRecords": 1
+      },
+      "rowCount": 1,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": true,
+        "statusCode": true,
+        "locationName": true,
+        "sameSecond": true,
+        "exactTimestamp": true
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-filter-statusCode": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0&statusCode={sampleStatus}",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 381
+      },
+      "rowCount": 50,
+      "includesSample": true,
+      "matchChecks": {
+        "httpMethod": false,
+        "statusCode": true,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "queryParameters": [
+          "string",
+          "undefined"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-location-prefix": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&locationName={sampleLocationPrefix}&limit=50&offset=0",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 1844
+      },
+      "rowCount": 50,
+      "includesSample": false,
+      "matchChecks": {
+        "httpMethod": false,
+        "statusCode": false,
+        "locationName": false,
+        "sameSecond": false,
+        "exactTimestamp": false
+      },
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ],
+        "errorMessage": [
+          "undefined",
+          "string"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-max-duration-response-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{maxDurationEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": false,
+      "payloadLength": 4369,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "stsg2-page0": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=0",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 0,
+        "totalRecords": 2752
+      },
+      "rowCount": 50,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ],
+        "errorMessage": [
+          "undefined",
+          "string"
+        ],
+        "queryParameters": [
+          "undefined",
+          "string"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-page2750": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=2750",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 2,
+        "hasMore": false,
+        "offset": 2750,
+        "totalRecords": 2752
+      },
+      "rowCount": 2,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "errorMessage": [
+          "string"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-page2752": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=2752",
+      "success": true,
+      "shape": {
+        "items": {
+          "type": "array",
+          "length": 0,
+          "samples": []
+        },
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      },
+      "pagination": {
+        "limit": 50,
+        "count": 0,
+        "hasMore": false,
+        "offset": 2752,
+        "totalRecords": 0
+      },
+      "rowCount": 0
+    },
+    "stsg2-page50": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2?startDate=2026-11-17T00%3A00%3A00&endDate=2026-11-17T23%3A59%3A59&limit=50&offset=50",
+      "success": true,
+      "pagination": {
+        "limit": 50,
+        "count": 50,
+        "hasMore": true,
+        "offset": 50,
+        "totalRecords": 2752
+      },
+      "rowCount": 50,
+      "fieldTypes": {
+        "requestId": [
+          "string"
+        ],
+        "requestDateTime": [
+          "string"
+        ],
+        "locationName": [
+          "string"
+        ],
+        "userName": [
+          "string"
+        ],
+        "requestName": [
+          "string"
+        ],
+        "httpMethod": [
+          "string"
+        ],
+        "url": [
+          "string"
+        ],
+        "statusCode": [
+          "number"
+        ],
+        "executionTime": [
+          "number"
+        ],
+        "totalRecords": [
+          "number"
+        ],
+        "errorMessage": [
+          "undefined",
+          "string"
+        ]
+      },
+      "envelopeTypes": {
+        "items": "array",
+        "limit": "number",
+        "count": "number",
+        "hasMore": "boolean",
+        "offset": "number",
+        "totalRecords": "number"
+      }
+    },
+    "stsg2-request-download": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{firstEntry}?isDownload=true",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "equalsPreview": true,
+      "moreThanNRecords": false,
+      "payloadLength": 781,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "stsg2-request-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/request/{firstEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": false,
+      "payloadLength": 781,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "stsg2-response-download": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{firstEntry}?isDownload=true",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "equalsPreview": true,
+      "moreThanNRecords": false,
+      "payloadLength": 3973,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "stsg2-response-preview": {
+      "path": "/{company}/enterprise/v1/apiactivity/stsg2/response/{firstEntry}?isDownload=false",
+      "success": true,
+      "shape": {
+        "requestId": "string",
+        "jsonPayload": "string",
+        "moreThanNRecords": "boolean"
+      },
+      "moreThanNRecords": false,
+      "payloadLength": 3973,
+      "payloadJsonValid": true,
+      "payloadTopLevel": "object",
+      "payloadArrayLength": null
+    },
+    "sts-scopes": {
+      "path": "/{company}/enterprise/v1/apiaccounts/clientScope?type=STS",
+      "success": true,
+      "metadata": {
+        "string": [
+          "BOTH",
+          "LOCAL",
+          "CLOUD"
+        ]
+      }
+    },
+    "bi-scopes": {
+      "path": "/{company}/enterprise/v1/biapiaccounts/clientScope?type=BI",
+      "success": true,
+      "metadata": {
+        "items": [
+          {
+            "title": "biapi.totalsAndDefinitions",
+            "attr": {
+              "id": "7000"
+            },
+            "children": [
+              {
+                "title": "biapi.salesAndOperations",
+                "attr": {
+                  "id": "7002"
+                }
+              },
+              {
+                "title": "biapi.kitchenPerformance",
+                "attr": {
+                  "id": "7003"
+                }
+              },
+              {
+                "title": "biapi.cashManagement",
+                "attr": {
+                  "id": "7004"
+                }
+              },
+              {
+                "title": "biapi.employeePerformance",
+                "attr": {
+                  "id": "7005"
+                }
+              },
+              {
+                "title": "biapi.laborGeneral",
+                "attr": {
+                  "id": "7006"
+                }
+              },
+              {
+                "title": "biapi.fiscal",
+                "attr": {
+                  "id": "7007"
+                }
+              },
+              {
+                "title": "biapi.extensibility",
+                "attr": {
+                  "id": "7008"
+                }
+              },
+              {
+                "title": "biapi.employeeTCDandPayRates",
+                "attr": {
+                  "id": "7033"
+                }
+              }
+            ]
+          },
+          {
+            "title": "biapi.definitionsOnly",
+            "attr": {
+              "id": "7001"
+            },
+            "children": [
+              {
+                "title": "biapi.pointOfSaleDefinitions",
+                "attr": {
+                  "id": "7009"
+                }
+              },
+              {
+                "title": "biapi.personalIdentifiableInformation",
+                "attr": {
+                  "id": "7010"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

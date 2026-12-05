@@ -445,7 +445,7 @@ Style names seen, and what the reader makes of them:
 | `indent_1` to `indent_9` | indent |
 | `aboveavg`, `oj-fbgbu-conditional-high` | marked high |
 | `belowavg`, `oj-fbgbu-conditional-low` | marked low |
-| `body_7_italic`, `body_8_italic`, `italics` | italic |
+| `body_7_italic`, `body_8_italic`, `note_7_italic`, `italics` | italic |
 | `hidden_cell` | the cell is not shown |
 | `empty_col` | a padding column; it is dropped when empty everywhere |
 | `empty_cell_col` | running text, a report note |
@@ -481,6 +481,10 @@ page, then the parts on the 12-column grid.
 - A chart carries its data type, so the renderer can format the value axis like the
   cells, in the chosen locale. A count axis never steps by less than one.
 - Whether a chart is a pie is decided by `typeProperty`: Oracle sends bars under type 2.
+- `stackValue: "on"` on a bar chart with several series means one bar per group with the
+  series on top of each other. It is drawn that way, also for a single group, where the
+  legend then carries the figures. (Missed in the first survey, where these were drawn
+  side by side; found on the second company and present on both.)
 - Bars side by side are drawn for up to 12 series and 160 bars. Beyond that, and for a
   second value axis, the values become a table with a warning in the receipt.
 - A cell of fixed-width text becomes lines kept exactly as they are. A table of one

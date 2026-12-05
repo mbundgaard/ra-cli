@@ -14,8 +14,8 @@ export interface TableBlock { kind: 'table'; look: 'tile' | 'grid' | 'table'; co
 export interface Reference { value: number; text: string }
 /** One slice or bar per point. `dataType` formats an axis. */
 export interface ChartBlock { kind: 'chart'; chart: 'pie' | 'bar'; points: ChartPoint[]; dataType: string; valueTitle?: string; categoryTitle?: string; reference?: Reference }
-/** Bars for several series over several groups (weekdays, quarter hours, dates). `values` follows `series`. */
-export interface GroupedChartBlock { kind: 'groupedChart'; series: string[]; groups: { name: string; values: (ChartPoint | undefined)[] }[]; dataType: string; valueTitle?: string; groupTitle?: string; seriesTitle?: string; reference?: Reference }
+/** Bars for several series over groups (weekdays, quarter hours, dates). `values` follows `series`. `stacked`: one bar per group, the series on top of each other. */
+export interface GroupedChartBlock { kind: 'groupedChart'; stacked?: true; series: string[]; groups: { name: string; values: (ChartPoint | undefined)[] }[]; dataType: string; valueTitle?: string; groupTitle?: string; seriesTitle?: string; reference?: Reference }
 /** Points on two value axes, each belonging to a series. */
 export interface ScatterBlock { kind: 'scatter'; series: string[]; points: { series: number; x: number; y: number }[]; xType: string; yType: string; xTitle?: string; yTitle?: string; seriesTitle?: string }
 export type Block =
@@ -151,7 +151,7 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
           else if (/^indent_\d+$/.test(name)) indent = Math.max(indent, Math.min(Number(name.slice(7)), 20));
           else if (name === 'oj-fbgbu-conditional-high' || name === 'aboveavg') tone = 'high';
           else if (name === 'oj-fbgbu-conditional-low' || name === 'belowavg') tone = 'low';
-          else if (/^(body_\d+_italic|italics)$/.test(name)) italic = true;
+          else if (/^((body|note)_\d+_italic|italics)$/.test(name)) italic = true;
           else if (name === 'hidden_cell') hidden = true;
           else if (/^monospace_\d+$/.test(name)) mono = true;
           else if (!/^(empty_cell|empty_col|body_\d+(_alt)?)$/.test(name)) warn(`unknown style class '${name}', ignored`);
@@ -270,7 +270,9 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
       const drawn = points.filter((entry): entry is ChartPoint => entry !== undefined);
       if (drawn.length) blocks.push({ kind: 'chart', chart: pie ? 'pie' : 'bar', points: drawn, ...common, ...(categoryTitle ? { categoryTitle } : {}) });
     };
-    if (groupCount === 1 || pie) {
+    // Oracle stacks the series of some bar charts into one bar per group.
+    const stacked = !pie && series.length > 1 && text(data.stackValue) === 'on';
+    if ((groupCount === 1 && !stacked) || pie) {
       if (groupCount > 1) warn('a pie chart has more than one group; only the first is drawn');
       chart(series.map(entry => point(entry, 0, entry.name)), seriesTitle ?? groups[0]);
       return;
@@ -280,8 +282,8 @@ export function readReport(title: string, parts: readonly Part[], answers: Reado
     const grouped = Array.from({ length: groupCount }, (_, index) => ({ name: groups[index] ?? '', values: series.map(entry => point(entry, index, entry.name)) })).filter(group => group.values.some(value => value !== undefined));
     if (grouped.length === 0) return;
     const secondAxis = text(data.dualY) === 'on' && series.some(entry => entry.second);
-    if (!secondAxis && series.length <= MAX_SERIES && grouped.length * series.length <= MAX_BARS) {
-      blocks.push({ kind: 'groupedChart', series: series.map(entry => entry.name), groups: grouped, ...common, ...(groupTitle ? { groupTitle } : {}), ...(seriesTitle ? { seriesTitle } : {}) });
+    if (!secondAxis && series.length <= MAX_SERIES && grouped.length * (stacked ? 1 : series.length) <= MAX_BARS) {
+      blocks.push({ kind: 'groupedChart', ...(stacked ? { stacked: true as const } : {}), series: series.map(entry => entry.name), groups: grouped, ...common, ...(groupTitle ? { groupTitle } : {}), ...(seriesTitle ? { seriesTitle } : {}) });
       return;
     }
     warn(secondAxis ? 'a chart with two value axes is shown as a table of its values' : 'a chart with too many bars to draw is shown as a table of its values');

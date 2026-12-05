@@ -41,8 +41,15 @@ Each noun has two kinds of documentation:
 - Developer notes (protocol, design decisions, live evidence) go in a separate file, for
   example `docs/SUBJECTS-NOTES.md` and `docs/AUTHENTICATION.md`.
 
+Areas of the R&A portal that are not nouns yet are described in `research/`, one folder
+per area, with an index in `research/README.md` that says what is known and what is
+missing for each. That folder is evidence gathered before RaCli existed. It is not in the
+package, and nothing in it counts as verified.
+
 ### Adding a noun
 
+0. Read the area's folder in `research/`, if there is one. Treat every request in it as
+   unverified until RaCli has sent it.
 1. Add the commands in their own module, with offline tests on synthetic data.
 2. Add the noun to `GUIDES` in `src/docs.ts` with status `in-progress`, and write
    `docs/<NOUN>.md`. A test fails while a noun has no guide.
