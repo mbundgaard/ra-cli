@@ -4,227 +4,63 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setup, tokens } from './helpers.mjs';
-import { businessDate, describeReport, findReports, planRun, summarizeCatalogue } from '../dist/report-params.js';
-import { MAX_ROWS, ReportInputError, formatValue, numberLocale, readReport } from '../dist/report-model.js';
-import { renderReport } from '../dist/report-pdf.js';
+import { NO_DATA, answer, component, dates, definitionOf, filtersAnswer, groupAnswers, locationsAnswer, parameter, revenueCentersAnswer, row, standard, topic } from './report-fixtures.mjs';
 
-// Everything here is invented: names, IDs and figures. No customer data belongs in tests.
 const BASE = '/test-enterprise/reports/v1/reports';
-const parameter = (searchId, searchParamsName, extra = {}) => ({ searchId, searchParamsName, defaultParams: ['All'], isCompareEnabled: '0', paramSelectionType: 2, isPreSelect: 'false', ...extra });
-const component = (componentId, componentTitle, layout) => ({ componentId: String(componentId), componentTitle, componentReportPath: 'Synthetic', layout, isBlocked: 'false', invalidPermissions: [] });
-const definitionOf = (searchParams, components = [component(901, 'Synthetic Totals', 'oj-sm-4')], reportId = '7') =>
-  ({ report: { reportId, reportPath: 'Synthetic_RPT', reportTitle: 'Synthetic Daily Report', searchParams, reportComponents: [{ components, supplements: [] }] } });
-const standard = [parameter('1', 'Business Dates', { defaultParams: ['MostRecentOperations'] }), parameter('2', 'Locations'), parameter('3', 'Revenue Centers'), parameter('6', 'Day Parts')];
-const definition = definitionOf(standard, [
-  component(901, 'Synthetic Totals', 'oj-sm-4'), component(902, 'Synthetic Metrics', 'oj-sm-8'), component(903, 'Synthetic Share', 'oj-sm-3'),
-  component(904, 'Synthetic Wide Table', 'oj-sm-9'), component(905, 'Synthetic Bars', 'oj-sm-12'), component(906, 'Synthetic Hours', 'oj-sm-12'), component(907, 'Synthetic Notes', 'oj-sm-12')]);
-
-const format = (dataType, alignment = 'right', more = {}) => ({ dataType, decimalPlaces: dataType === 'currency' ? -1 : 0, alignment, indentLevel: 0, suppressZeros: false, suppressFormatting: false, ...more });
-const row = (cells, classes, children) => ({ attr: { id: 0, ...Object.fromEntries(cells.map(([value], index) => [`col-${index}`, value])),
-  formatting: Object.fromEntries(cells.map(([, type, more], index) => [`col-${index}`, format(type ?? 'text', type && type !== 'text' ? 'right' : 'left', more)])), ...(classes ? { classes } : {}) }, ...(children ? { children } : {}) });
-const answer = topics => ({ reportId: '7', reportName: 'Synthetic', searchParams: [{ paramName: 'Business Dates', paramValue: 'MostRecentOperations,' }], topicReport: topics });
-const wideHeader = Object.fromEntries(Array.from({ length: 13 }, (_, index) => [`col-${index}`, index ? `Synthetic Figure ${index}` : 'Synthetic Name']));
-const wideRow = (name, base, classes, children) => row([[name], ...Array.from({ length: 12 }, (_, index) => [String(base + index * 1.25), index % 3 === 2 ? 'percent' : 'currency'])], classes, children);
-const answers = {
-  901: answer([{ name: 'tile', type: 1, typeProperty: 'primary', layout: 'oj-sm-12', data: { rawData: [row([['Synthetic Net'], ['987654.32', 'currency']]), row([['Synthetic Margin'], ['0.255', 'percent']])] } }]),
-  902: answer([
-    { name: 'titleframev', type: 5, typeProperty: 'titleLink', layout: 'oj-sm-12', data: { rawData: [row([['Run Another Report']], { 'col-0': 'header_bare' })] } },
-    { name: 'mainframev', type: 3, typeProperty: 'grid', layout: 'oj-sm-12', data: { rawData: [
-      row([['Name'], ['Amount']], { 'col-0': 'gridheader1', 'col-1': 'gridheader1' }),
-      row([['Synthetic Gross'], ['1500', 'currency']], { 'col-0': 'grid_total' }),
-      row([['Synthetic Discounts', 'text', { indentLevel: 2 }], ['-25.5', 'currency']], { 'col-0': 'indent_2' }),
-      row([[''], ['']]), row([[''], ['']]),
-      row([['Synthetic Result'], ['1474.5', 'currency']], { 'col-0': 'grid_header_generic' }),
-      row([[''], ['']])] } }]),
-  903: answer([{ name: 'chartframe', type: 2, typeProperty: 'pie', layout: 'oj-sm-12', data: { rawData: [{ name: 'Synthetic Æ', items: ['700'] }, { name: 'Synthetic Ø', items: ['300'] }], hoverSeriesLabel: 'Synthetic Group', hoverValueLabel: 'Amount', dataType: 'currency' } }]),
-  904: answer([{ name: 'mainframe', type: 3, typeProperty: 'table', layout: 'oj-sm-12', data: { tableHeader: wideHeader,
-    rawData: [wideRow('Synthetic Total', 1000, { 'col-0': 'header_0' }, [wideRow('Synthetic Group Å', 600, { 'col-0': 'header_1 indent_3' }, [wideRow('Synthetic Item', 200, { 'col-0': 'indent_6' })])])] } }]),
-  905: answer([{ name: 'chartframe', type: 6, typeProperty: 'bar', layout: 'oj-sm-12', data: { rawData: [{ name: 'Synthetic One', items: ['120'] }, { name: 'Synthetic Two', items: ['-40'] }], groupData: ['Synthetic Groups'], yAxisTitle: 'Synthetic Amount', hoverSeriesLabel: 'Synthetic Group', dataType: 'currency' } }]),
-  906: { reportMsg: 'No information is available for the selected range', code: 'QE020' },
-  907: answer([{ name: 'mainframev', type: 3, typeProperty: 'grid', layout: 'oj-sm-12', data: { rawData: [row([['A synthetic note of running text.']], { 'col-0': 'empty_cell_col' })] } }]),
-};
-const answerMap = () => new Map(Object.entries(answers));
-const options = { page: 'A4', printedAt: '2026-01-31 08:00', parameters: [{ name: 'Business Dates', value: '2026-01-31' }, { name: 'Locations', value: 'All' }], locale: 'invariant', customer: 'Synthetic Æ' };
+const tile = topic(1, 'primary', { rawData: [row([['Synthetic Net'], ['987654.32', 'currency']])] });
+const definition = definitionOf(standard, [component(901, 'Synthetic Totals', 'oj-sm-4'), component(902, 'Synthetic Share', 'oj-sm-8'), component(903, 'Synthetic Hours', 'oj-sm-12')]);
+const answers = { 901: answer([tile]), 902: answer([topic(2, 'pie', { rawData: [{ name: 'Synthetic Æ', items: ['700'] }, { name: 'Synthetic Ø', items: ['300'] }], dataType: 'currency' })]), 903: NO_DATA };
 const catalogue = { items: [
-  { reportId: '7', reportShortName: 'Synthetic Daily Report', description: 'Synthetic totals', category: 'Summary', categoryId: '1' },
-  { reportId: '8', reportShortName: 'Synthetic Tender Report', description: 'Synthetic payments (Inclusive Tax)', category: 'Payments', categoryId: '2' },
-  { reportId: '9', reportShortName: 'Synthetic Daily Comparison', description: 'Two synthetic periods side by side', category: 'Summary', categoryId: '1' },
-  { reportId: 'not-a-number', reportShortName: 'Ignored', description: '', category: 'Summary' }], count: 4 };
+  { reportId: '7', reportShortName: 'Synthetic Daily Report', description: 'Synthetic totals', category: 'Summary', isBlocked: '0' },
+  { reportId: '8', reportShortName: 'Synthetic Tender Report', description: 'Synthetic payments (Inclusive Tax)', category: 'Payments', isBlocked: '1' },
+  { reportId: '9', reportShortName: 'Synthetic Daily Comparison', description: 'Two synthetic periods side by side', category: 'Summary', isBlocked: '0' }], count: 3 };
 
-// Serves the catalogue, definitions and component answers; records every POST body.
+// Serves the catalogue, definitions, lists of choices and part answers; records every body sent to generate.
 async function server(t, overrides = {}) {
   const bodies = [];
   const s = await setup(t, async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer synthetic-id'); assert.equal(req.headers.cookie, undefined);
-    if (req.method === 'GET' && req.url === `${BASE}/browseReports`) { res.end(JSON.stringify(overrides.catalogue ?? catalogue)); return; }
-    if (req.method === 'GET') { const id = req.url.slice(BASE.length + 1); const found = (overrides.definitions ?? { 7: definition })[id]; if (!found) { res.writeHead(404); res.end('{"code":"SYNTHETIC_MISSING"}'); return; } res.end(typeof found === 'string' ? found : JSON.stringify(found)); return; }
     const chunks = []; for await (const chunk of req) chunks.push(chunk);
-    bodies.push(Buffer.concat(chunks).toString());
-    assert.equal(req.headers['content-type'], 'application/json');
-    const id = req.url.split('/').pop(), reply = overrides.component?.(id);
-    if (reply) { res.writeHead(reply.status ?? 200); res.end(reply.body); return; }
-    res.end(JSON.stringify(answers[id]));
+    const body = Buffer.concat(chunks).toString(), [, kind, id, part] = /^\/([A-Za-z]+)(?:\/myreports)?(?:\/(\d+))?(?:\/(\d+))?(?:\?.*)?$/.exec(req.url.slice(BASE.length)) ?? [];
+    const send = value => res.end(typeof value === 'string' ? value : JSON.stringify(value));
+    if (req.url === `${BASE}/browseReports`) return send(overrides.catalogue ?? catalogue);
+    if (kind === 'filters') return send(overrides.filters ?? filtersAnswer);
+    if (kind === 'locOrgHierarchy') return send(locationsAnswer);
+    if (kind === 'rvcHierarchy') { assert.deepEqual(Object.keys(JSON.parse(body)), ['locationIdList']); return send(revenueCentersAnswer); }
+    if (kind in groupAnswers) { assert.match(req.url, /\?limit=1000&offset=0$/); return send(groupAnswers[kind]); }
+    if (kind === 'generate') {
+      assert.equal(req.method, 'POST'); assert.equal(req.headers['content-type'], 'application/json');
+      bodies.push(body);
+      const reply = overrides.part?.(part);
+      if (reply) { res.writeHead(reply.status ?? 200); return res.end(reply.body); }
+      return send(answers[part] ?? NO_DATA);
+    }
+    const found = (overrides.definitions ?? { 7: definition })[req.url.slice(BASE.length + 1)];
+    if (!found) { res.writeHead(404); return res.end('{"code":"SYNTHETIC_MISSING"}'); }
+    send(found);
   });
   await s.store.mutate(async profile => { profile.tokens = tokens(); });
   return { ...s, bodies };
 }
 const data = result => JSON.parse(result.stdout).data;
 const exists = file => fs.access(file).then(() => true, () => false);
+const short = call => call.slice(BASE.length + 1);
 
-test('report values are formatted by data type and locale', () => {
-  const f = (raw, type, decimals = -1, locale = 'invariant') => formatValue(raw, type, decimals, false, false, locale);
-  assert.equal(f('1234.5', 'currency'), '1,234.50'); assert.equal(f('1234.5', 'currency', -1, 'da-DK'), '1.234,50');
-  assert.equal(f('-0.001', 'currency'), '0.00'); assert.equal(f('1234.567', 'numeric', 1), '1,234.6'); assert.equal(f('1234.5', 'integer'), '1,235');
-  assert.equal(f('0.255', 'percent'), '25.50%'); assert.equal(f('0.255', 'percent', 0, 'da-DK'), '25,50%'); assert.equal(f('0.255', 'percent', 1), '25.5%');
-  assert.equal(f('1.5', 'minute-second'), '1:30'); assert.equal(f('1.5', 'hour-min-sec'), '1:30:00'); assert.equal(f('-0.5', 'hour-min-sec'), '-0:30:00');
-  assert.equal(f('45', 'period-start'), '11:00'); assert.equal(f('1', 'period-hour'), '00:00'); assert.equal(f('97', 'period-start'), '97');
-  assert.equal(f('Synthetic', 'text'), 'Synthetic'); assert.equal(f('n/a', 'currency'), 'n/a'); assert.equal(f('', 'currency'), ''); assert.equal(f('5', 'unknown-type'), '5');
-  assert.equal(formatValue('0', 'currency', -1, true, false, 'invariant'), ''); assert.equal(formatValue('1234.5', 'currency', -1, false, true, 'invariant'), '1234.5');
-  assert.equal(numberLocale('invariant'), 'en-US'); assert.equal(numberLocale('da-DK'), 'da-DK');
-  for (const bad of ['', 'not a locale', 'x', '../da']) assert.throws(() => numberLocale(bad), ReportInputError, bad);
-});
-
-test('the reader turns Oracle\'s answer into a plain description of the document', () => {
-  const doc = readReport(definition, answerMap());
-  assert.equal(doc.title, 'Synthetic Daily Report'); assert.deepEqual(doc.warnings, []);
-  assert.deepEqual(doc.components.map(part => [part.id, part.title, part.width]), [['901', 'Synthetic Totals', 4], ['902', 'Synthetic Metrics', 8], ['903', 'Synthetic Share', 3],
-    ['904', 'Synthetic Wide Table', 9], ['905', 'Synthetic Bars', 12], ['906', 'Synthetic Hours', 12], ['907', 'Synthetic Notes', 12]]);
-  const [tile, grid, pie, wide, bar, hours, notes] = doc.components.map(part => part.blocks);
-  assert.deepEqual(tile, [{ kind: 'table', look: 'tile', columns: 2, rows: [
-    { depth: 0, cells: [{ text: 'Synthetic Net', right: false, emphasis: 'normal', indent: 0 }, { text: '987,654.32', right: true, emphasis: 'normal', indent: 0 }] },
-    { depth: 0, cells: [{ text: 'Synthetic Margin', right: false, emphasis: 'normal', indent: 0 }, { text: '25.50%', right: true, emphasis: 'normal', indent: 0 }] }] }]);
-  // The link to another report is dropped; the first grid row becomes the repeating header,
-  // which takes the side of its figures; blank rows at the end and doubled blanks go.
-  assert.equal(grid.length, 1);
-  assert.deepEqual(grid[0].header.map(cell => [cell.text, cell.right, cell.emphasis]), [['Name', false, 'columnHeader'], ['Amount', true, 'columnHeader']]);
-  assert.deepEqual(grid[0].rows.map(line => line.cells.map(cell => `${cell.text}|${cell.emphasis}|${cell.indent}`)), [
-    ['Synthetic Gross|strong|0', '1,500.00|normal|0'], ['Synthetic Discounts|normal|2', '-25.50|normal|0'], ['|normal|0', '|normal|0'],
-    // A total line whose label alone carries the heading look is set strong as a whole.
-    ['Synthetic Result|strong|0', '1,474.50|strong|0']]);
-  assert.deepEqual(pie, [{ kind: 'chart', chart: 'pie', dataType: 'currency', valueTitle: 'Amount', categoryTitle: 'Synthetic Group',
-    points: [{ name: 'Synthetic Æ', value: 700, text: '700.00' }, { name: 'Synthetic Ø', value: 300, text: '300.00' }] }]);
-  assert.equal(wide[0].columns, 13); assert.equal(wide[0].header.length, 13); assert.equal(wide[0].header[1].right, true);
-  assert.deepEqual(wide[0].rows.map(line => [line.depth, line.cells[0].text, line.cells[0].emphasis, line.cells[0].indent]), [[0, 'Synthetic Total', 'strong', 0], [1, 'Synthetic Group Å', 'strong', 3], [2, 'Synthetic Item', 'normal', 6]]);
-  assert.equal(wide[0].rows[0].cells[3].text, '100,250.00%');
-  assert.deepEqual(bar[0].points.map(point => [point.name, point.value, point.text]), [['Synthetic One', 120, '120.00'], ['Synthetic Two', -40, '-40.00']]);
-  assert.equal(bar[0].chart, 'bar'); assert.equal(bar[0].valueTitle, 'Synthetic Amount');
-  assert.deepEqual(hours, [{ kind: 'message', text: 'No information is available for the selected range', muted: true }]);
-  assert.deepEqual(notes, [{ kind: 'message', text: 'A synthetic note of running text.', muted: false }]);
-  assert.equal(doc.rows, 13);
-  assert.equal(readReport(definition, answerMap(), 'da-DK').components[0].blocks[0].rows[0].cells[1].text, '987.654,32');
-});
-
-test('the reader shows what it cannot draw as a table, and refuses what it cannot read', () => {
-  const one = definitionOf(standard);
-  const grouped = answer([{ type: 7, typeProperty: 'bar', data: { dataType: 'integer', groupData: ['Synthetic Mon', 'Synthetic Tue'], hoverGroupLabel: 'Day', hoverSeriesLabel: 'Series', yAxisTitle: 'Count',
-    rawData: [{ name: 'Synthetic A', items: ['1', '2'] }, { name: 'Synthetic B', items: ['3', '4'] }] } }]);
-  const doc = readReport(one, new Map([['901', grouped]]));
-  assert.deepEqual(doc.warnings, ['a chart with several series is shown as a table of its values']);
-  const table = doc.components[0].blocks[0];
-  assert.equal(table.kind, 'table'); assert.deepEqual(table.header.map(cell => cell.text), ['Day', 'Series', 'Count']);
-  assert.deepEqual(table.rows.map(line => line.cells.map(cell => cell.text)), [['Synthetic Mon', 'Synthetic A', '1'], ['Synthetic Mon', 'Synthetic B', '3'], ['Synthetic Tue', 'Synthetic A', '2'], ['Synthetic Tue', 'Synthetic B', '4']]);
-  // One series over several groups is a bar per group.
-  const perGroup = readReport(one, new Map([['901', answer([{ type: 6, typeProperty: 'bar', data: { groupData: ['Synthetic Mon', 'Synthetic Tue'], rawData: [{ name: 'Synthetic A', items: ['1', '2'] }] } }])]]));
-  assert.deepEqual(perGroup.components[0].blocks[0].points.map(point => point.name), ['Synthetic Mon', 'Synthetic Tue']);
-  assert.deepEqual(readReport(one, new Map([['901', answer([{ type: 42, typeProperty: 'new', data: { rawData: ['x'] } }])]])).warnings, ['component 901: unknown content type 42/new, shown plainly']);
-  assert.throws(() => readReport(one, new Map()), /No answer was received for report component 901/);
-  assert.throws(() => readReport({ report: {} }, new Map()), ReportInputError);
-  assert.throws(() => readReport(one, new Map([['901', answer([])]]), 'nonsense locale'), ReportInputError);
-  const many = Array.from({ length: MAX_ROWS + 1 }, () => row([['Synthetic']]));
-  assert.throws(() => readReport(one, new Map([['901', answer([{ type: 3, typeProperty: 'grid', data: { rawData: many } }])]])), /more than 20,000 rows/);
-});
-
-test('a report\'s parameters are described and the request is built without guessing', () => {
-  assert.deepEqual(describeReport(definition, 7), { id: 7, title: 'Synthetic Daily Report', runnable: true,
-    parameters: [{ name: 'Business Dates', kind: 'businessDate', given: '--date' }, { name: 'Locations', kind: 'locations', given: 'all' },
-      { name: 'Revenue Centers', kind: 'revenueCenters', given: 'all' }, { name: 'Day Parts', kind: 'dayParts', given: 'all' }],
-    components: [901, 902, 903, 904, 905, 906, 907].map((id, index) => ({ id, title: definition.report.reportComponents[0].components[index].componentTitle })) });
-  const all = definitionOf([...standard, parameter('4', 'Order Types'), parameter('5', 'Menu Items')]);
-  const plan = planRun(all, 7, '2026-01-31');
-  assert.deepEqual(JSON.parse(plan.body), {
-    businessDateSelection: { selectionLabels: ['Selection1'], selectionSystemTypes: ['Selection1'], selectionValueTypes: [2], selectionDisplay: ['01/31/2026'], selectionValues: [['2026-01-31']] },
-    locationSelection: { locationHid: '', locationIdList: [['All']] },
-    rvcSelection: { revCenterHid: '', revCenterIdList: [['All']], revCenterSelectionName: [['All']], revCenterSelectionText: [['All']] },
-    dayPartSelection: { dayPartsIdList: [['All']], dayPartsSelectionName: [['All']], dayPartsSelectionText: [['All']] },
-    orderTypeSelection: { orderTypeIdList: [['All']], orderTypeSelectionName: [['All']], orderTypeSelectionText: [['All']] },
-    menuItemSelection: { hierarchyValue: '-1', menuItemIdList: [['All']], menuItemSelectionName: [['All']], menuItemSelectionText: [['All']], menuitemFilterType: 'majorGroupID' } });
-  assert.deepEqual(plan.shown, [{ name: 'Business Dates', value: '2026-01-31' }, { name: 'Locations', value: 'All' }, { name: 'Revenue Centers', value: 'All' }, { name: 'Day Parts', value: 'All' },
-    { name: 'Order Types', value: 'All' }, { name: 'Menu Items', value: 'All' }]);
-  assert.deepEqual(planRun(definition, 7, '2026-01-31', iso => `shown ${iso}`).shown[0], { name: 'Business Dates', value: 'shown 2026-01-31' });
-  // Only declared parameters are sent, and a report without a date takes none.
-  const undated = definitionOf([parameter('2', 'Locations')]);
-  assert.deepEqual(JSON.parse(planRun(undated, 7, undefined).body), { locationSelection: { locationHid: '', locationIdList: [['All']] } });
-  assert.throws(() => planRun(undated, 7, '2026-01-31'), error => error.exitCode === 6 && /takes no business date/.test(error.message));
-  assert.throws(() => planRun(definition, 7, undefined), error => error.exitCode === 6 && /needs --date/.test(error.message));
-  for (const [params, reason] of [
-    [[parameter('11', 'Synthetic Custom')], /Synthetic Custom: this kind of parameter is not supported yet/], [[parameter('13', 'Order Channels')], /not supported yet/], [[parameter('99', 'Synthetic New')], /not known to the CLI/],
-    [[parameter('1', 'Business Dates', { isCompareEnabled: '1' })], /compares two selections/], [[parameter('2', 'Locations', { paramSelectionType: 1 })], /one choice only/],
-    [[parameter('3', 'Revenue Centers', { maximumSelection: 5 })], /limits how many/], [[parameter('2', 'Locations', { isRequired: '1' })], /requires a specific choice/],
-    [[parameter('6', 'Day Parts', { isPreSelect: 'true' })], /preselects/], [[parameter('2', 'Locations', { disableSysParam: 'x' })], /user's session/]]) {
-    const refused = definitionOf(params), summary = describeReport(refused, 7);
-    assert.equal(summary.runnable, false); assert.match(summary.reasons.join('; '), reason); assert.equal(summary.parameters[0].given, 'unsupported');
-    assert.throws(() => planRun(refused, 7, '2026-01-31'), error => error.exitCode === 6 && /cannot be run by this CLI yet/.test(error.message) && reason.test(error.message));
-  }
-  const supplemented = definitionOf(standard); supplemented.report.reportComponents[0].supplements = [{}];
-  assert.deepEqual(describeReport(supplemented, 7).reasons, ['it has supplements']);
-  for (const broken of [{}, { report: { reportId: '8' } }, definitionOf(standard, []), definitionOf(standard, [component(1, 'A', ''), component(1, 'B', '')]), definitionOf([parameter('2', 'A'), parameter('2', 'B')])])
-    assert.throws(() => describeReport(broken, 7), error => error.exitCode === 11);
-  assert.equal(businessDate('2026-02-28'), '2026-02-28');
-  for (const bad of ['2026-02-30', '2026-1-1', '31/01/2026', '', '2026-01-31T00:00']) assert.throws(() => businessDate(bad), error => error.exitCode === 6, bad);
-});
-
-test('the catalogue is reduced to what is needed to pick a report', () => {
-  const items = summarizeCatalogue(catalogue);
-  assert.deepEqual(items, [{ id: 8, name: 'Synthetic Tender Report', description: 'Synthetic payments (Inclusive Tax)', category: 'Payments' },
-    { id: 9, name: 'Synthetic Daily Comparison', description: 'Two synthetic periods side by side', category: 'Summary' }, { id: 7, name: 'Synthetic Daily Report', description: 'Synthetic totals', category: 'Summary' }]);
-  assert.deepEqual(findReports(items, 'DAILY').map(item => item.id), [9, 7]); assert.deepEqual(findReports(items, 'inclusive').map(item => item.id), [8]);
-  assert.deepEqual(findReports(items, 'payments').map(item => item.id), [8]); assert.deepEqual(findReports(items, 'zzz'), []);
-  assert.throws(() => summarizeCatalogue({ items: 'private' }), error => error.exitCode === 11);
-});
-
-test('the renderer makes a real PDF: pages, orientation, embedded fonts, the same bytes twice', async () => {
-  const doc = () => readReport(definition, answerMap());
-  const pdf = Buffer.from(await renderReport(doc(), options)), text = pdf.toString('latin1');
-  assert.equal(text.slice(0, 5), '%PDF-'); assert.match(text, /%%EOF\s*$/);
-  const boxes = [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map(match => `${Math.round(match[1])}x${Math.round(match[2])}`);
-  assert.ok(boxes.includes('595x842'), boxes.join()); // contents page, portrait A4
-  assert.ok(boxes.includes('842x595'), boxes.join()); // the 13-column table goes landscape
-  for (const face of ['Roboto-Regular', 'Roboto-Bold']) assert.ok(text.includes(face), face);
-  assert.doesNotMatch(text, /\/Subtype\s*\/Image/); // charts are vector graphics
-  assert.ok(Buffer.from(await renderReport(doc(), options)).equals(pdf));
-  const letter = Buffer.from(await renderReport(doc(), { ...options, page: 'Letter', locale: 'da-DK' })).toString('latin1');
-  assert.match(letter, /\/MediaBox \[0 0 612 792\]/);
-  // A long table runs over many pages.
-  const long = doc(); const table = long.components[3].blocks[0]; table.rows = Array.from({ length: 400 }, () => table.rows).flat();
-  const pages = (Buffer.from(await renderReport(long, options)).toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-  assert.ok(pages > 20, String(pages));
-});
-
-test('reports list and find use a saved catalogue; show describes one report', async t => {
+test('reports list and find use a saved catalogue and mark what the account may not view', async t => {
   const s = await server(t);
   const list = await s.run(['reports', 'list']);
-  assert.equal(list.code, 0, list.stderr); assert.equal(data(list).catalogue.from, 'oracle'); assert.equal(data(list).count, 3);
-  assert.deepEqual(data(list).categories, [{ category: 'Payments', reports: 1 }, { category: 'Summary', reports: 2 }]);
+  assert.equal(list.code, 0, list.stderr); assert.equal(data(list).catalogue.from, 'oracle'); assert.equal(data(list).count, 3); assert.equal(data(list).notAllowed, 1);
+  assert.deepEqual(data(list).categories, [{ category: 'Payments', reports: 1, notAllowed: 1 }, { category: 'Summary', reports: 2 }]);
   const category = await s.run(['reports', 'list', '--category', 'summary']);
   assert.equal(data(category).catalogue.from, 'cache'); assert.equal(data(category).category, 'Summary');
   assert.deepEqual(data(category).reports, [{ id: 9, name: 'Synthetic Daily Comparison', description: 'Two synthetic periods side by side' }, { id: 7, name: 'Synthetic Daily Report', description: 'Synthetic totals' }]);
-  assert.ok(category.stdout.split('\n').includes('      { "id": 7, "name": "Synthetic Daily Report", "description": "Synthetic totals" }'));
   const found = await s.run(['reports', 'find', ' tender ']);
-  assert.deepEqual(data(found).reports, [{ id: 8, name: 'Synthetic Tender Report', description: 'Synthetic payments (Inclusive Tax)', category: 'Payments' }]);
+  assert.deepEqual(data(found).reports, [{ id: 8, name: 'Synthetic Tender Report', description: 'Synthetic payments (Inclusive Tax)', category: 'Payments', allowed: false }]);
   assert.match(found.stderr, /report catalogue from cache, fetched .*--refresh fetches it again/);
   assert.equal((await s.run(['reports', 'list', '--category', 'Nope'])).code, 6); assert.equal((await s.run(['reports', 'find', ' '])).code, 6);
   assert.equal(data(await s.run(['reports', 'find', 'tender', '--dry-run'])).catalogue.from, 'cache');
   assert.deepEqual(s.calls, [`${BASE}/browseReports`]);
   assert.equal(data(await s.run(['reports', 'list', '--refresh'])).catalogue.from, 'oracle'); assert.equal(s.calls.length, 2);
-
-  const show = await s.run(['reports', 'show', '7']);
-  const { components, ...described } = describeReport(definition, 7);
-  assert.equal(show.code, 0, show.stderr); assert.deepEqual(data(show).report, { ...described, parts: components.map(part => part.title) }); assert.equal(data(show).run, 'ra reports run 7 --date <yyyy-MM-dd>');
-  assert.doesNotMatch(show.stdout, /90[1-7]/); // component IDs are Oracle's business, not the caller's
-  assert.ok(show.stdout.split('\n').includes('        { "name": "Locations", "kind": "locations", "given": "all" },'));
-  assert.equal((await s.run(['reports', 'show', '7', '--raw'])).stdout, JSON.stringify(definition));
-  assert.equal((await s.run(['reports', 'show', '404'])).code, 11);
-  for (const bad of ['0', 'x', '7.5', '../7']) assert.equal((await s.run(['reports', 'show', bad])).code, 6);
 });
 
 test('a catalogue the CLI cannot read is not saved', async t => {
@@ -233,73 +69,136 @@ test('a catalogue the CLI cannot read is not saved', async t => {
   assert.equal(s.calls.length, 2);
 });
 
+test('reports show describes one report and gives the command that runs it', async t => {
+  const custom = { searchId: '11', defaultParams: [], isRequired: '1', customizedParams: { label: 'Other Filters', postData: { count: '' }, rawData: [{ groupLabel: 'Count', isPreSelect: 'false', maximumSelection: -1,
+    formFields: [{ name: 'count', label: 'Number of Items', type: 'input', value: '', options: [] }, { name: 'tender', label: 'Tender', type: 'dropdown', value: '', options: [{ label: 'Synthetic Cash', value: '71' }] }] }] } };
+  const compare = definitionOf([dates({ isCompareEnabled: '1', defaultParams: ['Yesterday', 'SameDayLastWeek'] }), parameter('2', 'Locations', { isPreSelect: 'true' }), custom], [component(911, 'Synthetic Compared', ''), component(912, 'Synthetic Stock', '', { isBlocked: '1' })], '9');
+  const s = await server(t, { definitions: { 7: definition, 9: compare, 8: definitionOf([parameter('7', 'Pay Period')], undefined, '8') } });
+  const show = await s.run(['reports', 'show', '7']);
+  assert.equal(show.code, 0, show.stderr);
+  assert.deepEqual(data(show).report, { id: 7, title: 'Synthetic Daily Report', runnable: true, parts: ['Synthetic Totals', 'Synthetic Share', 'Synthetic Hours'],
+    parameters: [{ name: 'Business Dates', kind: 'businessDate', option: '--date', required: true }, { name: 'Locations', kind: 'locations', option: '--location', default: 'all' },
+      { name: 'Revenue Centers', kind: 'revenueCenters', option: '--revenue-center', default: 'all' }, { name: 'Day Parts', kind: 'dayParts', default: 'all' }] });
+  assert.equal(data(show).run, 'ra reports run 7 --date <yyyy-MM-dd>');
+  assert.ok(show.stdout.split('\n').includes('        { "name": "Locations", "kind": "locations", "option": "--location", "default": "all" },'));
+  assert.doesNotMatch(show.stdout, /90[1-3]/); // part IDs are Oracle's business, not the caller's
+  const compared = data(await s.run(['reports', 'show', '9']));
+  assert.equal(compared.run, 'ra reports run 9 --date <yyyy-MM-dd> --date <yyyy-MM-dd> --location <id> --set count=<value> --set tender=<value>');
+  assert.deepEqual(compared.report.partsNotAllowed, ['Synthetic Stock']); assert.deepEqual(compared.report.parts, ['Synthetic Compared']);
+  // Oracle marks the parameter required: every field without a default must be set. Choices are counted here and listed by reports options.
+  assert.deepEqual(compared.report.parameters[2].fields, [{ name: 'count', label: 'Number of Items', type: 'text', required: true }, { name: 'tender', label: 'Tender', type: 'choice', multiple: true, required: true, choices: 1 }]);
+  const refused = data(await s.run(['reports', 'show', '8']));
+  assert.equal(refused.report.runnable, false); assert.equal(refused.run, null); assert.deepEqual(refused.report.reasons, ['Pay Period: choosing a pay period is not supported yet']);
+  assert.equal((await s.run(['reports', 'show', '7', '--raw'])).stdout, JSON.stringify(definition));
+  assert.equal((await s.run(['reports', 'show', '404'])).code, 11);
+  for (const bad of ['0', 'x', '7.5', '../7']) assert.equal((await s.run(['reports', 'show', bad])).code, 6);
+});
+
+test('reports options lists the choices Oracle offers for each option', async t => {
+  const full = definitionOf([...standard, parameter('4', 'Order Types'), parameter('5', 'Menu Items')]);
+  const s = await server(t, { definitions: { 7: full } });
+  const result = await s.run(['reports', 'options', '7']);
+  assert.equal(result.code, 0, result.stderr);
+  const options = Object.fromEntries(data(result).options.map(option => [option.option, option]));
+  assert.deepEqual(Object.keys(options), ['--date', '--location', '--revenue-center', '--order-type', '--major-group', '--family-group', '--menu-item']);
+  assert.deepEqual(options['--date'].presets, [{ name: 'Yesterday', title: 'Yesterday', from: '2026-01-30' }, { name: 'LastMonth', title: 'Last Month', from: '2025-12-01', to: '2025-12-31' }]);
+  assert.deepEqual(options['--location'].choices, [{ id: '11', name: 'Synthetic North' }, { id: '12', name: 'Synthetic South' }]);
+  assert.deepEqual(options['--revenue-center'].choices, [{ id: '21', name: 'Synthetic Bar' }, { id: '22', name: 'Synthetic Æ Café' }]);
+  assert.deepEqual(options['--order-type'].choices.map(choice => choice.id), ['41', '42']); assert.deepEqual(options['--major-group'].choices.map(choice => choice.name), ['Synthetic Food', 'Synthetic Drinks']);
+  assert.equal(options['--menu-item'].choices, 'listed with --menu-items');
+  assert.ok(result.stdout.split('\n').includes('          { "id": "11", "name": "Synthetic North" },'));
+  // Each list is read once; menu items only when asked for.
+  assert.deepEqual(s.calls.map(short), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7', 'majorGroups/7?limit=1000&offset=0', 'familyGroups/7?limit=1000&offset=0']);
+  assert.deepEqual(data(await s.run(['reports', 'options', '7', '--menu-items'])).options.at(-1).choices, [{ id: '61', name: 'Synthetic Soup' }, { id: '62', name: 'Synthetic Bread' }]);
+  assert.equal(s.bodies.length, 0);
+  assert.equal((await s.run(['reports', 'options', '7', '--dry-run'])).code, 0);
+});
+
 test('reports run asks for every part once, saves a PDF and prints only a receipt', async t => {
   const s = await server(t), out = path.join(s.directory, 'synthetic.pdf');
   const result = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', out]);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(s.calls, [`${BASE}/7`, ...[901, 902, 903, 904, 905, 906, 907].map(id => `${BASE}/generate/7/${id}`)]);
-  const expected = planRun(definition, 7, '2026-01-31').body;
-  assert.equal(s.bodies.length, 7); for (const body of s.bodies) assert.equal(body, expected);
+  // "All" needs no list: the definition, then one request per part.
+  assert.deepEqual(s.calls.map(short), ['7', 'generate/7/901', 'generate/7/902', 'generate/7/903']);
+  assert.equal(new Set(s.bodies).size, 1);
+  assert.deepEqual(JSON.parse(s.bodies[0]).businessDateSelection, { selectionLabels: ['2026-01-31'], selectionSystemTypes: ['Selection1'], selectionValueTypes: [2], selectionDisplay: ['01/31/2026'], selectionValues: [['2026-01-31']] });
   const receipt = data(result), pdf = await fs.readFile(out);
   assert.equal(receipt.file, out); assert.equal(receipt.bytes, pdf.length); assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
-  assert.ok(receipt.pages >= 3); assert.equal(receipt.parts, 7); assert.equal(receipt.title, 'Synthetic Daily Report'); assert.equal(receipt.report, 7);
-  assert.deepEqual(receipt.partsWithoutData, ['Synthetic Hours']);
+  assert.ok(receipt.pages >= 2); assert.equal(receipt.parts, 3); assert.equal(receipt.title, 'Synthetic Daily Report'); assert.equal(receipt.report, 7);
+  assert.deepEqual(receipt.partsWithoutData, ['Synthetic Hours']); assert.equal(receipt.partsWithErrors, undefined);
   assert.deepEqual(receipt.parameters, [{ name: 'Business Dates', value: '2026-01-31' }, { name: 'Locations', value: 'All' }, { name: 'Revenue Centers', value: 'All' }, { name: 'Day Parts', value: 'All' }]);
   // The report's figures go into the PDF only, never to the terminal.
-  for (const stream of [result.stdout, result.stderr]) assert.doesNotMatch(stream, /987|1,474|Synthetic Net|Synthetic Gross/);
-  assert.match(result.stderr, /\[ra reports run\] 7 of 7 parts received/);
-  assert.equal((await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', out, '--quiet'])).code, 6); // would replace the file
+  for (const stream of [result.stdout, result.stderr]) assert.doesNotMatch(stream, /987|Synthetic Net|700/);
+  assert.match(result.stderr, /\[ra reports run\] 3 of 3 parts received/);
 
   // An existing file stops the command after the definition and before anything is run.
   const calls = s.calls.length;
   const again = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', out]);
   assert.equal(again.code, 6); assert.match(again.stderr, /exists; nothing was run/); assert.equal(s.calls.length, calls + 1);
   const forced = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', out, '--force', '--locale', 'da-DK', '--page', 'letter']);
-  assert.equal(forced.code, 0, forced.stderr); assert.equal(data(forced).parameters[0].value, '31.1.2026');
+  assert.equal(forced.code, 0, forced.stderr); assert.equal(data(forced).parameters[0].value, '31.01.2026');
 });
 
-test('reports run saves to the current folder under the report\'s name by default', async t => {
+test('reports run with choices: the lists are read, the IDs checked, and the names shown', async t => {
+  const s = await server(t), out = path.join(s.directory, 'chosen.pdf');
+  const result = await s.run(['reports', 'run', '7', '--date', 'last-month', '--location', '12', '--revenue-center', '22,21', '--out', out, '--quiet']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(s.calls.map(short).slice(0, 4), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7']);
+  const body = JSON.parse(s.bodies[0]);
+  assert.deepEqual(body.businessDateSelection.selectionSystemTypes, ['LastMonth']); assert.deepEqual(body.businessDateSelection.selectionValueTypes, [3]);
+  assert.deepEqual(body.locationSelection, { locationHid: 6, locationIdList: [[12]] }); assert.deepEqual(body.rvcSelection.revCenterIdList, [['22', '21']]);
+  assert.deepEqual(data(result).parameters.slice(0, 3), [{ name: 'Business Dates', value: 'Last Month (2025-12-01 - 2025-12-31)' }, { name: 'Locations', value: 'Synthetic South' }, { name: 'Revenue Centers', value: 'Synthetic Æ Café, Synthetic Bar' }]);
+  // An ID Oracle does not list, or an option the report does not take, stops before anything is run.
+  const sent = s.bodies.length;
+  for (const [args, pattern] of [[['--location', '99'], /--location 99 is not one of the locations/], [['--order-type', '41'], /it does not take --order-type/], [['--date', '2026-01-30'], /give --date once/]]) {
+    const refused = await s.run(['reports', 'run', '7', '--date', '2026-01-31', ...args, '--out', path.join(s.directory, 'refused.pdf')]);
+    assert.equal(refused.code, 6); assert.match(refused.stderr, pattern); assert.match(refused.stderr, /ra reports options 7 for the choices/);
+  }
+  assert.equal(s.bodies.length, sent); assert.equal(await exists(path.join(s.directory, 'refused.pdf')), false);
+});
+
+test('reports run saves to the current folder under the report\'s name and dates by default', async t => {
   const s = await server(t);
-  const child = spawn(process.execPath, [path.resolve('tests/cli-runner.mjs'), s.directory, 'reports', 'run', '7', '--date', '2026-01-31', '--quiet'], { cwd: s.directory });
+  const child = spawn(process.execPath, [path.resolve('tests/cli-runner.mjs'), s.directory, 'reports', 'run', '7', '--date', '2026-01-01..2026-01-31', '--quiet'], { cwd: s.directory });
   const out = []; child.stdout.on('data', chunk => out.push(chunk));
   assert.equal(await new Promise(resolve => child.on('close', resolve)), 0);
-  const file = path.join(s.directory, 'synthetic-daily-report-2026-01-31.pdf');
+  const file = path.join(s.directory, 'synthetic-daily-report-2026-01-01_2026-01-31.pdf');
   assert.equal(await fs.realpath(JSON.parse(Buffer.concat(out).toString()).data.file), await fs.realpath(file));
 });
 
 test('a failed part stops the run: Oracle\'s answer unchanged, no PDF, no retry', async t => {
   for (const [reply, code, stdout] of [[{ status: 500, body: '{"code":"SYNTHETIC_FAILED"}' }, 11, '{"code":"SYNTHETIC_FAILED"}'], [{ status: 401, body: 'denied' }, 9, 'denied'], [{ body: 'not json' }, 11, '']]) {
-    const s = await server(t, { component: id => id === '903' ? reply : undefined }), out = path.join(s.directory, 'failed.pdf');
+    const s = await server(t, { part: id => id === '902' ? reply : undefined }), out = path.join(s.directory, 'failed.pdf');
     const result = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', out]);
     assert.equal(result.code, code); assert.equal(result.stdout, stdout); assert.equal(await exists(out), false);
-    assert.deepEqual(s.calls, [`${BASE}/7`, `${BASE}/generate/7/901`, `${BASE}/generate/7/902`, `${BASE}/generate/7/903`]);
-    assert.match(result.stderr, reply.status ? /part 3 of 7 \(Synthetic Share\) failed; Oracle's answer is printed unchanged\. No PDF was saved and nothing was run again/ : /part 3 of 7 \(Synthetic Share\) is not JSON; no PDF was saved/);
+    assert.deepEqual(s.calls.map(short), ['7', 'generate/7/901', 'generate/7/902']);
+    assert.match(result.stderr, reply.status ? /part 2 of 3 \(Synthetic Share\) failed; Oracle's answer is printed unchanged\. No PDF was saved and nothing was run again/ : /part 2 of 3 \(Synthetic Share\) is not JSON; no PDF was saved/);
   }
 });
 
-test('a report that needs more than the CLI can supply is refused before anything is run', async t => {
-  const s = await server(t, { definitions: { 7: definition, 8: definitionOf([...standard, parameter('11', 'Synthetic Custom')], undefined, '8'), 9: definitionOf([parameter('2', 'Locations')], undefined, '9') } });
-  const out = path.join(s.directory, 'refused.pdf');
-  const refused = await s.run(['reports', 'run', '8', '--date', '2026-01-31', '--out', out]);
-  assert.equal(refused.code, 6); assert.match(refused.stderr, /Report 8 \(Synthetic Daily Report\) cannot be run by this CLI yet: Synthetic Custom: this kind of parameter is not supported yet/);
-  assert.match(refused.stderr, /Run ra reports show 8/);
-  assert.equal((await s.run(['reports', 'run', '7', '--out', out])).code, 6); // needs --date
-  assert.equal((await s.run(['reports', 'run', '9', '--date', '2026-01-31', '--out', out])).code, 6); // takes no date
-  assert.equal((await s.run(['reports', 'run', '404', '--date', '2026-01-31', '--out', out])).code, 11);
-  assert.equal(s.bodies.length, 0); assert.equal(await exists(out), false);
-  assert.equal(data(await s.run(['reports', 'show', '8'])).report.runnable, false); assert.equal(data(await s.run(['reports', 'show', '8'])).run, null);
-  // Without a date parameter the report runs without --date and the file name has no date.
-  assert.equal((await s.run(['reports', 'run', '9', '--out', out])).code, 0);
+test('an error Oracle reports inside a part, and parts the account may not view, are named in the receipt', async t => {
+  const custom = { searchId: '11', defaultParams: [], isRequired: '0', customizedParams: { label: 'Other Filters', postData: { groupby: '' }, rawData: [{ groupLabel: 'G', isPreSelect: 'false', maximumSelection: -1,
+    formFields: [{ name: 'groupby', label: 'Group by', type: 'dropdown', value: '', isMultiSelect: false, options: [{ label: 'Date', value: 'date' }] }] }] } };
+  const mixed = definitionOf([dates(), custom], [component(901, 'Synthetic Totals', 'oj-sm-6'), component(902, 'Synthetic Share', 'oj-sm-6'), component(904, 'Synthetic Stock', 'oj-sm-12', { isBlocked: '1' })]);
+  const s = await server(t, { definitions: { 7: mixed }, part: id => id === '902' ? { body: '{"reportMsg":"Database Query Error","code":"QE019"}' } : undefined });
+  const result = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--out', path.join(s.directory, 'mixed.pdf'), '--quiet']);
+  assert.equal(result.code, 0, result.stderr);
+  const receipt = data(result);
+  assert.equal(receipt.parts, 2); assert.deepEqual(receipt.partsWithErrors, [{ part: 'Synthetic Share', message: 'Database Query Error (QE019)' }]);
+  assert.deepEqual(receipt.partsNotAllowed, ['Synthetic Stock']); assert.equal(receipt.partsWithoutData, undefined);
+  assert.match(receipt.hint, /these fields of the report were left unset: groupby/);
+  assert.deepEqual(s.calls.map(short), ['7', 'generate/7/901', 'generate/7/902']); // the blocked part is not run
+  assert.deepEqual(JSON.parse(s.bodies[0]).customizedParamSelection, { groupby: '' });
 });
 
 test('reports run checks its arguments offline, and a dry run sends nothing', async t => {
   const s = await server(t);
-  for (const bad of [['--date', '2026-02-30'], ['--date', '31-01-2026'], ['--date', '2026-01-31', '--page', 'a3'], ['--date', '2026-01-31', '--locale', 'not a locale']])
+  for (const bad of [['--date', '2026-02-30'], ['--date', '2026-01-31..2026-01-01'], ['--date', '2026-01-31', '--page', 'a3'], ['--date', '2026-01-31', '--locale', 'not a locale']])
     assert.equal((await s.run(['reports', 'run', '7', ...bad])).code, 6, bad.join(' '));
   assert.equal((await s.run(['reports', 'run', 'x', '--date', '2026-01-31'])).code, 6);
   const dry = await s.run(['reports', 'run', '7', '--date', '2026-01-31', '--dry-run']);
   assert.equal(dry.code, 0); assert.equal(data(dry).networkSent, false);
-  assert.deepEqual(data(dry).requests.map(request => [request.method, new URL(request.url).pathname]), [['GET', `${BASE}/7`], ['POST', `${BASE}/generate/7/%3Ccomponent%20id%3E`]]);
+  assert.deepEqual(data(dry).requests.map(request => [request.method, new URL(request.url).pathname]), [['GET', `${BASE}/7`], ['POST', `${BASE}/generate/7/%3Cpart%20id%3E`]]);
   for (const args of [['reports', 'list', '--dry-run'], ['reports', 'show', '7', '--dry-run']]) assert.equal((await s.run(args)).code, 0);
   assert.equal(s.calls.length, 0);
 });

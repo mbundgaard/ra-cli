@@ -1,10 +1,11 @@
 // Charts as SVG text, which pdfmake draws as vector graphics. Texts stay real text:
 // pdfmake hands SVG text to the embedded fonts by family name. pdfmake has no chart
 // support of its own, so every kind of chart the portal shows is drawn here by hand.
-import { formatValue, numberLocale, type ChartPoint } from './report-model.js';
+import { formatValue, numberLocale, type ChartPoint, type GroupedChartBlock, type Reference, type ScatterBlock } from './report-model.js';
 
-export const PALETTE = ['#3b6fb6', '#e0803a', '#5a9e6f', '#b85c8e', '#8c7ab8', '#c9a227', '#4aa3a8', '#c7574f', '#7d8b99', '#9c6b3f'];
-const INK = '#30343b', SOFT = '#6b7280', RULE = '#d5d9de';
+export const PALETTE = ['#3b6fb6', '#e0803a', '#5a9e6f', '#b85c8e', '#8c7ab8', '#c9a227', '#4aa3a8', '#c7574f', '#7d8b99', '#9c6b3f', '#2f4b7c', '#a8c256'];
+const INK = '#30343b', SOFT = '#6b7280', RULE = '#d5d9de', MARK = '#b4372f';
+const SIZE = 7;
 /** Text width in points, supplied by the renderer, which holds the fonts. */
 export type Measure = (text: string, size: number) => number;
 
@@ -18,6 +19,8 @@ function clip(text: string, size: number, room: number, measure: Measure): strin
 }
 const svg = (width: number, height: number, body: string[]): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${round(height)}" viewBox="0 0 ${round(width)} ${round(height)}" font-family="Roboto">${body.join('')}</svg>`;
+const label = (x: number, y: number, value: string, anchor: 'start' | 'middle' | 'end' = 'start', fill = INK): string =>
+  `<text x="${round(x)}" y="${round(y)}" font-size="${SIZE}" fill="${fill}" text-anchor="${anchor}">${escape(value)}</text>`;
 
 /** The pie alone; the legend is ordinary text beside or under it. Slices are the positive values. */
 export function pieSvg(points: ChartPoint[], diameter: number): string {
@@ -37,50 +40,128 @@ export function pieSvg(points: ChartPoint[], diameter: number): string {
   return svg(diameter, diameter, body);
 }
 
-function axisSteps(low: number, high: number): { from: number; to: number; step: number } {
+interface Axis { from: number; to: number; ticks: number[]; figure(value: number): string }
+// A value axis in round steps that always includes zero. Its figures follow the data
+// type and the locale, with as many decimals as the step needs.
+function axisFor(values: number[], dataType: string, locale: string): Axis {
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
   const span = high - low || Math.abs(high) || 1, rough = span / 5, power = 10 ** Math.floor(Math.log10(rough)), unit = rough / power;
-  const step = (unit < 1.5 ? 1 : unit < 3 ? 2 : unit < 7 ? 5 : 10) * power;
-  return { from: Math.floor(low / step + 1e-9) * step, to: Math.ceil(high / step - 1e-9) * step, step };
-}
-
-export interface BarOptions { width: number; height: number; dataType: string; locale: string; valueTitle?: string; categoryTitle?: string }
-/** One bar per point on a value axis that always includes zero; negative values hang below the zero line. */
-export function barSvg(points: ChartPoint[], options: BarOptions, measure: Measure): string {
-  const { width, height, dataType, locale, valueTitle, categoryTitle } = options;
-  const size = 7, body: string[] = [];
-  const axis = axisSteps(Math.min(0, ...points.map(point => point.value)), Math.max(0, ...points.map(point => point.value)));
-  // Axis figures follow the chart's data type and the locale, with as many decimals as the step needs.
-  const scale = dataType === 'percent' ? 100 : 1, step = axis.step * scale;
-  const decimals = step >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(step)));
+  // Counts are whole: their axis never steps by less than one.
+  const step = Math.max((unit < 1.5 ? 1 : unit < 3 ? 2 : unit < 7 ? 5 : 10) * power, dataType === 'integer' ? 1 : 0);
+  const from = Math.floor(low / step + 1e-9) * step, to = Math.max(Math.ceil(high / step - 1e-9) * step, from + step);
+  const shown = step * (dataType === 'percent' ? 100 : 1), decimals = shown >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(shown)));
   const number = new Intl.NumberFormat(numberLocale(locale), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const figure = (value: number): string => ['currency', 'numeric', 'integer'].includes(dataType) ? number.format(value) : dataType === 'percent' ? `${number.format(value * 100)}%`
     : formatValue(String(value), dataType, -1, false, false, locale);
   const ticks: number[] = [];
-  for (let value = axis.from; value <= axis.to + axis.step / 2; value += axis.step) ticks.push(Math.abs(value) < axis.step / 1e6 ? 0 : value);
-  const left = (valueTitle ? 12 : 0) + Math.max(...ticks.map(tick => measure(figure(tick), size))) + 8, right = 6, top = 12;
-  const slot = (width - left - right) / points.length, barWidth = Math.min(slot * 0.62, 46);
-  // Names go flat when they fit their slot, otherwise slanted; the room below the axis follows the longest.
-  const longest = Math.max(...points.map(point => measure(point.name, size)));
-  const slanted = longest > slot - 4, nameRoom = slanted ? Math.min(longest, 70) * Math.SQRT1_2 + size : size + 4;
-  const showValues = points.every(point => measure(point.text, size) <= slot - 2);
-  // A value printed under a negative bar needs a line of its own above the names.
-  const under = showValues && points.some(point => point.value < 0) ? size + 2 : 0;
-  const bottom = under + nameRoom + 4 + (categoryTitle ? size + 5 : 0);
-  const plot = height - top - bottom, y = (value: number) => top + plot * (axis.to - value) / (axis.to - axis.from || 1);
-  for (const tick of ticks) {
+  for (let value = from; value <= to + step / 2; value += step) ticks.push(Math.abs(value) < step / 1e6 ? 0 : value);
+  return { from, to, ticks, figure };
+}
+
+export interface ChartOptions { width: number; height: number; dataType: string; locale: string; valueTitle?: string; categoryTitle?: string; reference?: Reference }
+interface Frame { left: number; right: number; top: number; plot: number; y(value: number): number }
+// The value axis, its grid lines and titles, and a reference line; returns where the bars go.
+function frame(body: string[], axis: Axis, options: ChartOptions, top: number, bottom: number, measure: Measure): Frame {
+  const { width, height, valueTitle, categoryTitle, reference } = options;
+  const left = (valueTitle ? 12 : 0) + Math.max(...axis.ticks.map(tick => measure(axis.figure(tick), SIZE))) + 8, right = 6;
+  const below = bottom + (categoryTitle ? SIZE + 5 : 0), plot = Math.max(height - top - below, 20);
+  const y = (value: number) => top + plot * (axis.to - value) / (axis.to - axis.from || 1);
+  for (const tick of axis.ticks) {
     body.push(`<line x1="${round(left)}" y1="${round(y(tick))}" x2="${round(width - right)}" y2="${round(y(tick))}" stroke="${tick === 0 ? SOFT : RULE}" stroke-width="${tick === 0 ? 0.6 : 0.4}"/>`);
-    body.push(`<text x="${round(left - 4)}" y="${round(y(tick) + size * 0.35)}" font-size="${size}" fill="${SOFT}" text-anchor="end">${escape(figure(tick))}</text>`);
+    body.push(label(left - 4, y(tick) + SIZE * 0.35, axis.figure(tick), 'end', SOFT));
   }
-  body.push(`<line x1="${round(left)}" y1="${top}" x2="${round(left)}" y2="${round(top + plot)}" stroke="${SOFT}" stroke-width="0.6"/>`);
-  points.forEach((point, index) => {
-    const middle = left + slot * (index + 0.5), from = y(Math.max(point.value, 0)), to = y(Math.min(point.value, 0));
-    body.push(`<rect x="${round(middle - barWidth / 2)}" y="${round(from)}" width="${round(barWidth)}" height="${round(Math.max(to - from, 0.3))}" fill="${PALETTE[0]}"/>`);
-    if (showValues) body.push(`<text x="${round(middle)}" y="${round(point.value < 0 ? to + size + 1 : from - 2.5)}" font-size="${size}" fill="${INK}" text-anchor="middle">${escape(point.text)}</text>`);
-    const baseline = top + plot + under + size + 3;
-    if (slanted) body.push(`<text transform="translate(${round(middle + 2)} ${round(baseline - 2)}) rotate(-45)" font-size="${size}" fill="${INK}" text-anchor="end">${escape(clip(point.name, size, 70, measure))}</text>`);
-    else body.push(`<text x="${round(middle)}" y="${round(baseline)}" font-size="${size}" fill="${INK}" text-anchor="middle">${escape(point.name)}</text>`);
+  body.push(`<line x1="${round(left)}" y1="${round(top)}" x2="${round(left)}" y2="${round(top + plot)}" stroke="${SOFT}" stroke-width="0.6"/>`);
+  if (valueTitle) body.push(`<text transform="translate(${SIZE + 1} ${round(top + plot / 2)}) rotate(-90)" font-size="${SIZE}" fill="${SOFT}" text-anchor="middle">${escape(clip(valueTitle, SIZE, plot, measure))}</text>`);
+  if (categoryTitle) body.push(label(left + (width - left - right) / 2, height - 3, clip(categoryTitle, SIZE, width - left - right, measure), 'middle', SOFT));
+  if (reference) {
+    body.push(`<line x1="${round(left)}" y1="${round(y(reference.value))}" x2="${round(width - right)}" y2="${round(y(reference.value))}" stroke="${MARK}" stroke-width="0.8" stroke-dasharray="3 2"/>`);
+    body.push(label(width - right, top - 3, clip(reference.text, SIZE, width - left - right, measure), 'end', MARK));
+  }
+  return { left, right, top, plot, y };
+}
+// Names under the bars: flat when they fit their slot, otherwise slanted.
+function names(body: string[], labels: string[], slot: number, left: number, baseline: number, measure: Measure): void {
+  const slanted = labels.some(name => measure(name, SIZE) > slot - 4);
+  labels.forEach((name, index) => {
+    const middle = left + slot * (index + 0.5);
+    if (slanted) body.push(`<text transform="translate(${round(middle + 2)} ${round(baseline - 2)}) rotate(-45)" font-size="${SIZE}" fill="${INK}" text-anchor="end">${escape(clip(name, SIZE, 70, measure))}</text>`);
+    else body.push(label(middle, baseline, name, 'middle'));
   });
-  if (valueTitle) body.push(`<text transform="translate(${size + 1} ${round(top + plot / 2)}) rotate(-90)" font-size="${size}" fill="${SOFT}" text-anchor="middle">${escape(clip(valueTitle, size, plot, measure))}</text>`);
-  if (categoryTitle) body.push(`<text x="${round(left + (width - left - right) / 2)}" y="${round(height - 3)}" font-size="${size}" fill="${SOFT}" text-anchor="middle">${escape(clip(categoryTitle, size, width - left - right, measure))}</text>`);
+}
+const nameRoom = (labels: string[], slot: number, measure: Measure): number => {
+  const longest = Math.max(0, ...labels.map(name => measure(name, SIZE)));
+  return longest > slot - 4 ? Math.min(longest, 70) * Math.SQRT1_2 + SIZE : SIZE + 4;
+};
+// A legend of coloured squares, wrapped to the width; returns its height.
+function legend(body: string[], entries: string[], width: number, measure: Measure): number {
+  let x = 0, y = 0;
+  entries.forEach((entry, index) => {
+    const shown = clip(entry, SIZE, Math.min(width - 12, 160), measure), needed = 12 + measure(shown, SIZE) + 10;
+    if (x > 0 && x + needed > width) { x = 0; y += SIZE + 4; }
+    body.push(`<rect x="${round(x)}" y="${round(y + 1)}" width="6" height="6" fill="${PALETTE[index % PALETTE.length]}"/>`, label(x + 9, y + SIZE, shown));
+    x += needed;
+  });
+  return entries.length ? y + SIZE + 6 : 0;
+}
+
+/** One bar per point; negative values hang below the zero line. */
+export function barSvg(points: ChartPoint[], options: ChartOptions, measure: Measure): string {
+  const body: string[] = [], { width, reference } = options;
+  const axis = axisFor([...points.map(point => point.value), ...(reference ? [reference.value] : [])], options.dataType, options.locale);
+  const widest = (options.valueTitle ? 12 : 0) + Math.max(...axis.ticks.map(tick => measure(axis.figure(tick), SIZE))) + 8;
+  const slot = (width - widest - 6) / points.length, barWidth = Math.min(slot * 0.62, 46);
+  const showValues = points.every(point => measure(point.text, SIZE) <= slot - 2);
+  // A value printed under a negative bar needs a line of its own above the names.
+  const under = showValues && points.some(point => point.value < 0) ? SIZE + 2 : 0;
+  const area = frame(body, axis, options, 12, under + nameRoom(points.map(point => point.name), slot, measure) + 4, measure);
+  points.forEach((point, index) => {
+    const middle = area.left + slot * (index + 0.5), from = area.y(Math.max(point.value, 0)), to = area.y(Math.min(point.value, 0));
+    body.push(`<rect x="${round(middle - barWidth / 2)}" y="${round(from)}" width="${round(barWidth)}" height="${round(Math.max(to - from, 0.3))}" fill="${PALETTE[0]}"/>`);
+    if (showValues) body.push(label(middle, point.value < 0 ? to + SIZE + 1 : from - 2.5, point.text, 'middle'));
+  });
+  names(body, points.map(point => point.name), slot, area.left, area.top + area.plot + under + SIZE + 3, measure);
+  return svg(width, options.height, body);
+}
+
+/** Bars side by side: one group per place on the axis, one colour per series, with a legend above. */
+export function groupedBarSvg(block: GroupedChartBlock, options: ChartOptions, measure: Measure): string {
+  const body: string[] = [], { width, reference } = options, count = block.series.length;
+  const values = block.groups.flatMap(group => group.values.flatMap(value => value ? [value.value] : []));
+  const axis = axisFor([...values, ...(reference ? [reference.value] : [])], options.dataType, options.locale);
+  const key: string[] = [], keyHeight = legend(key, block.series, width, measure);
+  body.push(...key);
+  const widest = (options.valueTitle ? 12 : 0) + Math.max(...axis.ticks.map(tick => measure(axis.figure(tick), SIZE))) + 8;
+  const slot = (width - widest - 6) / block.groups.length, barWidth = Math.min(slot * 0.8 / count, 24);
+  const labels = block.groups.map(group => group.name);
+  const area = frame(body, axis, options, keyHeight + 12, nameRoom(labels, slot, measure) + 4, measure);
+  block.groups.forEach((group, index) => {
+    const start = area.left + slot * (index + 0.5) - barWidth * count / 2;
+    group.values.forEach((value, position) => {
+      if (!value) return;
+      const from = area.y(Math.max(value.value, 0)), to = area.y(Math.min(value.value, 0));
+      body.push(`<rect x="${round(start + barWidth * position)}" y="${round(from)}" width="${round(Math.max(barWidth - 0.6, 0.6))}" height="${round(Math.max(to - from, 0.3))}" fill="${PALETTE[position % PALETTE.length]}"/>`);
+    });
+  });
+  names(body, labels, slot, area.left, area.top + area.plot + SIZE + 3, measure);
+  return svg(width, options.height, body);
+}
+
+/** Points on two value axes. With few series each has a colour and a legend; with many, the points are one colour. */
+export function scatterSvg(block: ScatterBlock, options: { width: number; height: number; locale: string }, measure: Measure): string {
+  const body: string[] = [], { width, height } = options, coloured = block.series.length <= PALETTE.length;
+  const key: string[] = [], keyHeight = coloured ? legend(key, block.series, width, measure) : 0;
+  body.push(...key);
+  const yAxis = axisFor(block.points.map(point => point.y), block.yType, options.locale), xAxis = axisFor(block.points.map(point => point.x), block.xType, options.locale);
+  const area = frame(body, yAxis, { width, height, dataType: block.yType, locale: options.locale, ...(block.yTitle ? { valueTitle: block.yTitle } : {}), ...(block.xTitle ? { categoryTitle: block.xTitle } : {}) }, keyHeight + 8, SIZE + 6, measure);
+  const room = width - area.left - area.right, x = (value: number) => area.left + room * (value - xAxis.from) / (xAxis.to - xAxis.from || 1);
+  // Every other figure on the value axis below when they would run into each other.
+  const widest = Math.max(...xAxis.ticks.map(tick => measure(xAxis.figure(tick), SIZE))), every = widest + 6 > room / xAxis.ticks.length ? 2 : 1;
+  xAxis.ticks.forEach((tick, index) => {
+    body.push(`<line x1="${round(x(tick))}" y1="${round(area.top + area.plot)}" x2="${round(x(tick))}" y2="${round(area.top + area.plot + 2.5)}" stroke="${SOFT}" stroke-width="0.5"/>`);
+    if (index % every === 0) body.push(label(x(tick), area.top + area.plot + SIZE + 3, xAxis.figure(tick), index === 0 ? 'start' : 'middle', SOFT));
+  });
+  if (xAxis.from < 0) body.push(`<line x1="${round(x(0))}" y1="${round(area.top)}" x2="${round(x(0))}" y2="${round(area.top + area.plot)}" stroke="${SOFT}" stroke-width="0.4"/>`);
+  for (const point of block.points)
+    body.push(`<circle cx="${round(x(point.x))}" cy="${round(area.y(point.y))}" r="2.4" fill="${PALETTE[coloured ? point.series % PALETTE.length : 0]}" fill-opacity="0.8"/>`);
   return svg(width, height, body);
 }

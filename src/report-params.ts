@@ -1,103 +1,166 @@
 // What a report takes as parameters, and the request body that runs it.
 //
 // A report declares its parameters in its definition (`searchParams`). Each has a kind
-// (`searchId`) with its own object in the request body. What is supported today is the
-// set that has been seen to work: one explicit business date, and "all" for locations,
-// revenue centres, order types, menu items and day parts. Anything else is refused with
-// the reason, never guessed and never sent with fewer fields. See docs/REPORTS-NOTES.md.
+// (`searchId`) with its own object in the request body. Every form built here has been
+// sent to Oracle and seen to work; what has not is refused with the reason, never
+// guessed. A choice the caller makes by ID is checked against Oracle's own list first,
+// because Oracle answers an unknown ID as if nothing had been chosen.
+// See docs/REPORTS-NOTES.md for the evidence behind each rule.
 import { CliError, Exit } from './output.js';
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined;
+const ALL = 'All';
 
-// searchId -> the parameter. `object` is its name in the request body.
-const KINDS: Record<string, { kind: string; label: string; object: string; all?: () => Json }> = {
-  '1': { kind: 'businessDate', label: 'Business Dates', object: 'businessDateSelection' },
-  '2': { kind: 'locations', label: 'Locations', object: 'locationSelection', all: () => ({ locationHid: '', locationIdList: [['All']] }) },
-  '3': { kind: 'revenueCenters', label: 'Revenue Centers', object: 'rvcSelection', all: () => ({ revCenterHid: '', revCenterIdList: [['All']], revCenterSelectionName: [['All']], revCenterSelectionText: [['All']] }) },
-  '4': { kind: 'orderTypes', label: 'Order Types', object: 'orderTypeSelection', all: () => ({ orderTypeIdList: [['All']], orderTypeSelectionName: [['All']], orderTypeSelectionText: [['All']] }) },
-  '5': { kind: 'menuItems', label: 'Menu Items', object: 'menuItemSelection', all: () => ({ hierarchyValue: '-1', menuItemIdList: [['All']], menuItemSelectionName: [['All']], menuItemSelectionText: [['All']], menuitemFilterType: 'majorGroupID' }) },
-  '6': { kind: 'dayParts', label: 'Day Parts', object: 'dayPartSelection', all: () => ({ dayPartsIdList: [['All']], dayPartsSelectionName: [['All']], dayPartsSelectionText: [['All']] }) },
-  '7': { kind: 'payPeriod', label: 'Pay Period', object: 'payPeriodSelection' },
-  '8': { kind: 'event', label: 'Event', object: 'eventSelection' },
-  '9': { kind: 'eventType', label: 'Event Type', object: 'eventTypeSelection' },
-  '10': { kind: 'eventSubType', label: 'Event Sub-Type', object: 'eventSubTypeSelection' },
-  '11': { kind: 'reportSpecific', label: 'Report-specific', object: 'customizedParamSelection' },
-  '13': { kind: 'orderChannels', label: 'Order Channels', object: 'orderChannelSelection' },
-};
+// ---- What a report declares ------------------------------------------------------------
 
+export type ParameterKind = 'businessDate' | 'locations' | 'revenueCenters' | 'orderTypes' | 'menuItems' | 'dayParts' | 'custom' | 'payPeriod' | 'other';
+export interface CustomField {
+  name: string; label: string;
+  /** `choice`: one of Oracle's listed values. `text`: free text. */
+  type: 'choice' | 'text';
+  /** Several choices may be given, separated by commas. */
+  multiple?: true;
+  /** A value must be given: there is no default. */
+  required?: true;
+  /** What applies when the field is not set. */
+  default?: string;
+  choices?: { value: string; label: string }[];
+}
 export interface ReportParameter {
-  name: string; kind: string;
-  /** How the caller supplies it: `--date <yyyy-MM-dd>`, or `all` when every choice is always included. */
-  given: '--date' | 'all' | 'unsupported';
-  /** Why the parameter cannot be supplied today. Present when `given` is `unsupported`. */
+  name: string; kind: ParameterKind;
+  /** The option of `ra reports run` that supplies it. Absent when nothing can be chosen. */
+  option?: string;
+  /** The option must be given. */
+  required?: true;
+  /** What applies when the option is left out. */
+  default?: 'all';
+  /** The report compares this many selections: the option is given this many times. */
+  selections?: number;
+  /** One choice per selection: one date, one location. */
+  single?: true;
+  /** A date selection may cover at most this many days. Oracle states the limit as the days after the first; this is one more. */
+  maxDays?: number;
+  /** At most this many choices per selection. */
+  maxChoices?: number;
+  /** The fields of a report-specific parameter, set with `--set name=value`. */
+  fields?: CustomField[];
+  /** False when the CLI cannot supply this parameter; `reason` says why. */
+  supported?: false;
   reason?: string;
 }
+/** One part of a report. `width` is its width on Oracle's 12-column screen grid. */
+export interface ReportPart { id: number; title: string; width: number; /** The signed-in account may not view it; it is not run. */ blocked?: true }
 export interface ReportSummary {
   id: number; title: string;
   parameters: ReportParameter[];
-  components: { id: number; title: string }[];
-  /** True when `ra reports run` can run this report today. */
+  /** The report's parts in order, then its supplements: further parts the portal shows below them. */
+  components: ReportPart[];
+  /** True when `ra reports run` can run this report. */
   runnable: boolean;
   /** Why not, when `runnable` is false. */
   reasons?: string[];
 }
-interface Declared { searchId: string; parameter: ReportParameter }
+interface Declared { searchId: string; parameter: ReportParameter; mustChoose: boolean; fieldsRaw?: { postData: Record<string, string> } }
 interface Parsed { summary: ReportSummary; declared: Declared[] }
 
+const OPTIONS: Record<string, { kind: ParameterKind; label: string; option?: string }> = {
+  '1': { kind: 'businessDate', label: 'Business Dates', option: '--date' },
+  '2': { kind: 'locations', label: 'Locations', option: '--location' },
+  '3': { kind: 'revenueCenters', label: 'Revenue Centers', option: '--revenue-center' },
+  '4': { kind: 'orderTypes', label: 'Order Types', option: '--order-type' },
+  '5': { kind: 'menuItems', label: 'Menu Items', option: '--major-group, --family-group or --menu-item' },
+  '6': { kind: 'dayParts', label: 'Day Parts' },
+  '7': { kind: 'payPeriod', label: 'Pay Period' },
+  '11': { kind: 'custom', label: 'Other Filters', option: '--set' },
+};
+
 function unsupported(message: string): never { throw new CliError(Exit.api, `Oracle's report definition is not in a form this CLI understands: ${message}`, 'ra reports show <id> --raw prints the definition verbatim.'); }
+
+function customFields(entry: Json): { fields: CustomField[]; postData: Record<string, string> } | undefined {
+  const custom = entry.customizedParams;
+  if (!isObject(custom) || !Array.isArray(custom.rawData)) return undefined;
+  const postData: Record<string, string> = {};
+  for (const [name, value] of Object.entries(isObject(custom.postData) ? custom.postData : {})) { const string = text(value); if (string === undefined) return undefined; postData[name] = string; }
+  const fields: CustomField[] = [], required = text(entry.isRequired) === '1';
+  for (const group of custom.rawData) {
+    if (!isObject(group) || !Array.isArray(group.formFields)) return undefined;
+    for (const field of group.formFields) {
+      if (!isObject(field)) return undefined;
+      const name = text(field.name), type = text(field.type);
+      if (!name || (type !== 'dropdown' && type !== 'input') || fields.some(known => known.name === name)) return undefined;
+      const fallback = postData[name] ?? text(field.value) ?? '';
+      const choices = type === 'dropdown' && Array.isArray(field.options) ? field.options.filter(isObject).map(option => ({ value: text(option.value) ?? '', label: (text(option.label) ?? '').trim() })).filter(option => option.value !== '') : undefined;
+      const must = fallback === '' && (required || text(group.isPreSelect) === 'true');
+      fields.push({ name, label: (text(field.label) ?? name).trim(), type: type === 'dropdown' ? 'choice' : 'text',
+        ...(type === 'dropdown' && field.isMultiSelect !== false ? { multiple: true as const } : {}), ...(must ? { required: true as const } : {}), ...(fallback !== '' ? { default: fallback } : {}), ...(choices ? { choices } : {}) });
+      if (!(name in postData)) postData[name] = fallback;
+    }
+  }
+  return { fields, postData };
+}
 
 function parse(definition: unknown, id: number): Parsed {
   const report = isObject(definition) && isObject(definition.report) ? definition.report : undefined;
   if (!report) return unsupported('it has no report');
   if (text(report.reportId) !== String(id)) return unsupported('its report ID does not match the one asked for');
-  const reasons: string[] = [];
   if (!Array.isArray(report.reportComponents) || report.reportComponents.length === 0) return unsupported('it has no components');
-  const components: { id: number; title: string }[] = [], seen = new Set<number>();
-  const supplements = (value: Json): void => { if (Array.isArray(value.supplements) && value.supplements.length > 0 && !reasons.includes('it has supplements')) reasons.push('it has supplements'); };
-  supplements(report);
-  for (const group of report.reportComponents) {
-    if (!isObject(group) || !Array.isArray(group.components)) return unsupported('a component group has no components');
-    supplements(group);
-    for (const component of group.components) {
+  const components: ReportPart[] = [], seen = new Set<number>(), permissions = new Set<string>();
+  for (const list of ['components', 'supplements']) for (const group of report.reportComponents) {
+    if (!isObject(group)) return unsupported('a component group is not an object');
+    for (const component of Array.isArray(group[list]) ? group[list] : []) {
       const number = isObject(component) ? Number(text(component.componentId)) : NaN;
       if (!isObject(component) || !Number.isSafeInteger(number) || number <= 0 || seen.has(number)) return unsupported('a component has no usable ID');
       seen.add(number);
-      supplements(component);
-      components.push({ id: number, title: (text(component.componentTitle) ?? '').trim() });
+      const width = Number(/(?:^|\s)oj-sm-(\d+)/.exec(text(component.layout) ?? '')?.[1] ?? 12);
+      const blocked = text(component.isBlocked) === '1' || component.isBlocked === true;
+      if (blocked) for (const permission of Array.isArray(component.invalidPermissions) ? component.invalidPermissions : []) { const name = text(permission); if (name) permissions.add(name); }
+      components.push({ id: number, title: (text(component.componentTitle) ?? '').trim(), width: width >= 1 && width <= 12 ? width : 12, ...(blocked ? { blocked: true as const } : {}) });
     }
   }
-  if (components.length === 0) return unsupported('it has no components');
   if (components.length > 200) return unsupported('it has too many components');
+  const reasons: string[] = [];
+  if (components.every(part => part.blocked)) reasons.push(components.length ? `the signed-in account may not view this report${permissions.size ? ` (it lacks the permission ${[...permissions].join(', ')})` : ''}` : 'the signed-in account may not view this report, or it has no parts');
 
   const declared: Declared[] = [], ids = new Set<string>();
   for (const entry of Array.isArray(report.searchParams) ? report.searchParams : []) {
     if (!isObject(entry)) return unsupported('a parameter is not an object');
-    const searchId = text(entry.searchId) ?? '', known = KINDS[searchId];
+    const searchId = text(entry.searchId) ?? '', known = OPTIONS[searchId];
     if (ids.has(searchId)) return unsupported(`parameter ${searchId} is declared twice`);
     ids.add(searchId);
     const name = (text(entry.searchParamsName) ?? known?.label ?? `Parameter ${searchId}`).trim();
-    const refuse = (reason: string): Declared => ({ searchId, parameter: { name, kind: known?.kind ?? 'unknown', given: 'unsupported', reason } });
-    if (!known) { declared.push(refuse('this kind of parameter is not known to the CLI')); continue; }
-    if (!known.all && searchId !== '1') { declared.push(refuse('this kind of parameter is not supported yet')); continue; }
-    // The portal locks such a parameter from the signed-in user's context, which the CLI does not have.
-    if ('disableSysParam' in entry) { declared.push(refuse('the portal fixes this parameter from the user\'s session')); continue; }
-    if ('isCompareEnabled' in entry && text(entry.isCompareEnabled) !== '0') { declared.push(refuse('the report compares two selections, which is not supported yet')); continue; }
-    if ('isPreSelect' in entry && text(entry.isPreSelect) !== 'false') { declared.push(refuse('the report preselects a choice, which is not supported yet')); continue; }
-    const type = entry.paramSelectionType, maximum = entry.maximumSelection, required = text(entry.isRequired);
-    if (searchId === '1') {
-      if (('paramSelectionType' in entry && type !== 1 && type !== 2) || ('maximumSelection' in entry && (typeof maximum !== 'number' || maximum === 0 || maximum < -1))) { declared.push(refuse('its selection rules are not understood')); continue; }
-      declared.push({ searchId, parameter: { name, kind: known.kind, given: '--date' } });
+    const refuse = (reason: string): void => { declared.push({ searchId, mustChoose: false, parameter: { name, kind: known?.kind ?? 'other', supported: false, reason } }); };
+    if (!known) { refuse('this kind of parameter is not known to the CLI'); continue; }
+    if (known.kind === 'payPeriod') { refuse('choosing a pay period is not supported yet'); continue; }
+    if (known.kind === 'custom') {
+      const custom = customFields(entry);
+      if (!custom) { refuse('its fields are not in a form this CLI understands'); continue; }
+      declared.push({ searchId, mustChoose: false, fieldsRaw: { postData: custom.postData },
+        parameter: { name, kind: 'custom', ...(custom.fields.length ? { option: '--set', fields: custom.fields } : {}), ...(custom.fields.some(field => field.required) ? { required: true as const } : {}) } });
       continue;
     }
-    // "All" is only honest when the report puts no limit on how many may be chosen.
-    if ('paramSelectionType' in entry && type !== 2) { declared.push(refuse('the report takes one choice only, and choosing a specific one is not supported yet')); continue; }
-    if ('maximumSelection' in entry && maximum !== -1) { declared.push(refuse('the report limits how many may be chosen, and choosing specific ones is not supported yet')); continue; }
-    if (required !== undefined && required !== '0') { declared.push(refuse('the report requires a specific choice, which is not supported yet')); continue; }
-    declared.push({ searchId, parameter: { name, kind: known.kind, given: 'all' } });
+    const type = entry.paramSelectionType, maximum = entry.maximumSelection, defaults = Array.isArray(entry.defaultParams) ? entry.defaultParams.length : 1;
+    if (('paramSelectionType' in entry && type !== 1 && type !== 2) || ('maximumSelection' in entry && (typeof maximum !== 'number' || !Number.isInteger(maximum) || maximum === 0 || maximum < -1))) { refuse('its selection rules are not understood'); continue; }
+    const compares = 'isCompareEnabled' in entry && text(entry.isCompareEnabled) !== '0';
+    if (compares && (defaults < 2 || defaults > 4)) { refuse('it compares a number of selections this CLI does not handle'); continue; }
+    const selections = compares ? defaults : 1, single = type === 1, limit = typeof maximum === 'number' && maximum > 0 ? maximum : undefined;
+    const parameter: ReportParameter = { name, kind: known.kind };
+    if (known.kind === 'businessDate') {
+      declared.push({ searchId, mustChoose: true, parameter: { ...parameter, option: '--date', required: true, ...(selections > 1 ? { selections } : {}), ...(single ? { single: true as const } : {}), ...(limit && !single ? { maxDays: limit + 1 } : {}) } });
+      continue;
+    }
+    if (known.kind === 'dayParts') {
+      // Choosing day parts could not be verified: the company used has none of its own.
+      if (compares || single || limit || text(entry.isPreSelect) === 'true') { refuse('choosing day parts is not supported yet, and this report needs a choice'); continue; }
+      declared.push({ searchId, mustChoose: false, parameter: { ...parameter, default: 'all' } });
+      continue;
+    }
+    // The portal makes the user choose when the report preselects or limits the choice.
+    const mustChoose = text(entry.isPreSelect) === 'true' || limit !== undefined;
+    declared.push({ searchId, mustChoose, parameter: { ...parameter, option: known.option!, ...(mustChoose ? { required: true as const } : { default: 'all' as const }), ...(selections > 1 ? { selections } : {}), ...(single ? { single: true as const } : {}), ...(limit && limit > 1 ? { maxChoices: limit } : {}) } });
   }
-  for (const entry of declared) if (entry.parameter.given === 'unsupported') reasons.push(`${entry.parameter.name}: ${entry.parameter.reason}`);
+  for (const entry of declared) if (entry.parameter.supported === false) reasons.push(`${entry.parameter.name}: ${entry.parameter.reason}`);
   const title = (text(report.reportTitle) ?? `Report ${id}`).trim();
   return { summary: { id, title, parameters: declared.map(entry => entry.parameter), components, runnable: reasons.length === 0, ...(reasons.length ? { reasons } : {}) }, declared };
 }
@@ -105,50 +168,264 @@ function parse(definition: unknown, id: number): Parsed {
 /** What a report contains and takes, in the caller's terms. */
 export function describeReport(definition: unknown, id: number): ReportSummary { return parse(definition, id).summary; }
 
+// ---- Oracle's lists of choices ---------------------------------------------------------
+
+/** `value` is the ID as Oracle gave it (text or number), sent back unchanged. */
+export interface Choice { id: string; name: string; value: string | number }
+export interface Preset { key: string; title: string; from: string; to?: string }
+export interface Hierarchy { hierarchy: string | number; items: Choice[] }
+export type GroupKind = 'majorGroups' | 'familyGroups' | 'menuItems';
+/** Where the lists come from. Each is asked for only when a run needs it. */
+export interface OptionSource {
+  filters(): Promise<{ presets: Preset[]; orderTypes: Choice[] }>;
+  locations(): Promise<Hierarchy>;
+  revenueCenters(locations: (string | number)[]): Promise<Hierarchy>;
+  group(kind: GroupKind): Promise<Choice[]>;
+}
+function listError(what: string): never { throw new CliError(Exit.api, `Oracle's list of ${what} is not in a form this CLI understands`, 'Nothing was run.'); }
+const choice = (id: unknown, name: unknown): Choice | undefined => {
+  const key = text(id);
+  return key !== undefined && key !== '' && (typeof id === 'string' || typeof id === 'number') ? { id: key, name: (text(name) ?? '').trim(), value: id } : undefined;
+};
+const usDate = (value: unknown): string | undefined => { const match = /^(\d{2})\/(\d{2})\/(\d{4})(?: |$)/.exec(text(value) ?? ''); return match ? `${match[3]}-${match[1]}-${match[2]}` : undefined; };
+/** The answer of `filters/myreports/<id>`: date presets and order types. */
+export function parseFilters(value: unknown): { presets: Preset[]; orderTypes: Choice[] } {
+  if (!isObject(value)) return listError('filter choices');
+  const presets: Preset[] = [];
+  for (const [key, entry] of Object.entries(isObject(value.businessDateFilter) ? value.businessDateFilter : {})) {
+    const from = isObject(entry) ? usDate(entry.start) : undefined, to = isObject(entry) && entry.end !== undefined ? usDate(entry.end) : undefined;
+    if (!isObject(entry) || !from || (entry.end !== undefined && !to)) continue;
+    presets.push({ key, title: (text(entry.title) ?? key).trim(), from, ...(to && to !== from ? { to } : {}) });
+  }
+  const orderTypes = (Array.isArray(value.orderTypeFilter) ? value.orderTypeFilter : []).map(entry => isObject(entry) ? choice(entry.id, entry.title) : undefined).filter((entry): entry is Choice => entry !== undefined);
+  return { presets, orderTypes };
+}
+/** The answer of `locOrgHierarchy/<id>`: the locations of the first hierarchy the portal would use. */
+export function parseLocations(value: unknown): Hierarchy {
+  if (!Array.isArray(value)) return listError('locations');
+  const usable = value.filter(isObject).filter(entry => Array.isArray(entry.rawData) && entry.rawData.length > 0 && entry.type !== 1);
+  const chosen = usable.find(entry => entry.reportingHierarchyIsDefault === true) ?? usable[0];
+  if (!chosen) return { hierarchy: '', items: [] };
+  const hierarchy = chosen.reportingHierarchyId;
+  if (typeof hierarchy !== 'string' && typeof hierarchy !== 'number') return listError('locations');
+  const items = (chosen.rawData as unknown[]).map(entry => isObject(entry) ? choice(entry.id, entry.locationName) : undefined);
+  if (items.some(entry => entry === undefined)) return listError('locations');
+  // The portal sends a location's ID as a number.
+  return { hierarchy, items: (items as Choice[]).map(entry => /^\d{1,15}$/.test(entry.id) ? { ...entry, value: Number(entry.id) } : entry) };
+}
+/** The answer of `rvcHierarchy/<id>`: the flat list of revenue centres. */
+export function parseRevenueCenters(value: unknown): Hierarchy {
+  if (!Array.isArray(value)) return listError('revenue centres');
+  const chosen = value.filter(isObject).find(entry => Array.isArray(entry.rawData) && entry.rawData.every(item => isObject(item) && 'id' in item));
+  if (!chosen) return { hierarchy: '-1', items: [] };
+  const hierarchy = chosen.revenueCenterHierarchyId;
+  if (typeof hierarchy !== 'string' && typeof hierarchy !== 'number') return listError('revenue centres');
+  const items = (chosen.rawData as Json[]).map(entry => choice(entry.id, entry.revenueCenterName));
+  if (items.some(entry => entry === undefined)) return listError('revenue centres');
+  return { hierarchy, items: items as Choice[] };
+}
+/** One page of `majorGroups`, `familyGroups` or `menuItems`. */
+export function parseGroupPage(value: unknown): { items: Choice[]; more: boolean } {
+  if (!isObject(value) || !Array.isArray(value.items)) return listError('menu item choices');
+  const items = value.items.map(entry => isObject(entry) ? choice(entry.id, entry.label) : undefined);
+  if (items.some(entry => entry === undefined)) return listError('menu item choices');
+  return { items: items as Choice[], more: value.hasMore === true };
+}
+
+// ---- What the caller asks for ----------------------------------------------------------
+
 /** A real calendar date written yyyy-MM-dd. */
 export function businessDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const date = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : undefined;
-  if (!match || !date || date.toISOString().slice(0, 10) !== value) throw new CliError(Exit.usage, '--date must be a real date written yyyy-MM-dd');
+  if (!match || !date || date.toISOString().slice(0, 10) !== value) throw new CliError(Exit.usage, `${JSON.stringify(value)} is not a date; write a real date as yyyy-MM-dd`);
   return value;
 }
+const days = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/** One value of --date: dates and ranges, or the name of one of Oracle's presets. */
+export type DateSelection = { preset: string } | { parts: { from: string; to?: string }[] };
+/** `2026-01-31`, `2026-01-01..2026-01-31`, several of those separated by commas, or a preset name. Checked offline. */
+export function parseDateSelection(value: string): DateSelection {
+  const trimmed = value.trim();
+  if (/^[A-Za-z][A-Za-z0-9 _-]{1,60}$/.test(trimmed)) return { preset: trimmed };
+  const parts = trimmed.split(',').map(part => {
+    const [from, to, extra] = part.trim().split('..');
+    if (from === undefined || extra !== undefined) throw new CliError(Exit.usage, `${JSON.stringify(part.trim())} is not a date or a range; write yyyy-MM-dd or yyyy-MM-dd..yyyy-MM-dd`);
+    const start = businessDate(from.trim());
+    if (to === undefined) return { from: start };
+    const end = businessDate(to.trim());
+    if (end < start) throw new CliError(Exit.usage, `The range ${part.trim()} ends before it starts`);
+    return end === start ? { from: start } : { from: start, to: end };
+  });
+  if (parts.length > 100) throw new CliError(Exit.usage, 'Too many dates in one --date');
+  return { parts };
+}
+const idList = (value: string, option: string): string[] => {
+  const ids = value.split(',').map(part => part.trim());
+  if (ids.length === 0 || ids.length > 500 || ids.some(id => !/^[A-Za-z0-9_-]{1,40}$/.test(id))) throw new CliError(Exit.usage, `${option} takes one or more IDs separated by commas`);
+  if (new Set(ids).size !== ids.length) throw new CliError(Exit.usage, `${option} names the same ID twice`);
+  return ids;
+};
+
+/** What was given on the command line. Each entry of a list is one use of the option. */
+export interface RunInput { dates: string[]; locations: string[]; revenueCenters: string[]; orderTypes: string[]; majorGroups: string[]; familyGroups: string[]; menuItems: string[]; set: string[] }
+export const noInput = (): RunInput => ({ dates: [], locations: [], revenueCenters: [], orderTypes: [], majorGroups: [], familyGroups: [], menuItems: [], set: [] });
 
 export interface RunPlan {
   title: string;
-  /** The request body, the same for every component. */
+  /** The request body, the same for every part. */
   body: string;
-  components: { id: number; title: string }[];
+  /** Every part in order. A blocked part is not run. */
+  components: ReportPart[];
   /** The parameters as asked for, for the page header: name and value. */
   shown: { name: string; value: string }[];
+  /** A short text for the default file name: the dates asked for. */
+  tag: string;
 }
-/** The request for one run, or a refusal that says what the report needs that is not supported. */
-export function planRun(definition: unknown, id: number, date: string | undefined, showDate: (iso: string) => string = iso => iso): RunPlan {
+
+/**
+ * The request for one run, or a refusal that says what is wrong. `options` supplies
+ * Oracle's lists; it is asked only for the lists this run needs. `showDate` writes a date
+ * for labels and the page header.
+ */
+export async function planRun(definition: unknown, id: number, input: RunInput, options: OptionSource, showDate: (iso: string) => string = iso => iso): Promise<RunPlan> {
   const { summary, declared } = parse(definition, id);
-  const hint = `Run ra reports show ${id} to see what this report takes.`;
-  if (!summary.runnable) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) cannot be run by this CLI yet: ${summary.reasons!.join('; ')}`, hint);
-  const takesDate = declared.some(entry => entry.searchId === '1');
-  if (takesDate && date === undefined) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) needs --date <yyyy-MM-dd>`, hint);
-  if (!takesDate && date !== undefined) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) takes no business date; leave out --date`, hint);
+  const hint = `Run ra reports show ${id} to see what this report takes, and ra reports options ${id} for the choices.`;
+  const usage = (message: string): never => { throw new CliError(Exit.usage, `Report ${id} (${summary.title}): ${message}`, hint); };
+  if (!summary.runnable) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) cannot be run: ${summary.reasons!.join('; ')}`, hint);
+  const has = (searchId: string) => declared.find(entry => entry.searchId === searchId);
+  const given: [string, string, string[]][] = [['1', '--date', input.dates], ['2', '--location', input.locations], ['3', '--revenue-center', input.revenueCenters], ['4', '--order-type', input.orderTypes],
+    ['5', '--major-group', input.majorGroups], ['5', '--family-group', input.familyGroups], ['5', '--menu-item', input.menuItems], ['11', '--set', input.set]];
+  for (const [searchId, option, values] of given) if (values.length > 0 && !has(searchId)?.parameter.option) usage(`it does not take ${option}`);
+  const menuKinds = [input.majorGroups, input.familyGroups, input.menuItems].filter(values => values.length > 0).length;
+  if (menuKinds > 1) usage('give only one of --major-group, --family-group and --menu-item');
+
   const native: Json = {}, shown: RunPlan['shown'] = [];
-  for (const { searchId, parameter } of declared) {
-    const known = KINDS[searchId]!;
+  let tag = '';
+  // How many times an option must be given, and each use turned into IDs.
+  const selectionsOf = (entry: Declared, option: string, values: string[]): string[][] | undefined => {
+    const wanted = entry.parameter.selections ?? 1;
+    if (values.length === 0) {
+      if (entry.mustChoose) return undefined;
+      return Array.from({ length: wanted }, () => [ALL]);
+    }
+    if (values.length !== wanted) usage(wanted > 1 ? `it compares ${wanted} selections: give ${option} ${wanted} times` : `give ${option} once; several IDs go in one ${option}, separated by commas`);
+    return values.map(value => {
+      const ids = value.trim().toLowerCase() === 'all' ? [ALL] : idList(value, option);
+      if (ids[0] === ALL && entry.mustChoose) usage(`${option} must name a specific choice, not all`);
+      if (entry.parameter.single && ids.length > 1) usage(`${option} takes one ID${wanted > 1 ? ' each time' : ''}`);
+      if (entry.parameter.maxChoices && ids.length > entry.parameter.maxChoices) usage(`${option} takes at most ${entry.parameter.maxChoices} IDs`);
+      return ids;
+    });
+  };
+  const lookUp = (ids: string[], list: Choice[], option: string, what: string): Choice[] => ids.map(id => list.find(item => item.id === id) ?? usage(`${option} ${id} is not one of the ${what} this report offers`));
+  const names = (chosen: Choice[][]): string => chosen.map(selection => selection.map(item => item.name || item.id).join(', ')).join(' | ');
+
+  for (const entry of declared) {
+    const { searchId, parameter } = entry;
     if (searchId === '1') {
-      const [year, month, day] = date!.split('-');
-      // The explicit-calendar choice (value type 2). The display text is what the portal
-      // would show; Oracle's own page writes it month/day/year.
-      native[known.object] = { selectionLabels: ['Selection1'], selectionSystemTypes: ['Selection1'], selectionValueTypes: [2], selectionDisplay: [`${month}/${day}/${year}`], selectionValues: [[date]] };
-      shown.push({ name: parameter.name, value: showDate(date!) });
-    } else {
-      native[known.object] = known.all!();
-      shown.push({ name: parameter.name, value: 'All' });
+      const wanted = parameter.selections ?? 1;
+      if (input.dates.length === 0) usage(`it needs --date${wanted > 1 ? `, ${wanted} times: it compares ${wanted} selections` : ''}`);
+      if (input.dates.length !== wanted) usage(wanted > 1 ? `it compares ${wanted} date selections: give --date ${wanted} times` : 'give --date once; several dates go in one --date, separated by commas');
+      const parsed = input.dates.map(parseDateSelection);
+      const presets = parsed.some(selection => 'preset' in selection) ? (await options.filters()).presets : [];
+      const normal = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const labels: string[] = [], system: string[] = [], types: number[] = [], display: string[] = [], values: string[][] = [], tags: string[] = [];
+      for (const [index, selection] of parsed.entries()) {
+        let parts: { from: string; to?: string }[], preset: Preset | undefined;
+        if ('preset' in selection) {
+          preset = presets.find(item => normal(item.key) === normal(selection.preset)) ?? presets.find(item => normal(item.title) === normal(selection.preset));
+          if (!preset) usage(`${JSON.stringify(selection.preset)} is not a date or one of Oracle's date presets`);
+          parts = [{ from: preset!.from, ...(preset!.to ? { to: preset!.to } : {}) }];
+        } else parts = selection.parts;
+        const covered = parts.reduce((sum, part) => sum + days(part.from, part.to ?? part.from), 0);
+        if (parameter.single && covered !== 1) usage(`it takes one date${wanted > 1 ? ' for each --date' : ''}, not a range or a list${preset ? ` (${preset.title} is ${covered} days)` : ''}`);
+        if (parameter.maxDays && covered > parameter.maxDays) usage(`a date selection may cover at most ${parameter.maxDays} days; this one covers ${covered}`);
+        const label = parts.map(part => part.to ? `${showDate(part.from)} - ${showDate(part.to)}` : showDate(part.from)).join(', ');
+        const us = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+        labels.push(label);
+        system.push(preset ? preset.key : `Selection${index + 1}`);
+        types.push(preset ? 3 : 2); // 3: one of Oracle's presets, which Oracle resolves by its name. 2: dates from the calendar.
+        display.push(parts.map(part => part.to ? `${us(part.from)} - ${us(part.to)}` : us(part.from)).join(','));
+        values.push(parts.map(part => part.to ? `${part.from}*${part.to}` : part.from));
+        const first = parts[0]!, last = parts[parts.length - 1]!;
+        tags.push(parts.length === 1 && !first.to ? first.from : `${first.from}_${last.to ?? last.from}`);
+        shown.push({ name: wanted > 1 ? `${parameter.name} ${index + 1}` : parameter.name, value: preset ? `${preset.title} (${label})` : label });
+      }
+      native.businessDateSelection = { selectionLabels: labels, selectionSystemTypes: system, selectionValueTypes: types, selectionDisplay: display, selectionValues: values };
+      tag = tags.join('-vs-').slice(0, 60);
+    } else if (searchId === '2') {
+      let selections = selectionsOf(entry, '--location', input.locations), list: Hierarchy | undefined;
+      // Where the portal makes the user choose, it chooses for them when there is only one.
+      if (!selections) { list = await options.locations(); selections = list.items.length === 1 ? [[list.items[0]!.id]] : usage(`it needs --location${list.items.length === 0 ? ', and Oracle lists no locations for it' : ''}`); }
+      const specific = selections.some(ids => ids[0] !== ALL);
+      if (specific) list ??= await options.locations();
+      const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list!.items, '--location', 'locations'));
+      native.locationSelection = { locationHid: specific ? list!.hierarchy : '', locationIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]) };
+      shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? selection.map(item => item.name || item.id).join(', ') : ALL).join(' | ') });
+    } else if (searchId === '3') {
+      const location = native.locationSelection as { locationIdList: (string | number)[][] } | undefined;
+      const within = location ? [...new Set(location.locationIdList.flat().filter(value => value !== ALL))] : [];
+      let selections = selectionsOf(entry, '--revenue-center', input.revenueCenters), list: Hierarchy | undefined;
+      if (!selections) { list = await options.revenueCenters(within); selections = list.items.length === 1 ? [[list.items[0]!.id]] : usage(`it needs --revenue-center${list.items.length === 0 ? ', and Oracle lists no revenue centres for it' : ''}`); }
+      const specific = selections.some(ids => ids[0] !== ALL);
+      if (specific) list ??= await options.revenueCenters(within);
+      const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list!.items, '--revenue-center', 'revenue centres'));
+      const label = (selection: Choice[]) => selection.length ? selection.map(item => item.name) : [ALL];
+      native.rvcSelection = { revCenterHid: specific ? list!.hierarchy : '', revCenterIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]),
+        revCenterSelectionName: chosen.map(label), revCenterSelectionText: chosen.map(label) };
+      shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? selection.map(item => item.name || item.id).join(', ') : ALL).join(' | ') });
+    } else if (searchId === '4') {
+      const selections = selectionsOf(entry, '--order-type', input.orderTypes) ?? usage('it needs --order-type');
+      const list = selections.some(ids => ids[0] !== ALL) ? (await options.filters()).orderTypes : [];
+      const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list, '--order-type', 'order types'));
+      const label = (selection: Choice[]) => selection.length ? selection.map(item => item.name) : [ALL];
+      native.orderTypeSelection = { orderTypeIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]), orderTypeSelectionName: chosen.map(label), orderTypeSelectionText: chosen.map(label) };
+      shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? names([selection]) : ALL).join(' | ') });
+    } else if (searchId === '5') {
+      // A whole group is sent as "*<group id>"; menu items are sent by their own IDs.
+      const [option, values, kind, filterType, hierarchyValue, what] = input.familyGroups.length ? ['--family-group', input.familyGroups, 'familyGroups' as const, 'familyGroupID', '-2', 'family groups']
+        : input.menuItems.length ? ['--menu-item', input.menuItems, 'menuItems' as const, '', '', 'menu items'] : ['--major-group', input.majorGroups, 'majorGroups' as const, 'majorGroupID', '-1', 'major groups'];
+      const selections = selectionsOf(entry, option, values) ?? usage('it needs a choice of menu items: --major-group, --family-group or --menu-item');
+      const list = selections.some(ids => ids[0] !== ALL) ? await options.group(kind) : [];
+      const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list, option, what));
+      const label = (selection: Choice[]) => selection.length ? selection.map(item => item.name) : [ALL];
+      native.menuItemSelection = { hierarchyValue, menuItemIdList: chosen.map(selection => selection.length ? selection.map(item => kind === 'menuItems' ? item.value : `*${item.id}`) : [ALL]),
+        menuItemSelectionName: chosen.map(label), menuItemSelectionText: chosen.map(label), menuitemFilterType: filterType };
+      shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? names([selection]) : ALL).join(' | ') });
+    } else if (searchId === '6') {
+      native.dayPartSelection = { dayPartsIdList: [[ALL]], dayPartsSelectionName: [[ALL]], dayPartsSelectionText: [[ALL]] };
+      shown.push({ name: parameter.name, value: ALL });
+    } else if (searchId === '11') {
+      const post = { ...entry.fieldsRaw!.postData }, fields = parameter.fields ?? [];
+      for (const pair of input.set) {
+        const at = pair.indexOf('='), name = at > 0 ? pair.slice(0, at).trim() : '', value = at > 0 ? pair.slice(at + 1).trim() : '';
+        const field = fields.find(item => item.name === name) ?? usage(`--set takes name=value, where name is one of: ${fields.map(item => item.name).join(', ')}`);
+        if (value.length > 200 || /[\u0000-\u001f\u007f]/.test(value)) usage(`the value of --set ${name} is too long or holds control characters`);
+        if (field.type === 'choice' && value !== '') {
+          // A value is one of Oracle's listed values, or its label. Several are separated by commas.
+          const one = (wanted: string) => field.choices?.find(item => item.value === wanted) ?? field.choices?.find(item => item.label.toLowerCase() === wanted.toLowerCase());
+          const whole = one(value), parts = whole ? [whole] : value.split(',').map(part => one(part.trim()) ?? usage(`${JSON.stringify(part.trim())} is not one of the choices of ${name}`));
+          if (parts.length > 1 && !field.multiple) usage(`--set ${name} takes one choice`);
+          post[name] = parts.map(item => item.value).join(',');
+        } else post[name] = value;
+      }
+      for (const field of fields) if (field.required && !post[field.name]) usage(`it needs --set ${field.name}=<value> (${field.label})`);
+      native.customizedParamSelection = post;
+      for (const field of fields) {
+        const value = post[field.name] ?? '';
+        if (value === '') continue;
+        shown.push({ name: field.label, value: field.type === 'choice' ? (field.choices?.find(item => item.value === value)?.label ?? value.split(',').map(part => field.choices?.find(item => item.value === part)?.label ?? part).join(', ')) : value });
+      }
     }
   }
-  return { title: summary.title, body: JSON.stringify(native), components: summary.components, shown };
+  return { title: summary.title, body: JSON.stringify(native), components: summary.components, shown, tag };
 }
 
 // ---- The catalogue ---------------------------------------------------------------------
 
-export interface CatalogueItem { id: number; name: string; description: string; category: string }
+export interface CatalogueItem { id: number; name: string; description: string; category: string; /** False when the signed-in account may not view the report. */ allowed: boolean }
 /** Oracle's catalogue reduced to what is needed to pick a report, ordered by category, then name. */
 export function summarizeCatalogue(catalogue: unknown): CatalogueItem[] {
   if (!isObject(catalogue) || !Array.isArray(catalogue.items)) throw new CliError(Exit.api, 'Oracle\'s report catalogue is not in a form this CLI understands', 'No report list can be shown.');
@@ -156,7 +433,7 @@ export function summarizeCatalogue(catalogue: unknown): CatalogueItem[] {
   for (const entry of catalogue.items) {
     const id = isObject(entry) ? Number(text(entry.reportId)) : NaN;
     if (!isObject(entry) || !Number.isSafeInteger(id) || id <= 0) continue;
-    items.push({ id, name: (text(entry.reportShortName) ?? '').trim(), description: (text(entry.description) ?? '').trim(), category: (text(entry.category) ?? '').trim() });
+    items.push({ id, name: (text(entry.reportShortName) ?? '').trim(), description: (text(entry.description) ?? '').trim(), category: (text(entry.category) ?? '').trim(), allowed: text(entry.isBlocked) !== '1' && entry.isBlocked !== true });
   }
   return items.sort((a, b) => a.category.localeCompare(b.category, 'en') || a.name.localeCompare(b.name, 'en') || a.id - b.id);
 }

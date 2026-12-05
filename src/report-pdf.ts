@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { openSync } from 'fontkit';
 import pdfmake from 'pdfmake';
 import type { Block, Cell, ChartBlock, Component, ReportDoc, TableBlock } from './report-model.js';
-import { PALETTE, barSvg, pieSvg } from './report-charts.js';
+import { PALETTE, barSvg, groupedBarSvg, pieSvg, scatterSvg } from './report-charts.js';
 
 export interface RenderOptions {
   page: 'A4' | 'Letter';
@@ -33,7 +33,11 @@ type Node = Record<string, unknown>;
 // pdfmake knows four styles per family, so the medium weight is a family of its own.
 const FONT_FOLDER = fileURLToPath(new URL('../assets/fonts/', import.meta.url));
 const font = (name: string): string => path.join(FONT_FOLDER, `Roboto-${name}.ttf`);
+// Fixed-width text (receipts) is set in Courier, one of the fonts every PDF reader has built in, so no font file is
+// shipped for it. It covers Western European letters only.
+const COURIER = { normal: 'Courier', bold: 'Courier-Bold', italics: 'Courier-Oblique', bolditalics: 'Courier-BoldOblique' };
 const FONTS = {
+  Courier: COURIER,
   Roboto: { normal: font('Regular'), bold: font('Bold'), italics: font('Italic'), bolditalics: font('BoldItalic') },
   RobotoMedium: { normal: font('Medium'), bold: font('Bold'), italics: font('MediumItalic'), bolditalics: font('BoldItalic') },
 };
@@ -51,7 +55,7 @@ function prepare(): void {
   regular = advances(FONTS.Roboto.normal); bold = advances(FONTS.Roboto.bold);
   pdfmake.setFonts(FONTS);
   pdfmake.setUrlAccessPolicy(() => false); // nothing is ever fetched
-  pdfmake.setLocalAccessPolicy(file => path.resolve(file).startsWith(FONT_FOLDER));
+  pdfmake.setLocalAccessPolicy(file => Object.values(COURIER).includes(file) || path.resolve(file).startsWith(FONT_FOLDER));
   prepared = true;
 }
 /** Width in points: the sum of the glyph advances, without kerning. `heavy` measures in bold. */
@@ -75,7 +79,18 @@ const TONE = { high: '#dff2e3', low: '#fbe2e1' };
 const TABLE_SIZES = [8, 7.5, 7, 6.5, 6], PORTRAIT_SMALLEST = 7, TILE_SIZES = [13, 11.5, 10, 8.5];
 const TEXT_COMFORT = 22; // a text column gets up to this many em on one line before the type is made smaller
 const INDENT = 2 / 3 * 72 / 25.4; // 2 mm per 3 steps, in points per step
-const BAR_HEIGHT = 165, PIE = 120;
+const BAR_HEIGHT = 165, WIDE_CHART_HEIGHT = 210, PIE = 110;
+const MONO_EM = 0.6, MONO_SIZES = [7.5, 7, 6.5, 6, 5.5, 5]; // every Courier character is 0.6 em wide
+const monoSize = (lines: string[], room: number): number => { const longest = Math.max(1, ...lines.map(line => line.length)); return MONO_SIZES.find(size => longest * MONO_EM * size <= room) ?? MONO_SIZES[MONO_SIZES.length - 1]!; };
+// A journal tape is narrow and long: it runs in as many columns as fit beside each other.
+// A line of Courier is measured at 1.04 em high; 1.1 leaves a margin.
+const MONO_GAP = 14, MONO_LINE = 1.1, TAPE_SIZES = [7.5, 7, 6.5];
+function tapeColumns(lines: string[], room: number): { size: number; columns: number; width: number } {
+  const longest = Math.max(1, ...lines.map(line => line.length)), count = (size: number) => Math.floor((room + MONO_GAP) / (longest * MONO_EM * size + MONO_GAP));
+  // The type size that gives the most columns, the larger one when two give the same; smaller still when not even one fits.
+  const size = TAPE_SIZES.reduce((best, candidate) => count(candidate) > count(best) ? candidate : best, TAPE_SIZES[0]!), columns = count(size);
+  return columns >= 1 ? { size, columns, width: longest * MONO_EM * size } : { size: monoSize(lines, room), columns: 1, width: room };
+}
 
 // ---- What a table needs, measured before layout -----------------------------------
 
@@ -156,12 +171,18 @@ function fitTable(block: TableBlock, room: number): Fit {
 function blockFits(block: Block, room: number, smallest: number): boolean {
   if (block.kind === 'table') return block.look === 'tile' ? room >= 60 : fitAt(block, smallest, room) !== undefined;
   if (block.kind === 'chart') return block.chart === 'pie' ? room >= 80 : room >= 50 + block.points.length * 9;
+  if (block.kind === 'groupedChart') return room >= 60 + block.groups.length * Math.max(block.series.length * 2.5, 9);
+  if (block.kind === 'scatter') return room >= 200;
+  if (block.kind === 'pre') return Math.max(1, ...block.lines.map(line => line.length)) * MONO_EM * smallest <= room;
   return true;
 }
 // Heights are estimates: pdfmake only knows them after layout.
 function blockHeight(block: Block, room: number): number {
   if (block.kind === 'table') { const size = fitTable(block, room).size; return block.look === 'tile' ? block.rows.length * (size * 1.2 + 6) : (block.rows.length + (block.header ? 2 : 0)) * (size * 1.2 + 2 * 1.5 + 0.3); }
-  if (block.kind === 'chart') return block.chart === 'bar' ? BAR_HEIGHT : room >= 300 ? PIE : PIE + 6 + block.points.length * 11;
+  if (block.kind === 'chart') return block.chart === 'bar' ? BAR_HEIGHT : room >= 300 ? Math.max(PIE, 12 + block.points.length * 11) : PIE + 18 + block.points.length * 11;
+  if (block.kind === 'groupedChart' || block.kind === 'scatter') return WIDE_CHART_HEIGHT;
+  if (block.kind === 'pre' && block.flow) { const tape = tapeColumns(block.lines, room); return Math.ceil(block.lines.length / tape.columns) * tape.size * MONO_LINE + 10; }
+  if (block.kind === 'pre') return block.lines.length * monoSize(block.lines, room) * 1.15 + 10;
   return 14;
 }
 
@@ -218,6 +239,7 @@ function cellNode(cell: Cell, header: boolean): Node {
   if (cell.emphasis === 'columnHeader') { node.bold = true; node.fillColor = HEAD; }
   else if (cell.emphasis === 'strong') node.bold = true;
   else if (cell.emphasis === 'medium') node.font = 'RobotoMedium';
+  if (cell.italic) node.italics = true;
   if (cell.indent) node.margin = [cell.indent * INDENT, 0, 0, 0];
   if (cell.tone) node.fillColor = TONE[cell.tone];
   return node;
@@ -266,12 +288,17 @@ function tableNode(block: TableBlock, room: number, tileSize: number): Node {
 
 function chartNode(block: ChartBlock, room: number, locale: string): Node {
   if (block.chart === 'bar') {
-    const drawing = barSvg(block.points, { width: room, height: BAR_HEIGHT, dataType: block.dataType, locale, ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}), ...(block.categoryTitle ? { categoryTitle: block.categoryTitle } : {}) }, textWidth);
+    const drawing = barSvg(block.points, { width: room, height: BAR_HEIGHT, dataType: block.dataType, locale, ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}), ...(block.categoryTitle ? { categoryTitle: block.categoryTitle } : {}),
+      ...(block.reference ? { reference: block.reference } : {}) }, textWidth);
     return { svg: drawing, width: room, margin: [0, 2, 0, 0] };
   }
+  // The legend carries what the portal shows when a slice is pointed at: the value, its share, and a second figure if there is one.
+  const total = block.points.reduce((sum, point) => sum + Math.max(point.value, 0), 0), extras = block.points.some(point => point.extra);
+  const share = (value: number): string => total > 0 && value > 0 ? `${new Intl.NumberFormat(locale === 'invariant' ? 'en-US' : locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value / total * 100)}%` : '';
   const legend: Node = {
-    table: { widths: [7, '*', 'auto'], dontBreakRows: true, body: block.points.map((point, index) => [
-      { canvas: [{ type: 'rect', x: 0, y: 1.5, w: 6, h: 6, color: PALETTE[index % PALETTE.length] }] }, { text: point.name }, { text: point.text, alignment: 'right' }]) },
+    table: { widths: [7, '*', 'auto', 'auto', ...(extras ? ['auto'] : [])], dontBreakRows: true, body: block.points.map((point, index) => [
+      { canvas: [{ type: 'rect', x: 0, y: 1.5, w: 6, h: 6, color: PALETTE[index % PALETTE.length] }] }, { text: point.name }, { text: point.text, alignment: 'right' }, { text: share(point.value), alignment: 'right', color: SOFT },
+      ...(extras ? [{ text: point.extra ?? '', alignment: 'right', color: SOFT }] : [])]) },
     layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 1, paddingBottom: () => 1 }, fontSize: 7.5,
   };
   const caption = [block.categoryTitle, block.valueTitle].filter(Boolean).join(' / ');
@@ -281,9 +308,30 @@ function chartNode(block: ChartBlock, room: number, locale: string): Node {
   return room >= 300 ? { columns: [pie, { ...key, width: '*' }], columnGap: 12, margin: [0, 2, 0, 0] } : { stack: [pie, { ...key, margin: [0, 6, 0, 0] }], margin: [0, 2, 0, 0] };
 }
 
-function blockNode(block: Block, room: number, tileSize: number, locale: string): Node {
+function blockNode(block: Block, room: number, tileSize: number, locale: string, pageBody: number): Node {
   if (block.kind === 'table') return tableNode(block, room, tileSize);
   if (block.kind === 'chart') return chartNode(block, room, locale);
+  if (block.kind === 'groupedChart') return { svg: groupedBarSvg(block, { width: room, height: WIDE_CHART_HEIGHT, dataType: block.dataType, locale, ...(block.valueTitle ? { valueTitle: block.valueTitle } : {}),
+    ...(block.groupTitle ? { categoryTitle: block.groupTitle } : {}), ...(block.reference ? { reference: block.reference } : {}) }, textWidth), width: room, margin: [0, 2, 0, 0] };
+  if (block.kind === 'scatter') return { svg: scatterSvg(block, { width: room, height: WIDE_CHART_HEIGHT, locale }, textWidth), width: room, margin: [0, 2, 0, 0] };
+  if (block.kind === 'pre' && block.flow) {
+    // As many lines as a page holds, column after column; then the same again below. The
+    // count per page is kept on the low side: a set of columns taller than a page would
+    // break in the middle of every column.
+    const tape = tapeColumns(block.lines, room), perColumn = Math.max(10, Math.floor((pageBody - 45) / (tape.size * MONO_LINE))), sets: Node[] = [];
+    const column = (lines: string[]): Node => ({ width: tape.width, stack: lines.map(line => ({ text: line || ' ', preserveLeadingSpaces: true })) });
+    for (let from = 0; from < block.lines.length; from += perColumn * tape.columns) {
+      const columns: Node[] = [];
+      for (let index = 0; index < tape.columns; index++) { const part = block.lines.slice(from + index * perColumn, from + (index + 1) * perColumn); if (part.length) columns.push(column(part)); }
+      sets.push({ columns, columnGap: MONO_GAP, margin: [0, from ? 6 : 0, 0, 0] });
+    }
+    return { stack: sets, font: 'Courier', fontSize: tape.size, lineHeight: 1, margin: [0, 2, 0, 2] };
+  }
+  if (block.kind === 'pre') {
+    // One node per line, so that a long receipt can run over a page break.
+    const size = monoSize(block.lines, room);
+    return { stack: [...block.lines.map(line => ({ text: line || ' ', preserveLeadingSpaces: true })), { canvas: [{ type: 'line', x1: 0, y1: 4, x2: room, y2: 4, lineWidth: 0.3, lineColor: RULE }] }], font: 'Courier', fontSize: size, lineHeight: 1, margin: [0, 2, 0, 2] };
+  }
   if (block.kind === 'heading') return { text: block.text, bold: true, fontSize: 8.5, margin: [0, 3, 0, 2] };
   return block.muted ? { text: block.text, italics: true, color: SOFT, fontSize: 8, margin: [0, 2, 0, 2] } : { text: block.text, fontSize: 8, margin: [0, 2, 0, 3] };
 }
@@ -311,7 +359,7 @@ function rowNode(line: Line, inner: number, pageHeight: number, locale: string):
     widths.push(room);
     titles.push({ ...titleNode(item), border: [true, true, true, false] });
     // A table ends at the bottom of the box, as it does in tableBox; anything else keeps clear of it.
-    contents.push({ stack: item.component.blocks.map((block, index) => index ? { stack: [blockNode(block, room, tileSize, locale)], margin: [0, 5, 0, 0] } : blockNode(block, room, tileSize, locale)),
+    contents.push({ stack: item.component.blocks.map((block, index) => index ? { stack: [blockNode(block, room, tileSize, locale, pageHeight)], margin: [0, 5, 0, 0] } : blockNode(block, room, tileSize, locale, pageHeight)),
       margin: [0, 0, 0, isData(item.component.blocks.at(-1)) ? 0 : 6], border: [true, false, true, true] });
   });
   return { table: { widths, headerRows: 1, body: [titles, contents] }, layout: rowLayout, margin: [0, 0, 0, GAP], unbreakable: line.height < pageHeight * 0.9 };

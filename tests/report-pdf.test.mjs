@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { renderReport } from '../dist/report-pdf.js';
+import { groupedBarSvg, scatterSvg, barSvg, pieSvg } from '../dist/report-charts.js';
+
+// A document description with every kind of content. Everything is invented.
+const cell = (text, right = false, emphasis = 'normal', extra = {}) => ({ text, right, emphasis, indent: 0, ...extra });
+const table = (columns, rows, look = 'table') => ({ kind: 'table', look, columns, header: Array.from({ length: columns }, (_, index) => cell(index ? `Synthetic Figure ${index}` : 'Synthetic Name', index > 0, 'columnHeader')),
+  rows: Array.from({ length: rows }, (_, at) => ({ depth: 0, cells: Array.from({ length: columns }, (_, index) => index ? cell(`${at + index},234.50`, true, 'normal', at === 1 ? { tone: 'high' } : {}) : cell(`Synthetic Row ${at} Æ`, false, at ? 'normal' : 'strong', at === 2 ? { italic: true, indent: 3 } : {})) })) });
+const point = (name, value) => ({ name, value, text: `${value}.00` });
+const grouped = { kind: 'groupedChart', series: ['Synthetic A', 'Synthetic B'], dataType: 'currency', valueTitle: 'Amount', groupTitle: 'Day', reference: { value: 2, text: 'Average: 2.00' },
+  groups: [{ name: 'Mon', values: [point('Synthetic A', 1), point('Synthetic B', 3)] }, { name: 'Tue', values: [point('Synthetic A', -2), undefined] }] };
+const scatter = { kind: 'scatter', series: ['Synthetic Void'], points: [{ series: 0, x: -100, y: 3 }, { series: 0, x: 20, y: 1 }], xType: 'currency', yType: 'integer', xTitle: 'Amount', yTitle: 'Count' };
+const doc = () => ({ title: 'Synthetic Daily Report', rows: 0, warnings: [], components: [
+  { id: '1', title: 'Synthetic Totals', width: 4, blocks: [{ kind: 'table', look: 'tile', columns: 2, rows: [{ depth: 0, cells: [cell('Synthetic Net'), cell('987,654.32', true)] }] }] },
+  { id: '2', title: 'Synthetic Share', width: 8, blocks: [{ kind: 'chart', chart: 'pie', dataType: 'currency', points: [{ ...point('Synthetic Æ', 700), extra: 'Refunds -50.00' }, point('Synthetic Ø', 300)], valueTitle: 'Amount' }] },
+  { id: '3', title: 'Synthetic Bars', width: 6, blocks: [{ kind: 'chart', chart: 'bar', dataType: 'currency', points: [point('Synthetic One', 120), point('Synthetic Two', -40)], reference: { value: 40, text: 'Average: 40.00' } }] },
+  { id: '4', title: 'Synthetic Grouped', width: 6, blocks: [grouped] },
+  { id: '5', title: 'Synthetic Points', width: 12, blocks: [{ kind: 'heading', text: 'Synthetic Heading' }, scatter] },
+  { id: '6', title: 'Synthetic Wide Table', width: 12, blocks: [table(20, 4)] },
+  { id: '7', title: 'Synthetic Receipts', width: 12, blocks: [{ kind: 'pre', lines: ['   Synthetic Café', '  1 Soup      12.50'] }, { kind: 'pre', flow: true, lines: Array.from({ length: 300 }, (_, index) => `TRN ${index}   Synthetic line`) }] },
+  { id: '8', title: 'Synthetic Notes', width: 12, blocks: [{ kind: 'message', text: 'A synthetic note.', muted: false }, { kind: 'message', text: 'No information is available for the selected range', muted: true }] }] });
+const options = { page: 'A4', printedAt: '2026-01-31 08:00', parameters: [{ name: 'Business Dates', value: '2026-01-31' }, { name: 'Locations', value: 'All' }], locale: 'invariant', customer: 'Synthetic Æ' };
+const latin = async (document, given = options) => Buffer.from(await renderReport(document, given)).toString('latin1');
+const pagesOf = text => (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+
+test('the renderer makes a real PDF: pages, orientation, embedded fonts, the same bytes twice', async () => {
+  const text = await latin(doc());
+  assert.equal(text.slice(0, 5), '%PDF-'); assert.match(text, /%%EOF\s*$/);
+  const boxes = [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map(match => `${Math.round(match[1])}x${Math.round(match[2])}`);
+  assert.ok(boxes.includes('595x842'), boxes.join()); // contents page, portrait A4
+  assert.ok(boxes.includes('842x595'), boxes.join()); // the 20-column table goes landscape
+  for (const face of ['Roboto-Regular', 'Roboto-Bold', 'Roboto-Italic']) assert.ok(text.includes(face), face);
+  assert.match(text, /\/BaseFont \/Courier/); // fixed-width text uses a font every PDF reader has
+  assert.doesNotMatch(text, /\/Subtype\s*\/Image/); // charts are vector graphics
+  assert.equal(await latin(doc()), text);
+  const letter = await latin(doc(), { ...options, page: 'Letter', locale: 'da-DK' });
+  assert.match(letter, /\/MediaBox \[0 0 612 792\]/);
+});
+
+test('long content runs over pages: a table, and a journal tape in columns', async () => {
+  const long = doc(); long.components = [{ id: '6', title: 'Synthetic Long Table', width: 12, blocks: [table(4, 1600)] }];
+  assert.ok(pagesOf(await latin(long)) > 20);
+  const tape = doc(); tape.components = [{ id: '7', title: 'Synthetic Tape', width: 12, blocks: [{ kind: 'pre', flow: true, lines: Array.from({ length: 1500 }, (_, index) => `TRN ${index}   Synthetic line ${'x'.repeat(index % 20)}`) }] }];
+  const pages = pagesOf(await latin(tape));
+  // 1500 lines in three columns of about ninety lines: six pages after the contents page, not seventeen.
+  assert.ok(pages >= 5 && pages <= 9, String(pages));
+  const empty = doc(); empty.components = [{ id: '0', title: '', width: 12, blocks: [{ kind: 'message', text: 'No information is available for the selected range', muted: true }] }];
+  assert.equal(pagesOf(await latin(empty)), 2);
+});
+
+test('charts are drawn as text and shapes, with axis figures in the chosen locale', () => {
+  const measure = (value, size) => value.length * size * 0.5;
+  const bars = barSvg([point('Synthetic One', 1200), point('Synthetic Two', -400)], { width: 300, height: 160, dataType: 'currency', locale: 'da-DK', valueTitle: 'Amount', reference: { value: 400, text: 'Average: 400,00' } }, measure);
+  assert.match(bars, /^<svg /); assert.match(bars, />1\.000</); assert.match(bars, />-500</); assert.match(bars, /stroke-dasharray/); assert.match(bars, /Average: 400,00/);
+  assert.equal((bars.match(/<rect /g) ?? []).length, 2);
+  const side = groupedBarSvg(grouped, { width: 300, height: 200, dataType: 'currency', locale: 'invariant', valueTitle: 'Amount', categoryTitle: 'Day', reference: grouped.reference }, measure);
+  assert.equal((side.match(/<rect /g) ?? []).length, 2 + 3); // two legend squares, three bars: a missing value draws nothing
+  assert.match(side, />Synthetic A</); assert.match(side, />Mon</); assert.match(side, />Day</);
+  const dots = scatterSvg(scatter, { width: 300, height: 200, locale: 'invariant' }, measure);
+  assert.equal((dots.match(/<circle /g) ?? []).length, 2); assert.match(dots, />Count</); assert.match(dots, />-100</);
+  // A count axis steps in whole numbers.
+  assert.doesNotMatch(barSvg([point('A', 1)], { width: 300, height: 160, dataType: 'integer', locale: 'invariant' }, measure), />0\.\d/);
+  assert.match(pieSvg([point('A', 5)], 100), /<circle /); assert.equal((pieSvg([point('A', 5), point('B', 5)], 100).match(/<path /g) ?? []).length, 2);
+  assert.match(barSvg([point('<A & "B">', 1)], { width: 300, height: 160, dataType: 'integer', locale: 'invariant' }, measure), /&lt;A &amp; &quot;B&quot;&gt;/);
+});
