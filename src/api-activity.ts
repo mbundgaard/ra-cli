@@ -168,7 +168,7 @@ what it got back. Everything here only reads.
   3. ra api-activity response <requestId> --api <api>       what one call got back
      ra api-activity request <requestId> --api <api>        what it sent
 
-All times are UTC, in what you give and in what is printed. Oracle keeps seven days:
+All times are UTC, in what you give and in what is printed. Oracle shows seven days:
 today and the six days before it. A busy API can log thousands of calls a minute, so
 ask for minutes with --from and --to rather than for a day.
 A payload can hold tokens, card data and guest data: save it with --out rather than
@@ -240,7 +240,7 @@ Examples:
 
 The window is required, as --date or as --from with --to; no date is assumed. All times
 are UTC. --date covers whole days, from 00:00:00 on the first day up to 00:00:00 on the
-day after the last. Oracle keeps seven days: a window that starts before 00:00 UTC six
+day after the last. Oracle shows seven days: a window that starts before 00:00 UTC six
 days before today is refused by Oracle with HTTP 400 (VALIDATION_ERRORS).
 
 Filters, all of which must match:

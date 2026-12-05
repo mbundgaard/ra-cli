@@ -79,7 +79,7 @@ The window is required and no date is assumed. Give it in one of two ways:
 - `--date` covers whole days: from 00:00:00 on the first day up to 00:00:00 on the day
   after the last. The output shows the window that was sent.
 
-**Oracle keeps seven days:** today (UTC) and the six days before it. A window that
+**Oracle shows seven days:** today (UTC) and the six days before it. A window that
 starts earlier is refused by Oracle with HTTP 400 and the code `VALIDATION_ERRORS`; its
 message does not say why. Older calls cannot be read.
 
