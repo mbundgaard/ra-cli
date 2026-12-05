@@ -6,7 +6,7 @@ the report in the portal. This guide is written for an agent using the `ra` comm
 it works inside is in REPORTS-NOTES.md in the source repository.
 
 **This noun is in progress.** Every command and option described here has been run
-against a live system, on one company. A few things are not supported yet; see
+against a live system, on two companies. A few things are not supported yet; see
 "What is not possible yet".
 
 ## A report is not data
@@ -68,7 +68,9 @@ Do not pick one.
 **A report marked `"allowed": false` exists, but the signed-in account may not view
 it.** It cannot be run. Tell the user; the account needs the permission in the portal.
 
-Report IDs are the portal's own. They are not subject IDs.
+Report IDs are the portal's own. They are not subject IDs. **They are not the same for
+every company**: the same number can be another report at another customer, so find the
+report by name in the company you are working with.
 
 The catalogue is fetched from Oracle once and then saved per company for a week. The
 output says where it came from (`"catalogue": { "from": "cache" | "oracle", ... }`). Add

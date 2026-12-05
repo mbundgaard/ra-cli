@@ -182,7 +182,7 @@ script and never printed.
 | `selectionLabels` | Printed by comparison reports as column headings. `selectionDisplay` appeared nowhere. Leaving the label, type and display arrays empty gives HTTP 500. |
 | A comparison of dates | Two or three selections, as many as `defaultParams` has. Columns follow the order given. Fewer selections give QE019. A preset and explicit dates can be mixed. |
 | A location by ID | Sent as a number with the hierarchy ID from `locOrgHierarchy`; works with an empty hierarchy too. **An unknown ID is answered as "all".** |
-| A comparison of locations | Two ID lists. Only one location exists, so only "same against same" could be run. |
+| A comparison of locations | Two ID lists. Verified with two different locations on the second company. |
 | Revenue centres by ID | The four revenue centres add up to the total; two together work; names and hierarchy ID do not matter to the answer. |
 | A comparison of revenue centres | Swapping the two selections swaps the answer. |
 | Order types by ID | One of 33 has all the data, the others none: consistent. |
@@ -211,12 +211,32 @@ Not verified, and why:
 - **Pay period.** The list is empty for this company.
 - **Order channels and events.** No report declares them.
 - **Menu item hierarchy** (`categoryGroupID`). The company has none.
-- **More than one location**, and a revenue centre hierarchy other than the flat one.
+- A customer with more than one location hierarchy, and a revenue centre hierarchy other
+  than the flat one.
 - **A limit on how many locations may be chosen.** Five labour reports allow one
   location only. They ran with the company's single location chosen for them and had no
   data. No report declares a limit above one.
 - The content of the 101 reports without data, and the 118 the account may not view.
-- Other companies and other environments.
+- Other environments than MTE2 and MTE4.
+
+### A second company with many locations, 2026-12-05
+
+On the owner's instruction a second company was used, on another environment (MTE4),
+with 182 locations, 12 revenue centres and one day part. About 40 read-only requests.
+
+- Two of the locations chosen together give the sum of each alone, and differ from
+  "all". Location IDs are sent as numbers with the hierarchy ID.
+- A comparison of two different locations: the columns follow the order given, and
+  swapping the selections swaps them.
+- The revenue centre list narrows to the chosen locations: 12 for all, 5 within one.
+- A report that demands one location is refused without `--location` ("it needs
+  --location"), refused with two, and runs with one (a journal of 149 pages).
+- **Report IDs are not the same in every company.** The low IDs (3, 155) are the same
+  reports in both; an ID above 100000 was a different report in each. The catalogue has
+  447 reports here against 395, and 33 date presets against 22.
+- The login service of an environment can be read from the portal without credentials:
+  any API path answers 401 with a `redirectUri` whose origin is the login service. That
+  is how MTE4's was found; the same call on MTE2 gives the address already known.
 
 ### Catalogue items (SE)
 
@@ -365,8 +385,7 @@ the rest", rather than guess.
 
 1. Day parts on a company that has several: confirm that one narrows the report.
 2. Pay period, on a company that has pay periods.
-3. A company with several locations: comparisons of locations, revenue centres within
-   chosen locations, a limit on how many may be chosen.
+3. A company with several location hierarchies.
 4. Order channels and events, if a report that declares them turns up.
 
 ## Rendering
