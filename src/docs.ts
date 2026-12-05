@@ -19,7 +19,7 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'auth', status: 'ready', description: 'Set up a login, check it, and what to do when Oracle no longer accepts it' },
   { noun: 'company', status: 'ready', description: 'Saved logins: which company a command uses, and how to list, select and delete them' },
   { noun: 'subjects', status: 'ready', description: 'Query data: find a subject, read its columns and filters, look up IDs, run a query; with examples' },
-  { noun: 'reports', status: 'in-progress', description: 'Portal reports as PDF: find a report, see what it takes and the choices, run it; not for reading figures' },
+  { noun: 'reports', status: 'ready', description: 'Portal reports as PDF: find a report, see what it takes and the choices, run it; not for reading figures' },
 ];
 const STATUS_MEANING: Record<NounStatus, string> = {
   ready: 'verified against a live system; use it',

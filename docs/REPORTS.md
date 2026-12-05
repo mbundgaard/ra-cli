@@ -5,9 +5,9 @@ as Daily Operations or Tender Media. `ra` delivers a report as a **PDF** that re
 the report in the portal. This guide is written for an agent using the `ra` command. How
 it works inside is in REPORTS-NOTES.md in the source repository.
 
-**This noun is in progress.** Every command and option described here has been run
-against a live system, on two companies. A few things are not supported yet; see
-"What is not possible yet".
+Every command and option described here has been run against a live system, on two
+companies, and every report those accounts may view was run. A few things are not
+supported; see "What is not possible yet".
 
 ## A report is not data
 

@@ -17,7 +17,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `auth` | ready | Set up a login, check it, renew it | [docs/AUTH.md](docs/AUTH.md) |
 | `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
 | `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
-| `reports` | in-progress | RA portal reports as PDF, with dates, choices and comparisons; pay periods to come | [docs/REPORTS.md](docs/REPORTS.md) |
+| `reports` | ready | RA portal reports as PDF, with dates, choices and comparisons | [docs/REPORTS.md](docs/REPORTS.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the

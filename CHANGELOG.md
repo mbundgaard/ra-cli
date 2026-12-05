@@ -25,8 +25,8 @@ No version has been released yet.
   choices Oracle offers for them; `run` runs the report and saves the PDF. `--date` takes
   a date, a range, a list or one of Oracle's presets, and is repeated for a report that
   compares. Locations, revenue centres, order types, order channels and menu items can be chosen by ID,
-  day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar and scatter
-  charts, receipts and journal tapes are drawn. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
-  file) are removed. In progress.
-- New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto
+  day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar, line, area and scatter
+  charts, receipts and journal tapes are drawn; a table too wide for a page is cut into several. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
+  file) are removed.
+- New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.
