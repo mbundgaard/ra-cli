@@ -96,7 +96,7 @@ test('checks show, journal and receipt print a check as data, running every part
   assert.deepEqual(data(receipt).lines, TAPE_LINES);
 });
 
-test('a check that does not exist is refused after the first part, never an empty success', async t => {
+test('show refuses a check that does not exist after the first part, never an empty success', async t => {
   const s = await server(t, () => NONE);
   const show = await s.run(['checks', 'show', ...REF]);
   assert.equal(show.code, 6); assert.equal(show.stdout, '');
@@ -107,6 +107,24 @@ test('a check that does not exist is refused after the first part, never an empt
   const wrongDate = await s.run(['checks', 'journal', '--location', '1001', '--date', '31-01-2026', '--check', '9']);
   assert.equal(wrongDate.code, 6);
   assert.deepEqual(s.runs.map(run => run.part), ['801']);
+});
+
+test('a check without a stored receipt or journal is not called missing: found false, exit 0', async t => {
+  // As seen on a second company: show reads the check, the receipt part answers no information.
+  const s = await server(t, part => part === '821' || part === '811' ? NONE : undefined);
+  const show = await s.run(['checks', 'show', ...REF, '--quiet']);
+  assert.equal(show.code, 0, show.stderr);
+  const receipt = await s.run(['checks', 'receipt', ...REF]);
+  assert.equal(receipt.code, 0, receipt.stderr);
+  assert.deepEqual(data(receipt), { company: data(show).company, check: data(show).check, found: false,
+    message: 'Oracle has no receipt for this check: either none is stored for it, or there is no such check. ra checks show with the same three values tells which.' });
+  assert.match(receipt.stderr, /Oracle has no receipt for this check/);
+  assert.doesNotMatch(receipt.stderr, /No check/);
+  const journal = await s.run(['checks', 'journal', ...REF, '--quiet']);
+  assert.equal(journal.code, 0, journal.stderr); assert.equal(journal.stderr, '');
+  assert.equal(data(journal).found, false); assert.match(data(journal).message, /^Oracle has no journal for this check/);
+  // Only the first part was asked for, each time: no second request to find out more.
+  assert.deepEqual(s.runs.map(run => run.part), ['801', '802', '803', '821', '811']);
 });
 
 test('a part answered with another message is shown, and the exit says so', async t => {

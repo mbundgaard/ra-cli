@@ -47,7 +47,14 @@ Decisions made here, with the reason:
   numbers as decimals. For troubleshooting the seconds matter. The new reader keeps
   Oracle's values and only tidies them; it borrows `formatValue` for durations.
   `report-model.ts` is unchanged.
-- "No such check" is exit 6 (usage): the values given do not name a check.
+- `show` answers "no information" on its first part with "No check …", exit 6 (usage):
+  the check header exists for every check seen, so the values given do not name one.
+- `journal` and `receipt` cannot say that. A check can be without a stored receipt (see
+  "A second company"), and Oracle answers that exactly as it answers a check that does
+  not exist. They print `"found": false` and a message saying both are possible and
+  that `show` with the same values tells which, with exit 0: as `find` and `subjects
+  query`, finding nothing is not an error, and exit 6 would send the agent looking for a
+  mistake in its IDs. No second request is made to find out.
 - `find`, `show`, `journal` and `receipt` wait up to 120 seconds per request unless
   `--timeout` is given, because a busy location took longer than the usual 30.
 
@@ -206,6 +213,7 @@ accepted). None of the three is in the report catalogue.
 A check that does not exist (an unknown guest check ID), the right check with another
 business date, and the right check with another location all answer every part with
 the message QE020, HTTP 200. Oracle checks that the three values belong together.
+QE020 on the receipt or the journal can also mean that the check has none stored.
 
 | Report | ID | Parts and what they hold |
 | --- | --- | --- |
@@ -222,7 +230,7 @@ A busy location's check took 108 seconds for its six requests, about 20 seconds 
 ## Verified through `ra checks`, 2026-12-05
 
 The built commands, on one test location of the MTE4 test company, with RaCli's saved
-login. 35 read-only requests in all, one at a time, at least a second apart.
+login (a second company follows below). 35 read-only requests in all, one at a time, at least a second apart.
 
 | Command | Result |
 | --- | --- |
@@ -243,13 +251,31 @@ Part 2 and the large search, the same day, 39 further read-only requests:
 | `checks show` on the test check | Header (10 fields), 8 line items, subtotals and taxes; times with seconds, whole numbers, duration as 0:00:12. |
 | `checks journal` | Its 2 entries; every line equal to Oracle's text, spaces kept. |
 | `checks receipt` | 25 lines, equal to Oracle's text. |
-| `show` with an unknown check ID, `receipt` with the wrong business date | Exit 6, "No check …", nothing printed. |
+| `show` with an unknown check ID, `receipt` with the wrong business date | Exit 6, "No check …", nothing printed. (`receipt` now gives `"found": false`, exit 0; see below.) |
 | `find` on a busy location's day | About 1,600 checks; see "Many checks". The first try timed out at 30 seconds. |
 | `show` on the largest check that day | 18 line items; 108 seconds. The first try timed out at 30 seconds. |
 
 Also sent directly (scratch, RaCli's login): the header part with an unknown check, a
 wrong date and a wrong location; the journal and receipt with an unknown check; the
 header with a plain date; and one iQuery query to find the busiest location.
+
+### A second company, in another environment, 2026-12-05
+
+Run by the coordinator through the built commands: a company with one location and a
+retention of 3 months.
+
+| Command | Result |
+| --- | --- |
+| `checks options` | 1 location. |
+| `checks find` on one business date | 56 checks, with the same fields. |
+| `checks show` on a check with items | 3 sections: 10 header fields, 5 line rows, 4 subtotal fields; about a second. |
+| `checks journal` on the same check | 5 entries, 52 lines. |
+| `checks receipt` on the same check | "No information" (QE020), which `receipt` then reported as "No check …", exit 6. **Wrong: the check exists.** Of three checks with items, two had no receipt this way and one gave its receipt. |
+
+So a check can be without a stored receipt, and Oracle's answer for it is the same as
+for a check that does not exist. `receipt` and `journal` were changed to say so (see
+"Decisions"); the change is tested offline and was not run again live. Whether a
+journal can be missing the same way has not been seen.
 
 ## Not verified
 
@@ -269,5 +295,6 @@ header with a plain date; and one iQuery query to find the busiest location.
 - A check with discounts, voids, service charges or several payments: how they appear
   among the line items has not been seen.
 - A part of a check report that the account may not view (`notAllowed` in the output).
-- Other environments than MTE4, other companies, and other locations and dates than
-  the one test location and day.
+- Environments and companies other than the two above; most criteria were tried on one
+  test location and day only.
+- Why some checks have no stored receipt.

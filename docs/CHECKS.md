@@ -186,6 +186,8 @@ nothing for are left out.
 Each entry is a fixed-width text, given line by line exactly as Oracle sends it: keep
 the spaces when showing it, and read it with a fixed-width font in mind.
 
+A check can be without a stored journal; see the receipt below for what `ra` prints then.
+
 ### receipt: the check as the guest saw it
 
 ```
@@ -193,6 +195,19 @@ the spaces when showing it, and read it with a fixed-width font in mind.
 ```
 
 The receipt's lines, exactly as printed.
+
+**A check can be without a stored receipt.** Oracle then answers as it does for a check
+that does not exist, so `ra` cannot tell the two apart and says only what is known:
+
+```
+{ "company": "...", "check": { ... }, "found": false,
+  "message": "Oracle has no receipt for this check: either none is stored for it, or there is no such check. ra checks show with the same three values tells which." }
+```
+
+The exit is 0, as for a search that finds nothing. Run `ra checks show` with the same
+three values: if it shows the check, the check exists and simply has no stored receipt;
+its journal may still hold a "Customer Receipt Image" entry. If `show` says "No check",
+the three values are wrong. `journal` answers the same way when no journal is stored.
 
 Each command reads a few parts from Oracle, one after the other. For a busy location
 this can take a minute or two; each part waits up to 120 seconds unless `--timeout`
@@ -209,7 +224,8 @@ customer.
 | `Checks are kept for N months here ...` (exit 6) | The date is older than the company keeps checks. | Nothing older can be found. |
 | `Give only one of --number, --number-above` (exit 6) | Two options of one kind. | Keep one. |
 | `Oracle answered with message ...` (exit 11) | Oracle could not run the search. | Tell the user the message. Do not repeat it blindly. |
-| `No check N at location L on business date D` (exit 6) | No such check, or the three values are not from one row of `find`. Nothing is printed. | Take all three from one row of `ra checks find`. The check number is not the guest check ID. |
+| `No check N at location L on business date D` (exit 6, from `show`) | No such check, or the three values are not from one row of `find`. Nothing is printed. | Take all three from one row of `ra checks find`. The check number is not the guest check ID. |
+| `"found": false`, `Oracle has no receipt for this check ...` (exit 0, from `receipt` or `journal`) | No receipt or journal is stored for the check, or there is no such check. | Run `ra checks show` with the same three values. If it shows the check, tell the user no receipt (or journal) is stored; the journal may hold a receipt image. |
 | `Give --location, --date and --check` (exit 6) | One of the three is missing. | Give all three. |
 | A section with `message` and exit 11 | Oracle could not produce one part of the check. The other sections are printed. | Tell the user which part is missing. |
 | `RA read request failed; no retry was made` (exit 10) | Oracle took longer than the timeout, or the network failed. | Run it once more with `--timeout 300`; for `find`, narrow the search first. |

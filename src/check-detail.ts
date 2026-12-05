@@ -60,6 +60,15 @@ export interface Section {
 }
 export const NO_CHECK = 'QE020';
 
+/**
+ * What "no information" on a journal or receipt means. A check can exist without a stored
+ * receipt or journal (seen on a second company: show and journal read a check whose
+ * receipt answered no information), so this cannot be read as "no such check".
+ */
+export function notStored(view: 'journal' | 'receipt'): string {
+  return `Oracle has no ${view} for this check: either none is stored for it, or there is no such check. ra checks show with the same three values tells which.`;
+}
+
 /** One part's answer, as sections. A grid row that is a link to another screen is left out. */
 export function readPart(answer: unknown, title: string): Section[] {
   if (!isObject(answer)) throw new CliError(Exit.api, `Oracle answered ${title || 'a part'} in an unexpected form`);

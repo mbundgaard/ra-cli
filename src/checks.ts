@@ -5,7 +5,7 @@ import { readOptions } from './reports.js';
 import { LISTS, LIST_NAMES, NO_CHECKS, checkDates, id, parseAmount, parseCard, parseDates, parseList, parseLocations, parseNumber, parseOpened, parseText, readSearch, searchBody,
   type Choice, type Comparison, type ListName, type SearchInput } from './check-search.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
-import { NO_CHECK, VIEWS, journalOf, partBody, readDefinition, readPart, receiptOf, type CheckRef, type Section, type View } from './check-detail.js';
+import { NO_CHECK, VIEWS, journalOf, notStored, partBody, readDefinition, readPart, receiptOf, type CheckRef, type Section, type View } from './check-detail.js';
 import { businessDate } from './report-params.js';
 
 // Guest checks: find a check from what is known about it. A troubleshooting tool. Unlike
@@ -214,7 +214,9 @@ is not an error: count is 0. The guide is ra docs checks.
       .option('--location <id>', 'The locationId find printed (required)')
       .option('--date <date>', 'The businessDate find printed, yyyy-MM-dd (required)')
       .option('--check <id>', 'The guestCheckId find printed, not the check number (required)')
-      .addHelpText('after', '\nThe three values come from one row of ra checks find. Oracle checks that they belong\ntogether; if they do not, or there is no such check, nothing is printed and the exit is 6.\nA busy location\'s check can take a minute; each part waits up to 120 seconds unless\n--timeout says otherwise. The guide is ra docs checks.\n')
+      .addHelpText('after', '\nThe three values come from one row of ra checks find. Oracle checks that they belong\ntogether. ' + (view === 'show'
+        ? 'If they do not, or there is no such check, nothing is printed and the exit is 6.'
+        : `A check can be without a stored ${view}: then the output says "found": false, with exit 0,\nand ra checks show with the same values tells whether the check exists.`) + '\nA busy location\'s check can take a minute; each part waits up to 120 seconds unless\n--timeout says otherwise. The guide is ra docs checks.\n')
       .action((raw: Options & { location?: string; date?: string; check?: string }) => run(setExit, async () => {
         if (command.getOptionValueSource('timeout') === 'default') raw.timeout = FIND_TIMEOUT;
         const ref = readRef(raw);
@@ -236,6 +238,14 @@ is not an error: count is 0. The guide is ra docs checks.
           if (answer.value === undefined) { process.stderr.write(`[ra ${operation}] Oracle rejected part ${index + 1} of ${definition.parts.length} (${part.title || part.id}); its answer is printed unchanged. Nothing else is printed.\n`); setExit(answer.exit); return; }
           const read = readPart(answer.value, part.title);
           // Every part of a check that does not exist answers "no information": stop at the first.
+          // For the journal and the receipt it can also mean that none is stored: say only that,
+          // as a result found empty (exit 0, like a search that finds nothing).
+          if (index === 0 && read.length === 1 && read[0]!.code === NO_CHECK && view !== 'show') {
+            const message = notStored(view);
+            if (!raw.quiet) process.stderr.write(`[ra ${operation}] ${message}\n`);
+            tableResult(operation, { company: key, check: ref, found: false, message });
+            setExit(Exit.ok); return;
+          }
           if (index === 0 && read.length === 1 && read[0]!.code === NO_CHECK)
             throw new CliError(Exit.usage, `No check ${ref.check} at location ${ref.location} on business date ${ref.date}`, 'Oracle has no such check. Use the locationId, businessDate and guestCheckId of one row of ra checks find; the check number is not the guest check ID.');
           sections.push(...read.filter(section => section.code !== NO_CHECK && (section.message || Object.keys(section.fields ?? {}).length || section.rows?.length)));
