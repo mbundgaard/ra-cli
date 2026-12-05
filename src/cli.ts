@@ -11,6 +11,7 @@ import { registerSubjects } from './subjects.js';
 import { registerChecks } from './checks.js';
 import { registerApiActivity } from './api-activity.js';
 import { registerApiAccounts } from './api-accounts.js';
+import { registerApiAccountWrites } from './api-account-writes.js';
 import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -47,8 +48,10 @@ reports run saves a report as a PDF and prints a receipt; a report is not data t
 figures from. reports show says which options a report takes; reports options lists the choices.
 api-activity reads Oracle's log of the calls to the customer's Simphony APIs and the
 stored request and response of a call; it saves nothing but a file named with --out.
-api-accounts reads the accounts integrations use to call those APIs: it lists them,
-shows one with its client ID and what it may reach, and saves nothing. It changes nothing yet.
+api-accounts reads the accounts integrations use to call those APIs: it lists them and
+shows one with its client ID and what it may reach. Its create, update, send-details
+and reset-password change something or make Oracle send a mail: they send nothing
+without --confirm, and never send anything twice. It saves nothing.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -142,6 +145,7 @@ shows one with its client ID and what it may reach, and saves nothing. It change
   registerChecks(root, store, setExit);
   registerApiActivity(root, store, setExit);
   registerApiAccounts(root, store, setExit);
+  registerApiAccountWrites(root, store, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);

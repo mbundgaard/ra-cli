@@ -1,18 +1,15 @@
 import { Command } from 'commander';
 import { StateStore, type State } from './state.js';
 import { apiRequest, openSession, pinCompany, readJson, type Options, type Session } from './execute.js';
-import { readOptions } from './reports.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
 import type { HttpRequest } from './transport.js';
 
 // API accounts: the accounts integrations use to call the customer's Simphony APIs. In
-// the portal this is Administration, API Accounts. Stage 1 only reads: this module sends
-// GET requests under enterprise/v1/apiaccounts, biapiaccounts and cncapiaccounts and
-// nothing else. The portal's page creates, changes, disables and deletes an account
-// with a POST to the same families, and has two more POST routes (sendApiDetails,
-// retry); none of them is built and none has ever been sent by RaCli. Every form of
-// request here was first sent to Oracle and judged by the answer; the evidence is in
-// docs/API-ACCOUNTS-NOTES.md.
+// the portal this is Administration, API Accounts. This module reads: it sends GET
+// requests under enterprise/v1/apiaccounts, biapiaccounts and cncapiaccounts and
+// nothing else. Every form of request here was first sent to Oracle and judged by the
+// answer; the evidence is in docs/API-ACCOUNTS-NOTES.md. The verbs that change
+// something are in api-account-writes.ts, with their own request builder.
 
 // The account types. Oracle has no list of them: its page holds these three, each with
 // its own family of paths and its own flag that says whether the company has that API.
@@ -33,20 +30,20 @@ export function accountType(value: string | undefined, required = true): Account
   return found;
 }
 
-function root(state: State): string {
+export function root(state: State): string {
   if (!state.auth.orgName || !/^[A-Za-z0-9_-]+$/.test(state.auth.orgName)) throw new CliError(Exit.usage, 'Enterprise shortname must contain only letters, numbers, underscores or hyphens');
   return `/${state.auth.orgName}/enterprise/v1`;
 }
 // The one place a request of this module is built. It has no body, so it is a GET, and
 // it stays inside the three account families and off their two action routes.
-function read(state: State, relative: string, timeout?: number): HttpRequest {
+export function read(state: State, relative: string, timeout?: number): HttpRequest {
   if (!/^(apiaccounts|biapiaccounts|cncapiaccounts)(?=[/?]|$)/.test(relative) || /sendApiDetails|retry/i.test(relative)) throw new CliError(1, 'Not a read of the API account families; nothing was sent');
   return apiRequest(state, `${root(state)}/${relative}`, undefined, timeout);
 }
 function unexpected(what: string): CliError {
   return new CliError(Exit.api, `Oracle's answer for ${what} has an unexpected shape; contents withheld`);
 }
-const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+export const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';
 
 // --- Which types the company has -------------------------------------------------------
@@ -116,10 +113,15 @@ export function findAccount(accounts: readonly Account[], given: string, type: A
   throw new CliError(Exit.usage, `No ${type.type} account has the name or userId ${JSON.stringify(given)}; nothing more was read`,
     `${partial.length ? `${partial.length} of the ${accounts.length} ${type.type} accounts have it in their name${partial.length > 5 ? ', among them' : ''}: ${partial.slice(0, 5).map(entry => entry.username).join(', ')}. Give the whole name.` : `Oracle lists ${accounts.length} ${type.type} accounts: ra api-accounts list --type ${type.type}.`} An account belongs to one type; the others are ${TYPES.filter(other => other !== type).map(other => other.type).join(' and ')}.`);
 }
-function accountName(value: string): string {
+export function accountName(value: string): string {
   if (!value.trim() || value.length > 100 || /[\u0000-\u001f\u007f]/.test(value)) throw new CliError(Exit.usage, 'The account is its userId or its whole account name, as printed by ra api-accounts list');
   return value.trim();
 }
+
+// An account's fields in the order they are printed.
+const SHOWN = ['userId', 'username', 'type', 'status', 'isUserDisabled', 'creationStatus', 'isClientDisabled', 'activeTokens', 'lastSignIn', 'email', 'clientId', 'clientName', 'orgShortName', 'authenticationServer', 'applicationServer', 'redirectURLs',
+  'clientScope', 'clientScopes', 'isOrgAccessAllowed', 'islocationLevel', 'orgLevelId', 'locationIdList', 'locationRefList', 'roles'];
+export const shown = (detail: Account): Record<string, unknown> => Object.fromEntries(SHOWN.filter(field => detail[field] !== undefined).map(field => [field, detail[field]]));
 
 // --- What Oracle offers for a type -----------------------------------------------------
 export interface Connection { enterpriseShortName?: string; authenticationServer?: string; applicationServer?: string }
@@ -154,7 +156,7 @@ export function readPermissions(answer: unknown): Permissions {
 }
 // Which of the two groups an account's permissions amount to, as the portal's page
 // decides it: any permission of the totals group means totals and definitions.
-const TOTALS = /\.totalsAndDefinitions$/, DEFINITIONS = /\.definitionsOnly$/;
+export const TOTALS = /\.totalsAndDefinitions$/, DEFINITIONS = /\.definitionsOnly$/;
 export function dataAccess(scopes: readonly string[], permissions: Permissions): string | null {
   const group = (pattern: RegExp): Permission[] => permissions.items.filter(item => pattern.test(item.group));
   if (group(TOTALS).some(item => scopes.includes(item.id))) return 'totalsAndDefinitions';
@@ -212,11 +214,24 @@ export function readUnits(answer: unknown): Unit[] {
 const isRevenueCenter = (unit: Unit): boolean => unit.hierType.toLowerCase() === 'rvc';
 
 // The requests of options, and of the names show adds to an account.
-const PLACES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/getAllLocationsAndHierarchies?type=locations', BI: 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy' };
-const SCOPES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/clientScope?type=STS', BI: 'biapiaccounts/clientScope?type=BI' };
+export const PLACES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/getAllLocationsAndHierarchies?type=locations', BI: 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy' };
+export const SCOPES: Record<'STS' | 'BI', string> = { STS: 'apiaccounts/clientScope?type=STS', BI: 'biapiaccounts/clientScope?type=BI' };
 const ROLES = 'cncapiaccounts/getCnCRoles', UNITS = 'cncapiaccounts/getAllLocationsAndHierarchies';
 const connection = (type: AccountType): string => `${type.family}/getConnectionValues`, features = (type: AccountType): string => `${type.family}/getAvailableFeatures`;
-interface Planned { relative: string; note: string; label?: string }
+export interface Planned { relative: string; note: string; label?: string; post?: boolean; address?: (state: State) => string }
+
+// A list of accounts was seen to take Oracle 36 seconds, and every command for one
+// account reads a list first. So this noun waits longer for an answer than the others.
+export const DEFAULT_TIMEOUT = 120;
+export function accountOptions(command: Command): Command {
+  return command.option('--dry-run', 'Validate and show the requests without network or renewal')
+    .option('--quiet', 'Suppress HTTP diagnostics')
+    .option('--timeout <seconds>', 'Positive timeout for each request, at most 300 seconds', value => {
+      const seconds = Number(value);
+      if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 300) throw new CliError(Exit.usage, 'Invalid timeout');
+      return seconds;
+    }, DEFAULT_TIMEOUT);
+}
 
 // What an account may reach, with the names Oracle's lists give its IDs.
 export function stsAccess(detail: Account, places?: Places): Record<string, unknown> {
@@ -256,18 +271,27 @@ belongs to one type, and each type is one API:
   ra api-accounts show <account> --type <type>   one account: status, client ID, email, what it may reach
   ra api-accounts options --type <type>          what Oracle offers for that type: permissions, locations
 
-Everything here only reads. Creating, changing, disabling and deleting an account, and
-sending its details or a password link by email, are not possible yet.
+Those four only read. These change something, and send nothing without --confirm:
+
+  ra api-accounts create --type BI ...               a new Business Intelligence account
+  ra api-accounts update <account> --type BI ...     its email address, level or locations, permissions
+  ra api-accounts send-details <account> --type BI   Oracle mails the account's connection details
+  ra api-accounts reset-password <account> --type <type>   Oracle mails a link to reset the password
+
+Without --confirm each of them reads, checks and prints the request it would send.
+Creating and changing work for BI accounts only. Disabling, enabling and deleting an
+account are not possible yet.
 An account's output holds its client ID and email address, never a password or a
-secret: Oracle does not send one.
+secret: Oracle does not send one, and mails every password link itself.
 `;
 
-export function registerApiAccounts(root_: Command, store: StateStore, setExit: (code: number) => void): void {
-  const noun = root_.command('api-accounts').description('The accounts integrations use to call the customer\'s Simphony APIs: list them, read one, see what Oracle offers');
-  noun.addHelpText('after', HELP);
-  const url = (state: State, relative: string, opts: Options): string => read(state, relative, opts.timeout).url;
+// The reading steps every command of the noun shares, the write verbs included.
+export type AccountReader = ReturnType<typeof accountReader>;
+export function accountReader(store: StateStore, setExit: (code: number) => void) {
+  // A planned POST is only ever printed here, by a dry run; it is built for sending elsewhere.
+  const url = (state: State, request: Planned, opts: Options): string => request.address ? request.address(state) : request.post ? apiRequest(state, `${root(state)}/${request.relative}`, '', opts.timeout).url : read(state, request.relative, opts.timeout).url;
   const dry = (operation: string, key: string, state: State, opts: Options, planned: Planned[], note?: string): void => {
-    localResult(operation, { dryRun: true, company: key, networkSent: false, requests: planned.map(request => ({ method: 'GET', url: url(state, request.relative, opts), note: request.note })), ...(note ? { note } : {}) });
+    localResult(operation, { dryRun: true, company: key, networkSent: false, requests: planned.map(request => ({ method: request.post ? 'POST' : 'GET', url: url(state, request, opts), note: request.note })), ...(note ? { note } : {}) });
     setExit(Exit.ok);
   };
   // Reads one answer. Undefined when Oracle did not deliver it: its answer is then printed
@@ -276,7 +300,7 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
     let answer;
     try { answer = await readJson(session.authorize(read(session.state, relative, opts.timeout)), operation, opts.quiet); }
     catch (error) {
-      if (error instanceof CliError && error.exitCode === Exit.network) throw new CliError(Exit.network, `Oracle did not deliver ${what}; no retry was made`, 'Check connectivity. A list of accounts was seen to take Oracle up to 20 seconds: raise --timeout (at most 300) if the connection is fine.');
+      if (error instanceof CliError && error.exitCode === Exit.network) throw new CliError(Exit.network, `Oracle did not deliver ${what}; no retry was made`, 'Check connectivity. A list of accounts was seen to take Oracle more than half a minute: raise --timeout (at most 300) if the connection is fine.');
       throw error;
     }
     if (answer.value === undefined) { process.stderr.write(`[ra ${operation}] Oracle did not deliver ${what}; its answer is printed unchanged. Nothing else was sent.${hint ? ` ${hint}` : ''}\n`); setExit(answer.exit); return undefined; }
@@ -299,6 +323,13 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
     const answer = await get(session, type.list, label, `the list of ${type.type} accounts`, opts);
     return answer === undefined ? undefined : readAccounts(answer, type);
   };
+  return { dry, get, begin, listOf };
+}
+
+export function registerApiAccounts(root_: Command, store: StateStore, setExit: (code: number) => void): void {
+  const noun = root_.command('api-accounts').description('The accounts integrations use to call the customer\'s Simphony APIs: list and read them, see what Oracle offers, create and change Business Intelligence accounts');
+  noun.addHelpText('after', HELP);
+  const { dry, get, begin, listOf } = accountReader(store, setExit);
   // Oracle's flag for every type. A family that refuses the question is reported as not
   // offered, with the status, the way the portal's page hides such a type.
   interface Offered { type: string; api: string; flag: string; enabled: boolean; http?: number }
@@ -319,7 +350,7 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
     ...(found.unknown.length ? [`Oracle reports ${found.unknown.join(', ')} as true. This version knows no account type for it.`] : [])];
   const featurePlan: Planned[] = TYPES.map(type => ({ relative: features(type), note: `whether Oracle offers ${type.type} accounts for the company` }));
 
-  readOptions(noun.command('types').description('[read-only][network] The account types, and which of them Oracle offers for the company'))
+  accountOptions(noun.command('types').description('[read-only][network] The account types, and which of them Oracle offers for the company'))
     .addHelpText('after', `
 One line per type: the value --type takes, the API it gives access to, and "enabled":
 whether Oracle offers accounts of that type for the active company. "flag" is the name
@@ -334,7 +365,7 @@ of Oracle's own field behind it. Three requests, one per type.
       setExit(Exit.ok);
     });
 
-  readOptions(noun.command('list').description('[read-only][network] List the API accounts of one type, or of every type Oracle offers for the company'))
+  accountOptions(noun.command('list').description('[read-only][network] List the API accounts of one type, or of every type Oracle offers for the company'))
     .option('--type <type>', `Only accounts of this type: ${TYPE_VALUES}`)
     .addHelpText('after', `
 Examples:
@@ -384,7 +415,7 @@ No password or secret is in the list; Oracle does not send one.
       setExit(Exit.ok);
     });
 
-  readOptions(noun.command('show <account>').description('[read-only][network] Show one API account: status, client ID, email, and what it may reach'))
+  accountOptions(noun.command('show <account>').description('[read-only][network] Show one API account: status, client ID, email, and what it may reach'))
     .option('--type <type>', `Required. The account's type: ${TYPE_VALUES}`)
     .addHelpText('after', `
 Examples:
@@ -447,13 +478,11 @@ No password or secret is shown: Oracle does not send one.
         const units = await get(session, UNITS, `${operation} hierarchy`, 'the hierarchy', opts); if (units === undefined) return;
         access = cncAccess(detail, readRoles(roles), readUnits(units));
       }
-      const ordered = Object.fromEntries(['userId', 'username', 'type', 'status', 'isUserDisabled', 'creationStatus', 'isClientDisabled', 'activeTokens', 'lastSignIn', 'email', 'clientId', 'clientName', 'orgShortName', 'authenticationServer', 'applicationServer', 'redirectURLs',
-        'clientScope', 'clientScopes', 'isOrgAccessAllowed', 'islocationLevel', 'orgLevelId', 'locationIdList', 'locationRefList', 'roles'].filter(field => detail[field] !== undefined).map(field => [field, detail[field]]));
-      tableResult(operation, { company: key, type: type.type, account: ordered, access });
+      tableResult(operation, { company: key, type: type.type, account: shown(detail), access });
       setExit(Exit.ok);
     });
 
-  readOptions(noun.command('options').description('[read-only][network] What Oracle offers for accounts of one type: connection values, permissions, locations'))
+  accountOptions(noun.command('options').description('[read-only][network] What Oracle offers for accounts of one type: connection values, permissions, locations'))
     .option('--type <type>', `Required. The account type: ${TYPE_VALUES}`)
     .option('--name <text>', 'Only locations, levels and units whose name contains the text; case is ignored')
     .option('--revenue-centers', 'CNC: list the revenue centres too')

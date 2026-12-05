@@ -48,7 +48,12 @@ No version has been released yet.
   `show` reads one account by its user ID or name, with its email address and what it
   may reach, the IDs named from Oracle's own lists; `options` lists what an account of
   a type can be given: connection values, client scope, permissions, locations with
-  their location reference, levels, Simphony roles and hierarchy units. Reading only:
-  creating, changing, disabling and deleting an account come later. In progress.
+  their location reference, levels, Simphony roles and hierarchy units. `create` and
+  `update` make and change Business Intelligence accounts (email address, level or
+  locations, permissions); `send-details` has Oracle mail an account its connection
+  details; `reset-password` has Oracle mail a link to reset an account's password. These
+  send nothing without `--confirm`, check every ID against Oracle's lists, never send a
+  request twice, and read the account back. Disabling and deleting come later. The
+  commands wait up to 120 seconds for an answer. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.

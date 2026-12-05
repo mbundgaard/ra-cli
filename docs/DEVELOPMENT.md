@@ -102,6 +102,10 @@ against Oracle and the guide matches what was seen.
   `read()` builds every one of them and refuses anything else. The page's writes (all
   POST) are not built. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
   evidence behind every request form and for what the writes will need.
+- api-account-writes.ts: the api-accounts verbs that change something (create, update,
+  send-details, reset-password). write() builds a POST to the three watched addresses of
+  the BI family only, forgotPassword() the one request to the login service. Nothing is
+  sent without --confirm, and nothing is ever sent twice.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
   puts the requested column names in front of a row result without touching the rows.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.

@@ -12,7 +12,8 @@ what is only read from Oracle's page code, and what is unknown.
 
 ## Decisions
 
-From the coordinator's brief of 2026-12-05:
+For stage 1, from the coordinator's first brief of 2026-12-05 (stage 2 has its own
+section below):
 
 - Read only. GET requests under `/{org}/enterprise/v1/` in the families `apiaccounts`,
   `biapiaccounts` and `cncapiaccounts`, and nothing else. No POST, PUT, PATCH or DELETE
@@ -372,6 +373,9 @@ browser; a command that may later disable or delete must not.
 
 ## Where this departs from the brief, and why
 
+Stage 1:
+
+
 1. **A fourth verb, `types`.** The brief asked for one if an agent had no way to learn
    the type values. The values are in the help, but which of them a company has is a
    question of its own, answered by three small requests.
@@ -392,6 +396,20 @@ browser; a command that may later disable or delete must not.
    run of the command; see above.
 8. **Not run live: `types` as a command, the refusals, and `--name`.** The 60 requests
    were spent before them; all three are covered by offline tests.
+
+Stage 2:
+
+9. **`reset-password` is allowed for all three types**, not BI only: the request names
+   the account and the enterprise, no type. Only BI was tried; the help and the guide
+   say so.
+10. **`islocationLevel` is written to match the mode**, where the page posts it back
+    as read. See "Stage 2", `update`.
+11. **The noun's default timeout is 120 seconds**, for the read verbs too: a list took
+    36 seconds. Stage 1's guide said 30.
+12. **`update` sends nothing when nothing would change**, even with `--confirm`.
+13. **`send-details` and `reset-password` were not run against Oracle without
+    `--confirm`**: the 40 reads were spent on the account data and on `update` and
+    `create`.
 
 ## Not verified
 
@@ -422,7 +440,229 @@ browser; a command that may later disable or delete must not.
   list does not have.
 - Whether the location references here are the ones in the `stsg2` log.
 - A second company or environment: everything here rests on one.
-- Every write. See below.
+- Every write. See "Stage 2" and "What the writes will need".
+
+## Stage 2: the writes
+
+From the coordinator's brief for stage 2 (2026-12-05), with two changes the same evening
+after the owner tried more in the portal:
+
+- Build the writes that were watched, for **BI accounts only**: `update` and `create`;
+  `send-details` (the portal's "Send details", which is not a password reset); and
+  `reset-password` on the login page's "forgot password", seen for a BI account.
+- **Nothing is sent without `--confirm`**; without it a command reads and checks and
+  prints the request. `--dry-run` stays offline.
+- Every ID is checked against Oracle's own lists. `update` posts the whole account and
+  writes the mode as the page does, working out the present mode from the read.
+  Permissions are sent once each. No retry, ever. After a write, read the account back.
+- **No write was to be sent to Oracle by RaCli in this stage, and none was.** The writes
+  are tested offline against a synthetic Oracle. At most 40 more reads.
+
+### How RaCli does it
+
+`src/api-account-writes.ts` holds the four verbs. Its requests are built in two places
+only, apart from the reads it borrows from `api-accounts.ts`:
+
+- `write()` builds a POST to one of three addresses of the BI family and nothing else:
+  `biapiaccounts` (create), `biapiaccounts/{userId}` (update) and
+  `biapiaccounts/sendApiDetails/{userId}`, with the user ID in UUID form. `retry`, the
+  other families and anything longer are refused before a request exists.
+- `forgotPassword()` builds the one request to the login service:
+  `POST {auth host}/oidc-provider/v1/user/forgotPassword` with
+  `{"userName", "orgName"}`, `Content-Type: application/json` and
+  `X-Requested-With: XMLHttpRequest`, as the login page sent it, and **without the ID
+  token**: it is sent as built, not through `session.authorize`. The host is the
+  saved `authUrl`, the one `ra auth login` uses.
+
+Every write command runs in this order: check the command line offline; pin the
+company; answer `--dry-run` offline, listing the reads and the POST; ask whether the
+company has the type; find the account in the list and read it whole (or, for
+`create`, read the list to see that the name is free); read the BI locations and levels
+and the permissions; check everything given against them; build the request; **without
+`--confirm`, print it and stop**. With `--confirm`: send it once (`readBody`, so a
+refusal is printed unchanged); read the account back; print what Oracle holds.
+
+When the POST gets no answer, the command ends with exit code 10 and says that the
+outcome is not known and what to read before anything else; it does not resend. When
+Oracle refuses it, its answer is printed and the exit code is 11. When it was accepted
+but the read afterwards fails, the output still says `sent: true` and the exit code is
+11. None of the paths sends a write twice; a test sends each verb into a server that
+never answers and counts one POST each.
+
+The noun now waits 120 seconds for an answer by default, where the other nouns wait
+30: a list of BI accounts took Oracle 36 seconds in stage 2, and every command for one
+account reads the list first. A write that is given up early would have an unknown
+outcome. `accountOptions` holds the shared options; the read verbs use it too.
+
+`accountReader` in `api-accounts.ts` is the reading part of the read verbs (`dry`,
+`get`, `begin`, `listOf`), shared with the writes so both read the same way.
+
+#### `update`
+
+The body is **the account as Oracle answered it**, every field, including ones RaCli
+does not show (`authZRole`, any field Oracle adds), with:
+
+- `lastSignIn`, `hierType`, `simphonyRole` and `roleId` removed, as the page does;
+- `email` and `clientScopes` set to what is wanted;
+- the mode written as the page writes it. By level: `isOrgAccessAllowed: true`,
+  `orgLevelId` the level's ID as a number, `locationIdList: []`. By locations:
+  `isOrgAccessAllowed: false`, `orgLevelId: null`, `locationIdList` the IDs as strings;
+- `islocationLevel` set to match the mode (see below);
+- `clientScope: "BOTH"` and `isUserDisabled: false` when the account has none (BI
+  accounts have no `clientScope`; the page adds it), `redirectURLs` kept as read,
+  `isApiAccountDeleted: false`.
+
+`postable()` refuses an account whose numbers would not survive being read and
+written again (anything outside the safe integers). None was met.
+
+**The mode as it is** is worked out by `accessAsRead()` from `islocationLevel`
+together with `orgLevelId` and `locationIdList`, never from `isOrgAccessAllowed`:
+
+- by level: `islocationLevel` true, `orgLevelId` a level Oracle lists, no
+  `locationIdList` (or an empty one);
+- by locations: `islocationLevel` false, no `orgLevelId`, a `locationIdList` of
+  distinct IDs that are all locations Oracle lists;
+- anything else is refused with exit code 11, nothing is sent, and the hint says what
+  was seen. All 18 BI accounts read in stage 2 are one of the two cases.
+
+When the access is not being changed, the mode the account has is written back. When
+nothing would change (the same email, access and permissions, and no duplicate IDs),
+nothing is sent, with or without `--confirm`.
+
+**`islocationLevel` is a choice made here**, and the one thing the first live update
+must confirm. The page posts it back as read, so after a change from level to
+locations it sent `true` with a list of locations, and its answer still said `true`.
+Whether Oracle stores that field from the body or works it out is not known: a create
+has no such field and the new account read `true`, which suggests Oracle works it out,
+but an update was not read back after a change of mode. RaCli sends the value that
+matches the mode, which is also what the page sends for every update that does not
+change the mode. If Oracle took a stale `true` from the body, the next read of that
+account would be unclear and `update` would refuse it, rather than guess.
+
+The disabled account and the failed one are refused: the page locks a disabled
+account and offers only "Try again" for a failed one.
+
+#### Permissions
+
+`wantedScopes()` checks every ID against `biapiaccounts/clientScope?type=BI`: a group's
+own ID (`7000`, `7001`) and an unknown ID are refused. When any given ID is in the
+group whose title ends in `totalsAndDefinitions`, every ID of the group ending in
+`definitionsOnly` is added, as the page does on every save; they are named under
+`addedByRule`. The IDs are sent in Oracle's order, each once. Definitions-only
+permissions alone are sent as given. That Oracle accepts them alone was not seen (no
+account read had definitions only); the page lets a user choose them.
+
+`heldScopes()` reads what the account holds and removes repeated IDs. One account of
+18 held 14 entries for 10 permissions; the coordinator had found the same on the
+account saved three times in the browser. An `update` without `--permissions` sends the
+10 once each and says `duplicatesRemoved`. An account holding an ID Oracle does not list
+is refused: the permissions must then be given.
+
+#### `create`
+
+The body is the 14 fields the page sent, in its order, with the mode written as in
+`update`. Before it is built: the name must be 1 to 25 characters without `@ < > \`,
+the address 5 to 59 characters of the page's form, and no BI account may have the name
+in any case. Whether a name must be unique across the types is not known; only the BI
+list is read.
+
+After the POST the new account's `userId` is taken from Oracle's answer, and nothing
+else of that answer is used or printed (only its field names). The account is read by
+that ID. If the answer names no account, the output says the outcome is to be checked
+in the list, and nothing is sent again.
+
+#### `send-details` and `reset-password`
+
+`send-details` sends `POST biapiaccounts/sendApiDetails/{userId}` with an empty body and
+`Content-Type: application/json` (the page names that type for every request it sends);
+`Content-Length` is 0. Its answer is empty; the output gives the status and the length.
+The account is read before (for the address) and after (to show that nothing in the
+account changed).
+
+`reset-password` reads the account from its own family and sends `forgotPassword` with
+the account's `username` and its `orgShortName`, which must equal the saved login's
+enterprise short name (ignoring case), or nothing is sent. It is allowed for all three
+types, because the request names no type; only BI was tried, and the help and guide say
+so. Its answer is read for `status` only: `"accepted": true` is reported as Oracle having
+accepted the request, never as a mail delivered. Any other answer is reported as not
+known, with exit code 11, and is not resent.
+
+Both refuse a disabled or a failed account.
+
+### Reads in stage 2
+
+38 GET requests, all to `biapiaccounts`, one at a time:
+
+- 21 by the scratch script: the list of BI accounts (it took **36.3 seconds**, which
+  led to the longer timeout), each of the 18 accounts once, the hierarchy and the
+  permissions. Judged offline, by counts:
+  - **All 18 accounts are one of the two modes** of `accessAsRead()`: 12 by level
+    (`islocationLevel` true, `orgLevelId` a level, no `locationIdList`) and 6 by
+    locations (`islocationLevel` false, `locationIdList` of one location, no
+    `orgLevelId`). `isOrgAccessAllowed` was false on all 18.
+  - In each, `locationRefList` held the references of exactly the level or locations
+    in that order.
+  - All 18 held a totals permission and both definitions permissions; one held 14
+    entries for 10 permissions; the others none twice. Every ID was in Oracle's list.
+  - No redirect URL, no failed account; 4 disabled. Every address and name passed the
+    page's own rules. No number outside the safe integers.
+- 17 by the commands, with the final build, **without `--confirm`**, through a scratch
+  preload that refused every request but a GET to the account families and the token
+  renewal, so that no write could leave the machine whatever the command did:
+  - `update` of the account holding duplicates, `--email` only: exit 0, 5 requests. The
+    body was the account with `email`, `clientScopes` (the 10, once each) and
+    `isOrgAccessAllowed` false → true changed, and `locationIdList: []`,
+    `clientScope` and `isApiAccountDeleted` added: **exactly the difference the browser
+    session showed for the page's email update**, less the duplicates.
+    `duplicatesRemoved: 4`.
+  - `update` of a disabled account: refused with exit code 6 after 3 requests.
+  - `update` of an enabled by-locations account, `--email` only: exit 0, 5 requests.
+    The mode was kept (`isOrgAccessAllowed` false, `orgLevelId` null, the same IDs as
+    strings, `islocationLevel` false).
+  - `create` with an unused name, a level and one definitions permission: exit 0, 4
+    requests, the 14 fields.
+- `send-details` and `reset-password` without `--confirm` were not run live: two
+  requests were left. Offline tests only.
+
+### Not verified in stage 2
+
+- **Every write.** No POST of any kind has been sent by RaCli: not to the account
+  families, not to the login service.
+- Whether Oracle stores `islocationLevel` from the body (see above); whether it replaces
+  `clientScopes` or keeps earlier duplicates; whether it accepts `locationIdList` as
+  strings from RaCli as it did from the page.
+- Oracle's answer to a create and its fields; a create by locations; a create or an
+  update with definitions-only permissions; a name that exists.
+- `send-details` and `reset-password` without `--confirm` against Oracle.
+- What `forgotPassword` answers for a name Oracle does not know (RaCli only sends a name
+  it has just read), and for an `STS` or `CNC` account.
+- Whether the login service takes `forgotPassword` from RaCli's transport as it did from
+  the login page (it has no cookies; the browser sent the login page's state cookies).
+- What happens to tokens and signed-in integrations after a change or a reset.
+
+### What the first live write should be watched for
+
+The owner decides on which account and company. For each verb, in this order of risk:
+
+1. **`send-details`** on an account whose owner expects the mail: one POST, status 200,
+   empty answer; the account reads the same afterwards (`changed: []`). The mail is the
+   "API Account Details" mail.
+2. **`reset-password`**: status 200 and `"accepted": true`; the mail is "Reset your
+   password" and goes to the address `show` gives. If the login service refuses the
+   request without the browser's cookies, that shows here.
+3. **`update --email`** on a by-level account: `asAsked: true`; the next `show` reads the
+   same mode as before; `clientScopes` holds each permission once.
+4. **`update` from level to locations and back**, on an account that may lose access for
+   a moment: after each, `asAsked: true` and, above all, **the account reads
+   `islocationLevel` matching the mode**, so that a further `update` is not refused.
+5. **`update --permissions`** with one totals permission: Oracle holds it with both
+   definitions permissions, each once.
+6. **`create`** by level: the answer has a `userId`; the new account reads with its client
+   ID, `islocationLevel` true, the permissions once; the "Set your API account password"
+   mail arrives. Then by locations, if wanted.
+
+In every case, keep the command's whole output: the request it printed without
+`--confirm`, and the result with it.
 
 ## What the writes will need
 
@@ -487,18 +727,29 @@ together with `orgLevelId` and `locationIdList`, never from `isOrgAccessAllowed`
 - Unknown: what it mails for an account whose password was never set; what a second
   send does; whether Oracle limits how often it can be sent.
 
-### Resetting a password: not seen
+### Resetting a password (`ra api-accounts reset-password`)
 
 Decided with the owner on 2026-12-05: resetting an API account's password is an
-administrator's action, needs a login, and will be a verb of this noun,
-`ra api-accounts reset-password`. There is no anonymous "request a reset" command.
-Setting a password from an emailed link is the one step without a login and will be
-its own noun, `password`, with one verb, `ra password set`.
+administrator's action, needs a login, and is a verb of this noun. Because it needs a
+login, the command knows the account's email address and tells the user where the link
+goes. There is no anonymous "request a reset" command. Setting a password from an
+emailed link is the one step without a login and is its own noun, `password`, with
+`ra password set`; it is not part of this noun.
 
-**How a password is reset for an account that has one has not been seen.** "Send
-details" is not it (above). The mail with the link to set a password was seen only
-when an account was created. The account page's code has no other route that mails;
-the login page's own "forgot password" is the candidate. Nothing is built for it.
+- **Seen: the login page's "forgot password" works for an API account.** One request
+  to the login service, with no login and no Authorization header:
+  `POST {login host}/oidc-provider/v1/user/forgotPassword`,
+  `Content-Type: application/json`, `X-Requested-With: XMLHttpRequest`, body
+  `{"userName": <the account's name>, "orgName": <the enterprise short name>}`.
+  Answer 200, `{"status":true}`. The browser sent only the login page's own state
+  cookies.
+- Seen: Oracle then mails "Reset your password" to the account's address, with a link
+  to the login host (`root=resetpwd`). The account page's "Send details" is not this
+  (above).
+- Seen for one BI account. The request names no type.
+- Unknown: the answer for a name that does not exist; whether it works without any
+  cookie at all; whether it ends the present password or the account's tokens before
+  the new one is set; how long the link is valid.
 
 ### Update (`ra api-accounts update`)
 
