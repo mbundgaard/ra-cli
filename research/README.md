@@ -50,10 +50,14 @@ One question is open for every area that is not in RaCli yet: **whether RaCli's 
 token, sent without cookies, is accepted.** RaCli has verified this for `reports/v1`, for
 iQuery and, on `enterprise/v1`, for API activity (2026-12-05, on two companies in two
 environments). It has not been tried on
-the rest of `enterprise/v1` (people, API accounts) or on `config/sim/v2` (employee
-records, locations). The browser sent cookies and a
-session header as well, so its success proves nothing about a token alone. One read on
-each family, with the owner's go-ahead, answers it.
+the rest of `enterprise/v1` (people, API accounts). The browser sent cookies and a
+session header as well, so its success proves nothing about a token alone. One read,
+with the owner's go-ahead, answers it.
+
+`config/sim/v2` (employee records, the location hierarchy) is not Reporting and
+Analytics: it is Oracle's Configuration and Content API. The hierarchy request was sent
+twice to the R&A server with RaCli's login on 2026-12-05 and was not served there. What
+lives on it belongs to a tool for that API, not to RaCli.
 
 | Area | Known | Missing |
 | --- | --- | --- |
