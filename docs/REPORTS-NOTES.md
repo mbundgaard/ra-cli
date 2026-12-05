@@ -212,7 +212,9 @@ Not verified, and why:
 - **Order channels and events.** No report declares them.
 - **Menu item hierarchy** (`categoryGroupID`). The company has none.
 - **More than one location**, and a revenue centre hierarchy other than the flat one.
-- **A limit on how many locations may be chosen.** Only blocked reports declare one.
+- **A limit on how many locations may be chosen.** Five labour reports allow one
+  location only. They ran with the company's single location chosen for them and had no
+  data. No report declares a limit above one.
 - The content of the 101 reports without data, and the 118 the account may not view.
 - Other companies and other environments.
 
