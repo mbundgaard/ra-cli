@@ -27,6 +27,12 @@ From the coordinator's brief of 2026-12-05:
   account before a password goes out, and the first real run start without risk.
 - No retry. An unknown outcome of the set is reported as unknown, with the advice to try
   to sign in before asking for another link.
+- The length rule of Oracle's page (passset.js) is checked before sending: 12 to 128
+  characters, counted as the page counts (JavaScript string length). Chosen as in
+  `reports`, which follows the page's own rules where Oracle's answer to something the
+  page never sends is unknown or misleading: the page never sends a shorter or longer
+  password, so Oracle's answer to one has never been seen. The page's other rules are
+  Oracle's and are left to Oracle's answer.
 
 ## The secrets
 
@@ -53,7 +59,14 @@ transport's `User-Agent` and `Accept-Encoding: identity`). No cookie, no Authori
 | Request | Sent by RaCli | Seen where |
 | --- | --- | --- |
 | `POST usertokenvalidator/{token}`, no body | step 3, and `--check` | Browser record (a live token: 200 with `opUserId`, `organizationId`, `orgName`, `orgShortName`, `userName`, `emailAddress`, `language`, `landingPage`, `firstName`, `lastName`, `isDenyListPwdPolicyEnabled`), also sent from Node with no cookies. Made-up tokens through RaCli, see below. |
-| `POST resetPwd`, header `reason: set` or `reason: reset`, body `{opUserId, organizationId, currentPwd, pwdResetToken}` | step 5 | Browser record only: `reason: set` 400 (98 bytes, answer not kept) and 200 (16 bytes); `reason: reset` 200 `{"status":true}`. **Not yet sent by RaCli.** |
+| `POST resetPwd`, headers `tenantId: {uuid from the token}` and `reason: set` or `reason: reset`, body `{opUserId, organizationId, currentPwd, pwdResetToken}` | step 5 | Oracle's page code (`/oidc-ui/js/application/global/passset/passset.js` on the login host) sets both headers in `beforeSend`; the browser's three resetPwd requests carried `tenantid`. Browser record: `reason: set` 400 (98 bytes, answer not kept) and 200 (16 bytes); `reason: reset` 200 `{"status":true}`. Sent by RaCli without `tenantId`, see below. |
+
+`tenantId` is the token decoded from base64, up to the first dot: Oracle's tokens are
+base64 of `{uuid}.{16 letters and digits}`. The browser record first missed the header
+(its listing filtered it out) and called that uuid only "not the opUserId"; it is the
+tenant. A token that does not decode to that form is refused before anything is sent,
+even for `--check`. The decoded token is never shown; `--dry-run` shows
+`tenantId: <from the token>`. The password is sent as typed, not encoded.
 
 `opUserId` and `organizationId` are sent back exactly as the validator gave them. An
 `organizationId` that is not a safe integer is refused rather than sent changed. The
@@ -71,7 +84,8 @@ How the answers are read:
 | validator, anything else | "Oracle did not accept the link", exit by status (9 for 401, else 11) |
 | resetPwd 200 `{"status":true}` | `passwordSet: true` |
 | resetPwd 200 anything else | "answered HTTP 200 without confirming", exit 11 |
-| resetPwd 400 | "Oracle refused the new password", answer printed, exit 11 |
+| resetPwd 400 with `failedPasswordPolicyRules: [{key}, ...]` | "Oracle refused the new password: it breaks the rule(s) <keys>", answer printed, exit 11. The form is the page code's; keys seen there: `numPasswordsInHistory`, `passwordContainsDenyList` |
+| resetPwd 400, anything else | "Oracle did not accept the request to set the password (HTTP 400, code: message)", not called a refused password, answer printed, exit 11 |
 | resetPwd, other status | "Oracle did not set the password", exit by status |
 | no answer to resetPwd | "Whether the password was set is not known", exit 10 |
 
@@ -95,11 +109,18 @@ that is theirs, on MTE2, sent from a scratch script and not from RaCli (2026-12-
 no cookies, the two headers above). Answer: 200, `application/json;charset=utf-8`,
 16 bytes, `{"status": true}`, as in the browser record.
 
+The first real run, by the coordinator with that reset link, before `tenantId` was sent:
+the validator answered 200 with the account; `resetPwd` (with `reason: reset`, no
+`tenantId`) answered 400 `{"status":400,"message":"Required values are not present","code":"BAD_REQUEST"}`
+both for a 3-character password and for a valid 20-character one. The link still
+checked as valid afterwards. No token or password appeared in any output.
+
 ## Not verified
 
-- `resetPwd` sent by RaCli at all: with no cookies, from Node, for either reason.
-- Oracle's answer to a refused password (the 400 body), and whether it is the same for
-  a set and a reset link.
+- `resetPwd` with `tenantId`, as RaCli now sends it: not yet run.
+- Oracle's answer to a refused password: the `failedPasswordPolicyRules` form is read
+  from the page code, not yet seen in an answer; whether it is the same for a set and a
+  reset link.
 - That a reset link can still be used after a refused password (seen once for a set link).
 - What the validator answers for a link that was used, or that has expired, and how long
   a link lives.

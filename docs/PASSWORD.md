@@ -60,7 +60,9 @@ password and sends nothing.
 ## Handing over the new password
 
 The new password must never enter the conversation, and it is never a command-line
-argument: there is no `--password` option. Three ways:
+argument: there is no `--password` option. It must have 12 to 128 characters, as on
+Oracle's own page; anything else is refused before it is sent. Oracle's other rules
+(for example no recent password, no common password) are checked by Oracle. Three ways:
 
 - **The user types it.** The user runs the command in their own terminal, without
   `--password-file`. The command shows whose account it is, then asks for the password
@@ -104,13 +106,15 @@ the token or the password; then it is withheld and the hint says so.
 
 | Exit | Message begins | Meaning and what to do |
 | --- | --- | --- |
-| 6 | `This is not a link ra can use` | The text is not one of the two forms. Check that the whole link was copied, in quotes. Nothing was sent. |
+| 6 | `This is not a link ra can use` | The text is not one of the two forms, or its token is not of the form Oracle's tokens have. Check that the whole link was copied, in quotes. Nothing was sent. |
+| 6 | `... has N characters; Oracle requires 12 to 128` | Choose another password. Nothing was set; the link can still be used. |
 | 6 | `The link points to <host>, which is not a login service ra knows` | See "A host ra does not know" below. Nothing was sent. |
 | 6 | `There is no terminal to type the new password at` | Use `--password-file` or `--password-stdin`, or let the user run it. Nothing was sent. |
 | 6 | `The password file ...`, `Standard input ...` | The password could not be taken as it is; the message says why. Nothing was sent. |
 | 6 | `The two entries differ` | Nothing was set; run it again. |
 | 11 | `This link is not valid or has been used` | Oracle does not know the link (HTTP 500 `RESOURCE_FETCH_FAILED`, or HTTP 401 `AUTHORIZATION_INVALID` "Token is invalid", depending on the environment): it was mistyped, already used, or replaced by a newer one. Ask for a new link. |
-| 11 | `Oracle refused the new password (HTTP 400)` | Oracle's answer says why. The password was not set and the link can still be used: run the command again with another password. |
+| 11 | `Oracle refused the new password: it breaks the rule <key>` | Oracle's password policy refused it; the keys are Oracle's names for the rules, such as `numPasswordsInHistory` (used recently) or `passwordContainsDenyList` (a common or forbidden password). The password was not set and the link can still be used: run the command again with another password. |
+| 11 | `Oracle did not accept the request to set the password (HTTP 400 ...)` | Not a refusal of the password: Oracle's own words follow. Run with `--check` to see whether the link still works, and report the message. |
 | 11 | `Oracle did not accept the link`, `Oracle did not set the password` | An answer not seen before. Run with `--check` to see whether the link still works. |
 | 11 | `Oracle answered HTTP 200 without confirming` | Ask the user to try to sign in with the new password. |
 | 10 | `Oracle's login service did not answer when asked about the link` | Network failure before anything was set. Run it again. |

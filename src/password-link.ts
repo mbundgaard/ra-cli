@@ -32,7 +32,19 @@ export class Refused extends CliError {
 
 // --- The link --------------------------------------------------------------------------
 export type LinkKind = 'set' | 'reset';
-export interface Link { origin: string; host: string; kind: LinkKind; token: string }
+export interface Link { origin: string; host: string; kind: LinkKind; token: string; tenantId: string }
+// The token is base64 of "{uuid}.{letters and digits}", and the uuid is the tenant that
+// Oracle's page sends as the header tenantId on resetPwd (passset.js; the browser's three
+// resetPwd requests carried it). Without it Oracle answered 400 BAD_REQUEST. The decoded
+// token is never shown; only whether it has that form.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function tenantOf(token: string): string | undefined {
+  // parseLink has already limited the token to the base64 (and base64url) alphabet.
+  const bytes = Buffer.from(token, 'base64');
+  const text = bytes.toString('latin1'), dot = text.indexOf('.');
+  if (dot < 0 || !UUID.test(text.slice(0, dot)) || !/^[A-Za-z0-9]{1,64}$/.test(text.slice(dot + 1))) return undefined;
+  return text.slice(0, dot);
+}
 const ROOTS: Record<string, LinkKind> = { setpwd: 'set', resetpwd: 'reset' };
 const LINK_FORM = 'https://<login host>/oidc-ui/?root=setpwd&token=<token>, or the same with root=resetpwd';
 function badLink(reason: string, hint = `A link from Oracle's mail reads ${LINK_FORM}.`): CliError {
@@ -55,7 +67,9 @@ export function parseLink(text: string): Link {
   // Seen: 71 letters and digits. The token goes into the path of a request, so nothing
   // that could change that path is let through.
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(tokens[0]!)) throw badLink('its token is not made of letters, digits, - and _ alone, as the tokens in Oracle\'s links are');
-  return { origin: url.origin, host: url.host, kind: ROOTS[roots[0]!]!, token: tokens[0]! };
+  const tenantId = tenantOf(tokens[0]!);
+  if (!tenantId) throw badLink('its token does not have the form of the tokens in Oracle\'s links (base64 of an ID, a dot and letters and digits)', 'Check that the whole link was copied. Oracle needs the ID in the token to set a password.');
+  return { origin: url.origin, host: url.host, kind: ROOTS[roots[0]!]!, token: tokens[0]!, tenantId };
 }
 
 // --- The host --------------------------------------------------------------------------
@@ -130,7 +144,31 @@ export function readOwner(body: Buffer): Owner {
   return { opUserId: value.opUserId, organizationId: value.organizationId, account };
 }
 
+// A refused password, as Oracle's page reads it: 400 with failedPasswordPolicyRules, a
+// list of entries with a key (in the page code: numPasswordsInHistory,
+// passwordContainsDenyList). The keys are returned when every entry has a plain one.
+export function policyRules(body: Buffer): string[] | undefined {
+  const value = parsed(body);
+  if (!record(value) || !Array.isArray(value.failedPasswordPolicyRules) || !value.failedPasswordPolicyRules.length) return undefined;
+  const keys = value.failedPasswordPolicyRules.map(entry => record(entry) && typeof entry.key === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(entry.key) ? entry.key : undefined);
+  return keys.every(key => key !== undefined) ? keys as string[] : undefined;
+}
+// Oracle's message, for a message line, when it is short plain text without a secret.
+function messageOf(body: Buffer, secrets: string[]): string | undefined {
+  const value = parsed(body);
+  if (!record(value) || typeof value.message !== 'string' || holds(body, secrets)) return undefined;
+  return value.message.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value.message) ? value.message : undefined;
+}
+
 // --- The new password ------------------------------------------------------------------
+// Oracle's page refuses, before sending, a password shorter than 12 or longer than 128
+// characters (its own count, JavaScript string length). The command does the same: the
+// page never sends such a password, so what Oracle would answer to one is not known.
+export const MIN_PASSWORD = 12, MAX_PASSWORD = 128;
+export function checkLength(password: string, what: string, unused: string): string {
+  if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) throw usage(`${what} has ${password.length} characters; Oracle requires ${MIN_PASSWORD} to ${MAX_PASSWORD}. ${unused[0]!.toUpperCase()}${unused.slice(1)}`);
+  return password;
+}
 export const MAX_PASSWORD_BYTES = 4096;
 // A password from a file or a pipe. One line of UTF-8 text; one line end after it is not
 // part of it. Anything that suggests the bytes are not the password the user means is
@@ -187,7 +225,7 @@ export async function setPassword(store: StateStore, opts: SetOptions, terminal:
   if (opts.dryRun) {
     return { dryRun: true, networkSent: false, ...shared, requests: [
       { method: 'POST', url: address('<token>'), note: 'asks Oracle whose link it is; sets nothing' },
-      ...(opts.check ? [] : [{ method: 'POST', url: target, headers: { reason: link.kind },
+      ...(opts.check ? [] : [{ method: 'POST', url: target, headers: { tenantId: '<from the token>', reason: link.kind },
         body: { opUserId: '<from the first answer>', organizationId: '<from the first answer>', currentPwd: '<the new password>', pwdResetToken: '<token>' }, note: 'sets the password' }])],
       note: 'Nothing was sent and no password was read. The token is replaced by <token>.' };
   }
@@ -195,9 +233,9 @@ export async function setPassword(store: StateStore, opts: SetOptions, terminal:
   if (opts.passwordFile !== undefined) {
     let bytes: Buffer;
     try { bytes = await readFile(opts.passwordFile); } catch { throw usage('Cannot read the file given with --password-file; nothing was sent'); }
-    password = passwordFrom(bytes, 'The password file');
+    password = checkLength(passwordFrom(bytes, 'The password file'), 'The password in the file', 'nothing was sent');
   } else if (opts.passwordStdin) {
-    password = passwordFrom(await terminal.piped(), 'Standard input');
+    password = checkLength(passwordFrom(await terminal.piped(), 'Standard input'), 'The password from standard input', 'nothing was sent');
   } else if (!opts.check && !terminal.interactive) throw usage('There is no terminal to type the new password at; nothing was sent',
     'Give it with --password-file <file> or --password-stdin, or let the user run the command in their own terminal. A password is never a command-line argument.');
 
@@ -231,17 +269,23 @@ export async function setPassword(store: StateStore, opts: SetOptions, terminal:
     const first = await terminal.ask(hidden('New password (hidden; Ctrl+C cancels): ', 'The new password', unused));
     if (first !== await terminal.ask(hidden('The new password again: ', 'The new password', unused))) throw usage(`The two entries differ; ${unused}`);
     if (/[\u0000-\u001f\u007f]/.test(first)) throw usage(`The entry holds a control character; ${unused}`);
-    password = first;
+    password = checkLength(first, 'The new password', unused);
   }
 
   // 4. Set it. One request, never repeated.
   const body = JSON.stringify({ opUserId: owner.opUserId, organizationId: owner.organizationId, currentPwd: password, pwdResetToken: link.token });
-  const answered = await send('set', { url: target, method: 'POST', headers: { ...HEADERS, reason: link.kind }, body });
+  const answered = await send('set', { url: target, method: 'POST', headers: { ...HEADERS, tenantId: link.tenantId, reason: link.kind }, body });
   const secrets = [link.token, password];
   if (!answered) throw new CliError(Exit.network, 'Whether the password was set is not known: the request was sent and no answer came. No retry was made',
     'Ask the user to try to sign in with the new password before asking for another link. Do not run the command again first.');
-  if (answered.status === 400) throw refusal(Exit.api, 'Oracle refused the new password (HTTP 400); the password was not set',
-    'The link can still be used: run the command again with another password (seen once, for a link that sets a first password).', answered, secrets);
+  if (answered.status === 400) {
+    const rules = policyRules(answered.body);
+    if (rules) throw refusal(Exit.api, `Oracle refused the new password: it breaks ${rules.length === 1 ? 'the rule' : 'the rules'} ${rules.join(', ')}; the password was not set`,
+      'The link can still be used: run the command again with another password (seen for a link that sets a first password).', answered, secrets);
+    const code = codeOf(answered.body), said = messageOf(answered.body, secrets);
+    throw refusal(Exit.api, `Oracle did not accept the request to set the password (HTTP 400${code ? `, ${code}` : ''}${said ? `: ${said}` : ''}); the password was not set`,
+      'This is not a refusal of the password. Oracle was seen to answer so to a request without the header tenantId, and the link then still worked: run the command with --check to see.', answered, secrets);
+  }
   if (answered.status < 200 || answered.status >= 300) {
     const code = codeOf(answered.body);
     throw refusal(httpExit(answered.status), `Oracle did not set the password (HTTP ${answered.status}${code ? `, ${code}` : ''})`,
@@ -302,8 +346,9 @@ What it does, in this order:
 The output names the account and says "passwordSet": true when Oracle confirmed it.
   exit 6    the link, the host or an option was refused; the message says why
   exit 11   Oracle refused. "This link is not valid or has been used": ask for a new
-            link. "Oracle refused the new password": Oracle's answer is printed
-            unchanged, and the link can be used again with another password.
+            link. "Oracle refused the new password: it breaks the rule ...": the
+            link can be used again with another password. Oracle's answer is printed
+            unchanged. A password must have 12 to 128 characters (checked first).
   exit 10   no answer. If that was the request that sets the password, the outcome is
             not known: the user should try to sign in with the new password before
             asking for another link.

@@ -7,10 +7,11 @@ import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { setup } from './helpers.mjs';
 import { StateStore } from '../dist/state.js';
-import { parseLink, checkHost, passwordFrom, readOwner, setPassword, MAX_PASSWORD_BYTES } from '../dist/password-link.js';
+import { parseLink, checkHost, passwordFrom, readOwner, setPassword, tenantOf, policyRules, checkLength, MAX_PASSWORD_BYTES } from '../dist/password-link.js';
 
-// Synthetic values only. The token has the form of Oracle's (letters and digits).
-const TOKEN = 'U3ludGhldGljVG9rZW4wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA';
+// Synthetic values only. The token has the form of Oracle's: base64 of "{uuid}.{letters and digits}".
+const TENANT = '00000000-0000-4000-8000-0000000000ab';
+const TOKEN = Buffer.from(`${TENANT}.SyntheticAbc1234`).toString('base64').replace(/=+$/, '');
 const PASSWORD = 'Synthetic-Pa55word!';
 const OWNER = { opUserId: '00000000-0000-4000-8000-0000000000aa', organizationId: 4242, orgName: 'Synthetic Enterprise', orgShortName: null,
   userName: 'SYNTHETIC_API_ACCOUNT', emailAddress: 'synthetic@example.invalid', language: null, landingPage: 'synthetic', firstName: null, lastName: null, isDenyListPwdPolicyEnabled: true };
@@ -50,7 +51,7 @@ function terminal(answers = [], interactive = true, piped = Buffer.alloc(0)) {
 const known = { builtIn: { mte2: 'https://ors-idm.mte2.oraclerestaurants.com' }, saved: ['https://idm.example.invalid'], savedUnreadable: false };
 
 test('only Oracle\'s two link forms are read, and no refusal repeats any of the link', () => {
-  assert.deepEqual(parseLink(link('https://idm.example.invalid')), { origin: 'https://idm.example.invalid', host: 'idm.example.invalid', kind: 'set', token: TOKEN });
+  assert.deepEqual(parseLink(link('https://idm.example.invalid')), { origin: 'https://idm.example.invalid', host: 'idm.example.invalid', kind: 'set', token: TOKEN, tenantId: TENANT });
   assert.deepEqual(parseLink(`  ${link('https://idm.example.invalid', 'resetpwd')}\n`).kind, 'reset');
   assert.equal(parseLink(link('http://127.0.0.1:9')).origin, 'http://127.0.0.1:9');
   const bad = [
@@ -60,6 +61,11 @@ test('only Oracle\'s two link forms are read, and no refusal repeats any of the 
     link('https://idm.example.invalid') + '&token=' + TOKEN, link('https://idm.example.invalid') + '&extra=1', link('https://idm.example.invalid') + '&root=resetpwd',
     link('https://idm.example.invalid', 'setpwd', TOKEN.slice(0, 30) + '+' + TOKEN.slice(30)), link('https://idm.example.invalid', 'setpwd', TOKEN + '%2F..'),
     link('https://idm.example.invalid', 'setpwd', 'short'), ftp(),
+    // Tokens that do not decode to "{uuid}.{letters and digits}": refused before anything is sent.
+    link('https://idm.example.invalid', 'setpwd', 'U3ludGhldGljVG9rZW4wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw'),
+    link('https://idm.example.invalid', 'setpwd', Buffer.from(`${TENANT}SyntheticAbc1234`).toString('base64url')),
+    link('https://idm.example.invalid', 'setpwd', Buffer.from(`${TENANT}.Synthetic Abc!`).toString('base64url')),
+    link('https://idm.example.invalid', 'setpwd', Buffer.from(`not-a-uuid-at-all-0000000000000000.SyntheticAbc1234`).toString('base64url')),
   ];
   for (const text of bad) {
     assert.throws(() => parseLink(text), error => { assert.equal(error.exitCode, 6, text); secretFree(error.message + (error.hint ?? ''), 'pw@', '%2F..'); return true; });
@@ -118,6 +124,7 @@ test('a set link: asks whose link it is, then sets the password, exactly as the 
   }
   assert.equal(asked.headers.reason, undefined); assert.equal(set.headers.reason, 'set');
   assert.equal(set.body, JSON.stringify({ opUserId: OWNER.opUserId, organizationId: 4242, currentPwd: PASSWORD, pwdResetToken: TOKEN }));
+  assert.equal(set.headers.tenantid, TENANT); assert.equal(asked.headers.tenantid, undefined);
   assert.match(result.stderr, /\[ra password set link\] HTTP 200\n\[ra password set set\] HTTP 200\n/);
   secretFree(result.stdout + result.stderr);
   assert.equal(await readFile(s.store.file, 'utf8'), before, 'the saved state was changed');
@@ -129,7 +136,7 @@ test('a reset link sends reason reset; the password can come from a pipe', async
   const result = await s.run(['password', 'set', '--link', link(s.url, 'resetpwd'), '--password-stdin', '--quiet'], PASSWORD + '\n');
   assert.equal(result.code, 0, result.stderr); assert.equal(result.stderr, '');
   assert.equal(JSON.parse(result.stdout).data.link, 'reset');
-  assert.equal(s.requests[1].headers.reason, 'reset');
+  assert.equal(s.requests[1].headers.reason, 'reset'); assert.equal(s.requests[1].headers.tenantid, TENANT);
   assert.equal(JSON.parse(s.requests[1].body).currentPwd, PASSWORD);
   secretFree(result.stdout);
 });
@@ -174,7 +181,8 @@ test('a dry run shows the two requests with the token replaced, and sends nothin
     const data = JSON.parse(result.stdout).data;
     assert.equal(data.networkSent, false); assert.equal(data.requests.length, extra[0] === '--check' ? 1 : 2);
     assert.equal(data.requests[0].url, `${s.url}/oidc-provider/v1/user/usertokenvalidator/<token>`);
-    if (data.requests[1]) { assert.deepEqual(data.requests[1].headers, { reason: 'reset' }); assert.equal(data.requests[1].body.pwdResetToken, '<token>'); }
+    secretFree(result.stdout, TENANT);
+    if (data.requests[1]) { assert.deepEqual(data.requests[1].headers, { tenantId: '<from the token>', reason: 'reset' }); assert.equal(data.requests[1].body.pwdResetToken, '<token>'); }
   }
   assert.equal(s.requests.length, 0);
 });
@@ -232,13 +240,36 @@ test('an answer that holds the token or the password is withheld', async t => {
   }
 });
 
-test('a refused password: Oracle\'s answer unchanged, the link still usable, exit 11, and no trace of the secrets', async t => {
-  const answer = '{"status":400,"message":"Synthetic password policy refusal","code":"SYNTHETIC_POLICY"}';
+test('the page\'s length rule is checked before anything is sent', async t => {
+  assert.equal(checkLength('x'.repeat(12), 'p', 'nothing was sent'), 'x'.repeat(12)); assert.equal(checkLength('x'.repeat(128), 'p', 'n'), 'x'.repeat(128));
+  for (const bad of ['x'.repeat(11), 'x'.repeat(129)]) assert.throws(() => checkLength(bad, 'p', 'nothing was sent'), { exitCode: 6, message: /requires 12 to 128\. Nothing was sent/ });
+  const s = await idm(t);
+  const result = await s.run(['password', 'set', '--link', link(s.url), '--password-file', await s.passwordFile('abc\n')]);
+  assert.equal(result.code, 6); assert.match(result.stderr, /has 3 characters; Oracle requires 12 to 128/); assert.equal(s.requests.length, 0);
+  await assert.rejects(setPassword(s.store, { link: link(s.url), quiet: true }, terminal(['short', 'short'])), { exitCode: 6, message: /has 5 characters.*link can still be used/ });
+  assert.equal(s.requests.length, 1, 'only the link was asked about');
+});
+
+test('a 400 with failedPasswordPolicyRules is a refused password, and names the rules', async t => {
+  assert.deepEqual(policyRules(Buffer.from('{"failedPasswordPolicyRules":[{"key":"numPasswordsInHistory"},{"key":"passwordContainsDenyList","x":1}]}')), ['numPasswordsInHistory', 'passwordContainsDenyList']);
+  for (const none of ['{}', '{"failedPasswordPolicyRules":[]}', '{"failedPasswordPolicyRules":[{"key":"a b"}]}', '{"failedPasswordPolicyRules":[{}]}', 'x']) assert.equal(policyRules(Buffer.from(none)), undefined, none);
+  const answer = '{"status":400,"failedPasswordPolicyRules":[{"key":"passwordContainsDenyList"}]}';
   const s = await idm(t, { reset: send => send(answer, 400) });
   const result = await s.run(['password', 'set', '--link', link(s.url), '--password-file', await s.passwordFile()]);
   assert.equal(result.code, 11); assert.equal(result.stdout, answer);
   const error = JSON.parse(result.stderr.trim().split('\n').at(-1)).error;
-  assert.match(error.message, /refused the new password \(HTTP 400\); the password was not set/); assert.match(error.hint, /link can still be used/);
+  assert.equal(error.message, 'Oracle refused the new password: it breaks the rule passwordContainsDenyList; the password was not set'); assert.match(error.hint, /link can still be used/);
+  secretFree(result.stdout + result.stderr);
+});
+
+test('any other 400: Oracle\'s words, not called a refused password; Oracle\'s answer unchanged, exit 11, and no trace of the secrets', async t => {
+  const answer = '{"status":400,"message":"Required values are not present","code":"BAD_REQUEST"}';
+  const s = await idm(t, { reset: send => send(answer, 400) });
+  const result = await s.run(['password', 'set', '--link', link(s.url), '--password-file', await s.passwordFile()]);
+  assert.equal(result.code, 11); assert.equal(result.stdout, answer);
+  const error = JSON.parse(result.stderr.trim().split('\n').at(-1)).error;
+  assert.equal(error.message, 'Oracle did not accept the request to set the password (HTTP 400, BAD_REQUEST: Required values are not present); the password was not set');
+  assert.match(error.hint, /not a refusal of the password/); assert.doesNotMatch(error.message, /refused/);
   secretFree(result.stdout + result.stderr);
   // Nothing but the password file the test wrote is left in the state directory.
   const files = await readdir(s.directory);
