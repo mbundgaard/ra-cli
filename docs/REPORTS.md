@@ -304,8 +304,9 @@ Oracle.
   first column and titled with its columns, for example "(columns 2–13 of 33)". The
   portal scrolls sideways instead. For that much data a subject is usually the better
   source.
+- Letters outside Latin, Greek and Cyrillic (Chinese, Japanese, Korean, Arabic, Hebrew,
+  Thai) are left blank. The receipt says how many under `warnings`.
 - Sorting a table differently, or opening the detail behind a figure, as the portal can.
-- Text in fixed-width type (receipts, journals) is limited to Western European letters.
 - Excel or CSV output.
 
 `ra reports show <id>` says for each report whether it can be run.

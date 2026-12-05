@@ -29,15 +29,15 @@ export interface RenderOptions {
 }
 type Node = Record<string, unknown>;
 
-// Roboto, SIL Open Font License 1.1, shipped in assets/fonts with its licence text.
+// Roboto and Roboto Mono, SIL Open Font License 1.1, shipped in assets/fonts with their licence texts.
 // pdfmake knows four styles per family, so the medium weight is a family of its own.
 const FONT_FOLDER = fileURLToPath(new URL('../assets/fonts/', import.meta.url));
 const font = (name: string): string => path.join(FONT_FOLDER, `Roboto-${name}.ttf`);
-// Fixed-width text (receipts) is set in Courier, one of the fonts every PDF reader has built in, so no font file is
-// shipped for it. It covers Western European letters only.
-const COURIER = { normal: 'Courier', bold: 'Courier-Bold', italics: 'Courier-Oblique', bolditalics: 'Courier-BoldOblique' };
+// Fixed-width text (receipts, journals) is set in Roboto Mono, which covers the same letters as Roboto. It is only
+// ever set in one style, so one file serves all four.
+const MONO_FILE = path.join(FONT_FOLDER, 'RobotoMono-Regular.ttf');
 const FONTS = {
-  Courier: COURIER,
+  RobotoMono: { normal: MONO_FILE, bold: MONO_FILE, italics: MONO_FILE, bolditalics: MONO_FILE },
   Roboto: { normal: font('Regular'), bold: font('Bold'), italics: font('Italic'), bolditalics: font('BoldItalic') },
   RobotoMedium: { normal: font('Medium'), bold: font('Bold'), italics: font('MediumItalic'), bolditalics: font('BoldItalic') },
 };
@@ -50,12 +50,17 @@ function advances(fontFile: string): (char: string) => number {
   };
 }
 let regular: (char: string) => number, bold: (char: string) => number, prepared = false;
+let printable: { text: (code: number) => boolean; mono: (code: number) => boolean };
+let monoLine = 1; // the line-height factor that makes a line of fixed-width text MONO_LINE em high
 function prepare(): void {
   if (prepared) return;
   regular = advances(FONTS.Roboto.normal); bold = advances(FONTS.Roboto.bold);
+  const mono = openSync(MONO_FILE), body = openSync(FONTS.Roboto.normal);
+  printable = { text: code => body.hasGlyphForCodePoint(code), mono: code => mono.hasGlyphForCodePoint(code) };
+  monoLine = MONO_LINE / ((mono.ascent - mono.descent + mono.lineGap) / mono.unitsPerEm);
   pdfmake.setFonts(FONTS);
   pdfmake.setUrlAccessPolicy(() => false); // nothing is ever fetched
-  pdfmake.setLocalAccessPolicy(file => Object.values(COURIER).includes(file) || path.resolve(file).startsWith(FONT_FOLDER));
+  pdfmake.setLocalAccessPolicy(file => path.resolve(file).startsWith(FONT_FOLDER));
   prepared = true;
 }
 /** Width in points: the sum of the glyph advances, without kerning. `heavy` measures in bold. */
@@ -80,11 +85,11 @@ const TABLE_SIZES = [8, 7.5, 7, 6.5, 6], PORTRAIT_SMALLEST = 7, TILE_SIZES = [13
 const TEXT_COMFORT = 22; // a text column gets up to this many em on one line before the type is made smaller
 const INDENT = 2 / 3 * 72 / 25.4; // 2 mm per 3 steps, in points per step
 const BAR_HEIGHT = 165, WIDE_CHART_HEIGHT = 210, PIE = 110;
-const MONO_EM = 0.6, MONO_SIZES = [7.5, 7, 6.5, 6, 5.5, 5]; // every Courier character is 0.6 em wide
+const MONO_EM = 0.6, MONO_SIZES = [7, 6.5, 6, 5.5, 5, 4.5]; // every Roboto Mono character is 0.6 em wide
 const monoSize = (lines: string[], room: number): number => { const longest = Math.max(1, ...lines.map(line => line.length)); return MONO_SIZES.find(size => longest * MONO_EM * size <= room) ?? MONO_SIZES[MONO_SIZES.length - 1]!; };
 // A journal tape is narrow and long: it runs in as many columns as fit beside each other.
-// A line of Courier is measured at 1.04 em high; 1.1 leaves a margin.
-const MONO_GAP = 14, MONO_LINE = 1.1, TAPE_SIZES = [7.5, 7, 6.5];
+// Lines of fixed-width text are set MONO_LINE em apart, closer than the font's own 1.32: a receipt is read as a block, and a journal is long.
+const MONO_GAP = 14, MONO_LINE = 1.05, TAPE_SIZES = [6.5, 6, 5.5];
 function tapeColumns(lines: string[], room: number): { size: number; columns: number; width: number } {
   const longest = Math.max(1, ...lines.map(line => line.length)), count = (size: number) => Math.floor((room + MONO_GAP) / (longest * MONO_EM * size + MONO_GAP));
   // The type size that gives the most columns, the larger one when two give the same; smaller still when not even one fits.
@@ -226,7 +231,7 @@ function blockHeight(block: Block, room: number): number {
   if (block.kind === 'chart') return block.chart === 'bar' ? BAR_HEIGHT : room >= 300 ? Math.max(PIE, 12 + block.points.length * 11) : PIE + 18 + block.points.length * 11;
   if (block.kind === 'groupedChart' || block.kind === 'scatter') return WIDE_CHART_HEIGHT;
   if (block.kind === 'pre' && block.flow) { const tape = tapeColumns(block.lines, room); return Math.ceil(block.lines.length / tape.columns) * tape.size * MONO_LINE + 10; }
-  if (block.kind === 'pre') return block.lines.length * monoSize(block.lines, room) * 1.15 + 10;
+  if (block.kind === 'pre') return block.lines.length * monoSize(block.lines, room) * MONO_LINE + 10;
   return 14;
 }
 
@@ -369,12 +374,12 @@ function blockNode(block: Block, room: number, tileSize: number, locale: string,
       for (let index = 0; index < tape.columns; index++) { const part = block.lines.slice(from + index * perColumn, from + (index + 1) * perColumn); if (part.length) columns.push(column(part)); }
       sets.push({ columns, columnGap: MONO_GAP, margin: [0, from ? 6 : 0, 0, 0] });
     }
-    return { stack: sets, font: 'Courier', fontSize: tape.size, lineHeight: 1, margin: [0, 2, 0, 2] };
+    return { stack: sets, font: 'RobotoMono', fontSize: tape.size, lineHeight: monoLine, margin: [0, 2, 0, 2] };
   }
   if (block.kind === 'pre') {
     // One node per line, so that a long receipt can run over a page break.
     const size = monoSize(block.lines, room);
-    return { stack: [...block.lines.map(line => ({ text: line || ' ', preserveLeadingSpaces: true })), { canvas: [{ type: 'line', x1: 0, y1: 4, x2: room, y2: 4, lineWidth: 0.3, lineColor: RULE }] }], font: 'Courier', fontSize: size, lineHeight: 1, margin: [0, 2, 0, 2] };
+    return { stack: [...block.lines.map(line => ({ text: line || ' ', preserveLeadingSpaces: true })), { canvas: [{ type: 'line', x1: 0, y1: 4, x2: room, y2: 4, lineWidth: 0.3, lineColor: RULE }] }], font: 'RobotoMono', fontSize: size, lineHeight: monoLine, margin: [0, 2, 0, 2] };
   }
   if (block.kind === 'heading') return { text: block.text, bold: true, fontSize: 8.5, margin: [0, 3, 0, 2] };
   return block.muted ? { text: block.text, italics: true, color: SOFT, fontSize: 8, margin: [0, 2, 0, 2] } : { text: block.text, fontSize: 8, margin: [0, 2, 0, 3] };
@@ -433,6 +438,36 @@ function contents(doc: ReportDoc): Node {
     { text: component.title || doc.title, linkToDestination: anchor(index), border: [false, false, false, false], margin: [0, 0, 0, -3] },
     { text: '', border: [false, false, false, true] },
     { pageReference: anchor(index), alignment: 'right', border: [false, false, false, false], margin: [0, 0, 0, -3] }]] } })) };
+}
+
+/**
+ * The characters of a report that its fonts have no shape for. They are left blank on the
+ * page, so the caller should say so. `more` is other text printed on the page. Returns how
+ * many there are and the first few distinct ones as code points.
+ */
+export function unprintable(doc: ReportDoc, more: string[] = []): { count: number; examples: string[] } {
+  prepare();
+  let count = 0;
+  const examples = new Set<string>();
+  const check = (value: string, has: (code: number) => boolean): void => {
+    for (const char of value) {
+      const code = char.codePointAt(0)!;
+      // Spaces, line breaks and marks that take no room are not letters to print.
+      if (code <= 0x20 || (code >= 0x7f && code <= 0xa0) || (code >= 0x200b && code <= 0x200f) || code === 0xfeff || has(code)) continue;
+      count++;
+      if (examples.size < 5) examples.add(`U+${code.toString(16).toUpperCase().padStart(4, '0')}`);
+    }
+  };
+  const walk = (value: unknown, has: (code: number) => boolean): void => {
+    if (typeof value === 'string') check(value, has);
+    else if (Array.isArray(value)) for (const item of value) walk(item, has);
+    else if (value && typeof value === 'object') {
+      const fixed = (value as { kind?: unknown }).kind === 'pre';
+      for (const [key, item] of Object.entries(value)) if (key !== 'kind' && key !== 'look' && key !== 'dataType' && key !== 'id') walk(item, fixed || (value as { mono?: unknown }).mono === true ? printable.mono : has);
+    }
+  };
+  walk([doc.title, doc.components, more], printable.text);
+  return { count, examples: [...examples] };
 }
 
 export async function renderReport(doc: ReportDoc, options: RenderOptions): Promise<Uint8Array> {

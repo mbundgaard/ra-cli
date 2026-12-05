@@ -9,5 +9,5 @@ declare module 'pdfmake' {
   export default pdfmake;
 }
 declare module 'fontkit' {
-  export function openSync(file: string): { unitsPerEm: number; glyphForCodePoint(code: number): { advanceWidth: number } };
+  export function openSync(file: string): { unitsPerEm: number; ascent: number; descent: number; lineGap: number; hasGlyphForCodePoint(code: number): boolean; glyphForCodePoint(code: number): { advanceWidth: number } };
 }

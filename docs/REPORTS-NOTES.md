@@ -57,11 +57,13 @@ the raw definition, so the two modules agree on which parts exist, which are blo
 how wide each is.
 
 Runtime dependencies added for this: `pdfmake` and `fontkit`, both pinned to an exact
-version, and four weights of Roboto (SIL Open Font License 1.1) in `assets/fonts` with
-the licence text. pdfmake's network access is switched off and its file access limited to
-the font folder. Fixed-width text uses Courier, one of the fonts every PDF reader has
-built in, so no font file is shipped for it; it is not embedded and covers Western
-European letters only.
+version, and Roboto and Roboto Mono (SIL Open Font License 1.1) in `assets/fonts` with
+their licence texts. pdfmake's network access is switched off and its file access limited to
+the font folder. Fixed-width text (receipts, journals) uses Roboto Mono, embedded like
+the rest. It replaced Courier, the font every PDF reader has built in, on 2026-12-05:
+Courier printed a letter outside Western European as a wrong character, without
+warning. Roboto Mono is as wide per character (0.6 em) and is set smaller with closer
+lines, since its letters are larger; a journal that took one column takes two.
 
 ## The portal's report API
 
@@ -559,10 +561,12 @@ page, then the parts on the 12-column grid.
   placed on landscape pages. Seen once, on a customer's own report of 33 columns: four
   pieces, about forty rows a page where squeezing gave ten. The first column is assumed
   to name the row; where it does not, the pieces can only be matched by row position.
-- Fixed-width text is Courier, which is not embedded: a letter outside Western European
-  is not printed.
-- A character Roboto lacks (Chinese, Arabic, Thai) is not printed; there is no fallback
-  font.
+- Both fonts cover Latin with its European accents, Greek, Cyrillic and Vietnamese. A
+  character they lack (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, and box-drawing
+  lines in fixed-width text) is left blank; there is no fallback font. The receipt
+  counts them under `warnings` (`unprintable` in the renderer). Two of Oracle's standard
+  reports have Chinese headings and get this warning on both companies. A font for those
+  scripts is several megabytes each and is not shipped.
 - The PDF is version 1.3 and untagged; PDF/A and accessibility tagging were not tried.
 
 ## Choosing the PDF tool

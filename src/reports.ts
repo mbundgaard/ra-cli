@@ -346,9 +346,11 @@ not replaced unless --force is given.
         const blockedIds = new Set(plan.components.filter(part => part.blocked).map(part => String(part.id)));
         withoutData = document.components.filter(part => !troubledIds.has(part.id) && !blockedIds.has(part.id) && part.blocks.every(block => block.kind === 'message' && block.muted)).map(part => part.title || document.title);
         // Loaded only here: the PDF library is slow to import and no other command needs it.
-        const { renderReport } = await import('./report-pdf.js');
+        const { renderReport, unprintable } = await import('./report-pdf.js');
         pdf = await renderReport(document, { page, printedAt: localMinute(new Date()), parameters: plan.shown, locale: opts.locale, ...(session.state.auth.orgName ? { customer: session.state.auth.orgName } : {}) });
-        warnings = document.warnings;
+        warnings = [...document.warnings];
+        const blank = unprintable(document, plan.shown.flatMap(entry => [entry.name, entry.value]));
+        if (blank.count) warnings.push(`${blank.count} character${blank.count === 1 ? ' is' : 's are'} left blank: the report's fonts have no shape for ${blank.count === 1 ? 'it' : 'them'} (${blank.examples.join(', ')})`);
       } catch (error) {
         if (error instanceof ReportInputError) throw new CliError(Exit.api, `${error.message} No PDF was saved.`);
         throw error;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderReport, splitWideTables } from '../dist/report-pdf.js';
+import { renderReport, splitWideTables, unprintable } from '../dist/report-pdf.js';
 import { groupedBarSvg, scatterSvg, barSvg, pieSvg } from '../dist/report-charts.js';
 
 // A document description with every kind of content. Everything is invented.
@@ -31,7 +31,8 @@ test('the renderer makes a real PDF: pages, orientation, embedded fonts, the sam
   assert.ok(boxes.includes('595x842'), boxes.join()); // contents page, portrait A4
   assert.ok(boxes.includes('842x595'), boxes.join()); // the 20-column table goes landscape
   for (const face of ['Roboto-Regular', 'Roboto-Bold', 'Roboto-Italic']) assert.ok(text.includes(face), face);
-  assert.match(text, /\/BaseFont \/Courier/); // fixed-width text uses a font every PDF reader has
+  // Fixed-width text has its own embedded font, so letters beyond Western European are printed; no font is left to the reader.
+  assert.ok(text.includes('RobotoMono-Regular')); assert.doesNotMatch(text, /\/BaseFont \/(Courier|Helvetica|Times)/);
   assert.doesNotMatch(text, /\/Subtype\s*\/Image/); // charts are vector graphics
   assert.equal(await latin(doc()), text);
   const letter = await latin(doc(), { ...options, page: 'Letter', locale: 'da-DK' });
@@ -45,6 +46,13 @@ test('long content runs over pages: a table, and a journal tape in columns', asy
   const pages = pagesOf(await latin(tape));
   // 1500 lines in three columns of about ninety lines: six pages after the contents page, not seventeen.
   assert.ok(pages >= 5 && pages <= 9, String(pages));
+  // What the fonts cannot print is counted, so that the receipt can say it. Fixed-width text is checked against its own font.
+  assert.deepEqual(unprintable(doc()), { count: 0, examples: [] });
+  const letters = doc(); letters.components = [{ id: '8', title: 'Zażółć Ελληνικά Привет', width: 12, blocks: [{ kind: 'pre', lines: ['Příliš žluťoučký', 'İstanbul ığdır'] }] }];
+  assert.deepEqual(unprintable(letters), { count: 0, examples: [] });
+  const beyond = doc(); beyond.components = [{ id: '9', title: 'Synthetic \u4E2D\u6587', width: 12, blocks: [{ kind: 'pre', lines: ['\u2500\u2500 Synthetic'] }, table(3, 1)] }];
+  beyond.components[0].blocks[1].rows[0].cells[0].text = 'Synthetic \u4E2D \u0E01';
+  assert.deepEqual(unprintable(beyond, ['Synthetic \u05D0']), { count: 7, examples: ['U+4E2D', 'U+6587', 'U+2500', 'U+0E01', 'U+05D0'] });
   const empty = doc(); empty.components = [{ id: '0', title: '', width: 12, blocks: [{ kind: 'message', text: 'No information is available for the selected range', muted: true }] }];
   assert.equal(pagesOf(await latin(empty)), 2);
 });
