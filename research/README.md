@@ -39,7 +39,7 @@ the request and its status; "read from code" means it comes from Oracle's page c
 | Employees (People in the portal) | nothing | [employees/](employees/) | Seen. People search, one person's profile, roles and permissions, and the employee records behind the Point of Sale tab. |
 | Locations and hierarchy | nothing | [locations/](locations/) | Seen. The hierarchy and zones requests with their bodies. |
 | API accounts | nothing | [api-accounts/](api-accounts/), [enterprise-api/](enterprise-api/) | Live for reading; read from code for creating. Nothing was ever created or changed. |
-| API activity | nothing | [api-activity/](api-activity/), [enterprise-api/](enterprise-api/) | Live. The list, paging, filters, and the stored request and response of one call, as preview and as download. A command shape is proposed. |
+| API activity | `api-activity`: in progress | [api-activity/](api-activity/), [enterprise-api/](enterprise-api/) | The first records, from a browser and from the page code. Overtaken by `docs/API-ACTIVITY-NOTES.md`, which holds what RaCli itself verified. |
 
 `enterprise-api/` holds the two documents that cover API accounts and API activity
 together: what the page code does, and the live evidence with its three JSON files.
@@ -47,9 +47,10 @@ together: what the page code does, and the live evidence with its three JSON fil
 ## What is missing before each area can be built
 
 One question is open for every area that is not in RaCli yet: **whether RaCli's own ID
-token, sent without cookies, is accepted.** RaCli has verified this for `reports/v1` and
-for iQuery. It has not been tried on `enterprise/v1` (people, API accounts, API activity)
-or on `config/sim/v2` (employee records, locations). The browser sent cookies and a
+token, sent without cookies, is accepted.** RaCli has verified this for `reports/v1`, for
+iQuery and, on `enterprise/v1`, for API activity (2026-12-05). It has not been tried on
+the rest of `enterprise/v1` (people, API accounts) or on `config/sim/v2` (employee
+records, locations). The browser sent cookies and a
 session header as well, so its success proves nothing about a token alone. One read on
 each family, with the owner's go-ahead, answers it.
 
@@ -59,7 +60,7 @@ each family, with the owner's go-ahead, answers it.
 | Employees | Which requests the People screen makes, and that it reads from two families: `enterprise/v1/users` and `config/sim/v2/employees`. One search body. | Every answer. The meaning of the status and federation numbers. Which requests change something: the Update button was never used. Whether any of this may be read with a token alone. |
 | Locations and hierarchy | Two requests with their bodies. That the business location reference, the reporting location ID and the hierarchy ID are three different numbers. | The answers. How a location reference is translated to a reporting location ID. `subjects lookup` and `reports options` already list locations with the IDs their own requests take, so decide first what a separate noun would add. |
 | API accounts | The list and detail fields with their types, for both account types. The exact client scope values and BI permission IDs. From the page code: the create request, its body for every choice of locations and permissions, and the page's validation. | A token-alone read. Everything the server does on create: the answer, whether an email is sent, whether a secret is made, what happens on a repeat. Creating, changing and deleting need the owner's decision on scope before anything is sent. |
-| API activity | The two categories. The list's fields, paging with `hasMore`, four filters and how each matched. The payload routes for request and response in both categories, and that a flagged preview is not complete JSON while its download is. | A token-alone read. The time zone and the edges of the date range. Whether a download is the whole original. A decision on the command names: `ra api-log` is a proposal from the handoff. |
+| API activity | Built as the noun `api-activity`. RaCli verified the token-alone read, three categories (not two), the time zone (UTC), the edges of the window, the seven days Oracle keeps, the four filters and the payload routes: see `docs/API-ACTIVITY-NOTES.md`. | Listed under "Not verified" in those notes: a window longer than a day, whether a download is always the whole original, and what a few fields stand for. |
 
 ## Where each file came from
 

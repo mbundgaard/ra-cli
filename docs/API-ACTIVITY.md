@@ -308,6 +308,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
   status codes. Narrow the window and read the list instead.
 - **Searching inside payloads.** A payload is read one call at a time, by ID.
 - **All pages in one command**, or all payloads of a list.
+- **A payload over 16 MiB.** The command stops with exit code 11 and delivers nothing;
+  `--preview` still reads the beginning.
 - **Changing anything**: the log, the portal's column choice, or Oracle's debug setting.
   Sending a logged call again is not something `ra` does, and not something to do by
   other means.

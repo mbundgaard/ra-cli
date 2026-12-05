@@ -177,6 +177,7 @@ test('a payload is read as preview, and as download only when Oracle marks the p
   const s = await server(t, { payload: (send, { kind, id, download }) => {
     if (id === 'missing') return send('{"status":500,"code":"UNEXPECTED_SERVER_ERROR"}', 500);
     if (id === 'broken' && download) return send('{"code":"SYNTHETIC_DOWNLOAD_FAILED"}', 500);
+    if (id === 'huge' && download) return send({ requestId: id, jsonPayload: 'a'.repeat(17 * 1024 * 1024), moreThanNRecords: true });
     send({ requestId: id, ...(id === 'plain' ? stored.plain : id === 'text' ? stored.text : id === 'none' ? stored.none : download ? stored.whole : stored.cut), kindSeen: kind });
   } });
   const routes = () => s.sent.splice(0).filter(Boolean);
@@ -216,6 +217,10 @@ test('a payload is read as preview, and as download only when Oracle marks the p
   // A download that fails is not replaced by the cut-off preview.
   const broken = await s.run(['api-activity', 'response', 'broken', '--api', 'synthA', '--out', target]);
   assert.equal(broken.code, 11); assert.equal(broken.stdout, '{"code":"SYNTHETIC_DOWNLOAD_FAILED"}'); assert.equal(await exists(target), false); assert.match(broken.stderr, /did not deliver the download/);
+  // Nor is a download too large to read.
+  const huge = await s.run(['api-activity', 'response', 'huge', '--api', 'synthA', '--out', target]);
+  assert.equal(huge.code, 11); assert.equal(huge.stdout, ''); assert.equal(await exists(target), false);
+  assert.match(huge.stderr, /download is larger than 16 MiB, more than this command reads; nothing was delivered and no file was written.*Add --preview/);
 });
 
 test('--out saves the payload exactly as Oracle sent it and prints a receipt', async t => {

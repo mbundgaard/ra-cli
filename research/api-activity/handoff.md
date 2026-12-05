@@ -1,6 +1,8 @@
 # API activity: RA CLI implementation handoff
 
-> Research of 17 November 2026, brought in from the SimphonyExport repository, where it was written as a handoff to the RA CLI: that is this repository. "This repository" and "the export portal" in the text mean SimphonyExport, and `.local` paths are in its working folder on the research machine. Nothing here is built in RaCli yet; see the [research index](../README.md).
+> Research of 17 November 2026, brought in from the SimphonyExport repository, where it was written as a handoff to the RA CLI: that is this repository. "This repository" and "the export portal" in the text mean SimphonyExport, and `.local` paths are in its working folder on the research machine. See the [research index](../README.md).
+>
+> Kept as the first record. The area is now the noun `api-activity` (`ra api-activity`, not the `ra api-log` proposed below); `docs/API-ACTIVITY-NOTES.md` holds what RaCli itself verified and answers what is left open here: the bearer-only login, the time zone, the edges of the window, a third category, and what Oracle answers for an unknown ID. Where the two differ, the notes are right.
 
 ## Follow-up evidence
 

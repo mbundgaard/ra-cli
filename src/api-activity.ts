@@ -162,11 +162,11 @@ account and the address, and the request and response that were sent. The portal
 it under Administration, API Activity. Use it to find out what an integration sent and
 what it got back. Everything here only reads.
 
-  1. ra api-activity apis                          the APIs Oracle keeps a log for; --api takes their apiAccountId
-  2. ra api-activity list --api <api> --from <t> --to <t>     the calls in a window, newest first
-     ra api-activity list --api <api> --date <day>            or for whole days
-  3. ra api-activity response <requestId> --api <api>         what one call got back
-     ra api-activity request <requestId> --api <api>          what it sent
+  1. ra api-activity apis                                   the APIs Oracle keeps a log for; --api takes an apiAccountId
+  2. ra api-activity list --api <api> --from <t> --to <t>   the calls in a window, newest first
+     ra api-activity list --api <api> --date <day>          or for whole days
+  3. ra api-activity response <requestId> --api <api>       what one call got back
+     ra api-activity request <requestId> --api <api>        what it sent
 
 All times are UTC, in what you give and in what is printed. Oracle keeps seven days:
 today and the six days before it. A busy API can log thousands of calls a minute, so
@@ -345,7 +345,14 @@ For a requestId it does not know, Oracle was also seen to answer HTTP 500
         if (!started) return;
         const { key, session, api } = started;
         const fetch = async (download: boolean): Promise<Stored | undefined> => {
-          const read = await readJson(session.authorize(apiRequest(session.state, `${root(session.state)}/${route(api, download)}`, undefined, opts.timeout)), `${operation} ${download ? 'download' : 'preview'}`, opts.quiet);
+          let read;
+          try { read = await readJson(session.authorize(apiRequest(session.state, `${root(session.state)}/${route(api, download)}`, undefined, opts.timeout)), `${operation} ${download ? 'download' : 'preview'}`, opts.quiet); }
+          catch (error) {
+            // The shared reader stops at 16 MiB and names an option this noun does not have.
+            if (error instanceof CliError && error.exitCode === Exit.api && /16 MiB/.test(error.message)) throw new CliError(Exit.api, `Oracle's answer with the ${download ? 'download' : 'preview'} is larger than 16 MiB, more than this command reads; nothing was delivered${target ? ' and no file was written' : ''}`,
+              download ? 'Add --preview to read the beginning of the payload.' : undefined);
+            throw error;
+          }
           if (read.value === undefined) {
             process.stderr.write(`[ra ${operation}] Oracle did not deliver the ${download ? 'download' : 'preview'}; its answer is printed unchanged${target ? ' and no file was written' : ''}. Oracle was seen to answer HTTP 500 (UNEXPECTED_SERVER_ERROR) for a requestId it does not know: check the ID and --api against ra api-activity list.\n`);
             setExit(read.exit); return undefined;
