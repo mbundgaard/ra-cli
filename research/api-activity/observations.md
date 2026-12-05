@@ -3,6 +3,8 @@
 > Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > Continued on 17 November in [handoff.md](handoff.md).
+>
+> Kept as the first record. The area is now the noun `api-activity`; `docs/API-ACTIVITY-NOTES.md` holds what RaCli itself verified (the date form, the bounds, the page size, the payload routes). Where the two differ, the notes are right.
 
 ## Observed screen
 

@@ -14,7 +14,7 @@ test('every noun has a guide, and every guide belongs to a noun', async () => {
     assert.match(text, /^# \S/, noun); assert.match(text, /written for an agent/, noun);
     assert.ok(description.length > 20 && description.length < 120, noun);
     // A guide may point to other guides, but only to ones that exist.
-    for (const [, other] of text.matchAll(/ra docs ([a-z]+)/g)) assert.ok(GUIDES.some(guide => guide.noun === other), `${noun} guide names ra docs ${other}`);
+    for (const [, other] of text.matchAll(/ra docs ([a-z]+(?:-[a-z]+)*)/g)) assert.ok(GUIDES.some(guide => guide.noun === other), `${noun} guide names ra docs ${other}`);
   }
 });
 
@@ -52,13 +52,13 @@ test('the help with no arguments, and each noun\'s help, names the guide', async
   const s = await setup(t);
   const root = await s.run([]);
   assert.equal(root.code, 0); assert.equal(root.stdout, (await s.run(['--help'])).stdout);
-  assert.match(root.stdout, /Guides: ra docs lists them, ra docs <noun> prints one \(auth, company, subjects, reports, checks\)\./);
-  assert.equal(nounSummary(), 'Ready for use: auth, company, subjects, reports. Not ready: checks (in-progress).');
+  assert.match(root.stdout, /Guides: ra docs lists them, ra docs <noun> prints one \(auth, company, subjects, reports, checks, api-activity\)\./);
+  assert.equal(nounSummary(), 'Ready for use: auth, company, subjects, reports. Not ready: checks (in-progress), api-activity (in-progress).');
   assert.ok(root.stdout.includes(nounSummary()));
   for (const noun of nouns()) assert.match((await s.run([noun, '--help'])).stdout, new RegExp(`\\nGuide: ra docs ${noun}\\n`), noun);
   assert.match((await s.run(['subjects', 'query', '--help'])).stdout, /ra docs subjects/);
   // No help text points an agent at a file path it may not have.
-  for (const args of [[], ['subjects', '--help'], ['subjects', 'query', '--help'], ['docs', '--help']]) assert.doesNotMatch((await s.run(args)).stdout, /docs\/[A-Z-]+\.md/);
+  for (const args of [[], ['subjects', '--help'], ['subjects', 'query', '--help'], ['docs', '--help'], ['api-activity', '--help'], ['api-activity', 'list', '--help'], ['api-activity', 'response', '--help']]) assert.doesNotMatch((await s.run(args)).stdout, /docs\/[A-Z-]+\.md/);
 });
 
 test('every query in the subjects guide is accepted by the query parser', async t => {

@@ -35,5 +35,11 @@ No version has been released yet.
   found with what identifies each one. `show`, `journal` and `receipt` read one found
   check: its header, line items, subtotals and taxes; its journal entries; and the
   receipt, fixed-width text kept line by line. In progress.
+- `api-activity`: Oracle's log of the calls made to the customer's Simphony APIs. `apis`
+  lists the APIs Oracle keeps a log for; `list` gives the calls in a time window, newest
+  first and one page at a time, narrowed by HTTP method, status code, location text or
+  exact second; `request` and `response` read what one call sent and got back, as preview
+  or, for a long payload, as download, printed or saved with `--out`. All times are UTC.
+  Read only, and nothing is saved but the `--out` file. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.

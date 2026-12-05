@@ -9,6 +9,7 @@ import { promptPassword } from './password.js';
 import { registerReports } from './reports.js';
 import { registerSubjects } from './subjects.js';
 import { registerChecks } from './checks.js';
+import { registerApiActivity } from './api-activity.js';
 import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -43,6 +44,8 @@ subjects list --raw gives the metadata verbatim).
 subjects query returns the requested column names, then Oracle's rows unchanged.
 reports run saves a report as a PDF and prints a receipt; a report is not data to read
 figures from. reports show says which options a report takes; reports options lists the choices.
+api-activity reads Oracle's log of the calls to the customer's Simphony APIs and the
+stored request and response of a call; it saves nothing but a file named with --out.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -134,6 +137,7 @@ figures from. reports show says which options a report takes; reports options li
   registerReports(root, store, setExit);
   registerSubjects(root, store, setExit);
   registerChecks(root, store, setExit);
+  registerApiActivity(root, store, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);
