@@ -144,15 +144,24 @@ export function readOwner(body: Buffer): Owner {
   return { opUserId: value.opUserId, organizationId: value.organizationId, account };
 }
 
-// A refused password, as Oracle's page reads it: 400 with failedPasswordPolicyRules, a
-// list of entries with a key (in the page code: numPasswordsInHistory,
-// passwordContainsDenyList). The keys are returned when every entry has a plain one.
-export function policyRules(body: Buffer): string[] | undefined {
+// A refused password: 400 with failedPasswordPolicyRules, a list of entries with a key
+// and Oracle's own sentence as value (seen live, 2026-12-05:
+// {"key":"minUpperCase","value":"Must have at least 1 uppercase character."}). The rules
+// are returned when every entry has a plain key. A sentence is kept when it is short
+// plain text and the answer holds no secret.
+export interface PolicyRule { key: string; value?: string }
+export function policyRules(body: Buffer, secrets: string[] = []): PolicyRule[] | undefined {
   const value = parsed(body);
   if (!record(value) || !Array.isArray(value.failedPasswordPolicyRules) || !value.failedPasswordPolicyRules.length) return undefined;
-  const keys = value.failedPasswordPolicyRules.map(entry => record(entry) && typeof entry.key === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(entry.key) ? entry.key : undefined);
-  return keys.every(key => key !== undefined) ? keys as string[] : undefined;
+  const safe = !holds(body, secrets);
+  const rules = value.failedPasswordPolicyRules.map(entry => {
+    if (!record(entry) || typeof entry.key !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(entry.key)) return undefined;
+    const sentence = safe && typeof entry.value === 'string' && entry.value.trim() && entry.value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(entry.value) ? entry.value.trim() : undefined;
+    return { key: entry.key, ...(sentence ? { value: sentence } : {}) };
+  });
+  return rules.every(rule => rule !== undefined) ? rules as PolicyRule[] : undefined;
 }
+const describeRules = (rules: PolicyRule[]): string => rules.map(rule => rule.value ? `${rule.key} (${rule.value})` : rule.key).join('; ');
 // Oracle's message, for a message line, when it is short plain text without a secret.
 function messageOf(body: Buffer, secrets: string[]): string | undefined {
   const value = parsed(body);
@@ -253,7 +262,8 @@ export async function setPassword(store: StateStore, opts: SetOptions, terminal:
   if (asked.status < 200 || asked.status >= 300) {
     const code = codeOf(asked.body);
     // Seen for made-up tokens: 500 RESOURCE_FETCH_FAILED (MTE5, and in the browser record)
-    // and 401 AUTHORIZATION_INVALID "Token is invalid" (MTE2). Neither is a login problem.
+    // and 401 AUTHORIZATION_INVALID "Token is invalid" (MTE2, also for a link once used).
+    // Neither is a login problem.
     if ((asked.status === 500 && code === 'RESOURCE_FETCH_FAILED') || (asked.status === 401 && code === 'AUTHORIZATION_INVALID')) throw refusal(Exit.api, 'This link is not valid or has been used; nothing was set',
       `Oracle answered HTTP ${asked.status} (${code}), as it does for a link it does not know. Ask for a new link.`, asked, [link.token]);
     throw refusal(httpExit(asked.status), `Oracle did not accept the link (HTTP ${asked.status}${code ? `, ${code}` : ''}); nothing was set`, 'This answer has not been seen before, so what it means is not known.', asked, [link.token]);
@@ -279,9 +289,9 @@ export async function setPassword(store: StateStore, opts: SetOptions, terminal:
   if (!answered) throw new CliError(Exit.network, 'Whether the password was set is not known: the request was sent and no answer came. No retry was made',
     'Ask the user to try to sign in with the new password before asking for another link. Do not run the command again first.');
   if (answered.status === 400) {
-    const rules = policyRules(answered.body);
-    if (rules) throw refusal(Exit.api, `Oracle refused the new password: it breaks ${rules.length === 1 ? 'the rule' : 'the rules'} ${rules.join(', ')}; the password was not set`,
-      'The link can still be used: run the command again with another password (seen for a link that sets a first password).', answered, secrets);
+    const rules = policyRules(answered.body, secrets);
+    if (rules) throw refusal(Exit.api, `Oracle refused the new password: it breaks ${rules.length === 1 ? 'the rule' : 'the rules'} ${describeRules(rules)}. The password was not set`,
+      'The link can still be used: run the command again with another password that meets these rules (seen live: a link survived a refused password).', answered, secrets);
     const code = codeOf(answered.body), said = messageOf(answered.body, secrets);
     throw refusal(Exit.api, `Oracle did not accept the request to set the password (HTTP 400${code ? `, ${code}` : ''}${said ? `: ${said}` : ''}); the password was not set`,
       'This is not a refusal of the password. Oracle was seen to answer so to a request without the header tenantId, and the link then still worked: run the command with --check to see.', answered, secrets);

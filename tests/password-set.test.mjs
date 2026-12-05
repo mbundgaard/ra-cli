@@ -250,15 +250,29 @@ test('the page\'s length rule is checked before anything is sent', async t => {
   assert.equal(s.requests.length, 1, 'only the link was asked about');
 });
 
-test('a 400 with failedPasswordPolicyRules is a refused password, and names the rules', async t => {
-  assert.deepEqual(policyRules(Buffer.from('{"failedPasswordPolicyRules":[{"key":"numPasswordsInHistory"},{"key":"passwordContainsDenyList","x":1}]}')), ['numPasswordsInHistory', 'passwordContainsDenyList']);
+test('a 400 with failedPasswordPolicyRules is a refused password, and names each rule with Oracle\'s sentence', async t => {
+  assert.deepEqual(policyRules(Buffer.from('{"failedPasswordPolicyRules":[{"key":"numPasswordsInHistory"},{"key":"passwordContainsDenyList","value":"Synthetic sentence."},{"key":"minNumerals","value":"a\\nb"}]}')),
+    [{ key: 'numPasswordsInHistory' }, { key: 'passwordContainsDenyList', value: 'Synthetic sentence.' }, { key: 'minNumerals' }]);
+  assert.deepEqual(policyRules(Buffer.from(`{"failedPasswordPolicyRules":[{"key":"minUpperCase","value":"not ${PASSWORD}"}]}`), [PASSWORD]), [{ key: 'minUpperCase' }]);
   for (const none of ['{}', '{"failedPasswordPolicyRules":[]}', '{"failedPasswordPolicyRules":[{"key":"a b"}]}', '{"failedPasswordPolicyRules":[{}]}', 'x']) assert.equal(policyRules(Buffer.from(none)), undefined, none);
+  // The form Oracle answered live, with invented sentences.
+  const answer = '{"failedPasswordPolicyRules":[{"key":"passwordContainsDenyList","value":"Synthetic: no dictionary words."},{"key":"minUpperCase","value":"Synthetic: one uppercase character."}]}';
+  const s = await idm(t, { reset: send => send(answer, 400) });
+  const result = await s.run(['password', 'set', '--link', link(s.url), '--password-file', await s.passwordFile()]);
+  assert.equal(result.code, 11); assert.equal(result.stdout, answer);
+  const error = JSON.parse(result.stderr.trim().split('\n').at(-1)).error;
+  assert.equal(error.message, 'Oracle refused the new password: it breaks the rules passwordContainsDenyList (Synthetic: no dictionary words.); minUpperCase (Synthetic: one uppercase character.). The password was not set');
+  assert.match(error.hint, /link can still be used/);
+  secretFree(result.stdout + result.stderr);
+});
+
+test('a rule without a sentence is named by its key', async t => {
   const answer = '{"status":400,"failedPasswordPolicyRules":[{"key":"passwordContainsDenyList"}]}';
   const s = await idm(t, { reset: send => send(answer, 400) });
   const result = await s.run(['password', 'set', '--link', link(s.url), '--password-file', await s.passwordFile()]);
   assert.equal(result.code, 11); assert.equal(result.stdout, answer);
   const error = JSON.parse(result.stderr.trim().split('\n').at(-1)).error;
-  assert.equal(error.message, 'Oracle refused the new password: it breaks the rule passwordContainsDenyList; the password was not set'); assert.match(error.hint, /link can still be used/);
+  assert.equal(error.message, 'Oracle refused the new password: it breaks the rule passwordContainsDenyList. The password was not set'); assert.match(error.hint, /link can still be used/);
   secretFree(result.stdout + result.stderr);
 });
 

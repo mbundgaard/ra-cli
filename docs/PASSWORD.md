@@ -12,7 +12,10 @@ It works for any account the link belongs to, a person's or an API account's, an
 the one `ra` command that **needs no saved login**: the link is the authority. No saved
 company is used or changed.
 
-The noun is in progress: it has been tested only against a simulated login service so far.
+The noun is in progress. It was verified live on 2026-12-05 with one reset link for one
+API account in one environment: the check, a refused password, the set, and the link
+refused once used. A "set" link (after an account is created) has not been run through
+the command yet, nor the hidden prompt on a real terminal.
 
 ## The link
 
@@ -77,6 +80,9 @@ Oracle's own page; anything else is refused before it is sent. Oracle's other ru
   keeps such secrets.
 - **`--password-stdin`.** The password is read from a pipe, with the same rules as a file.
 
+Oracle's policy wants upper case, lower case, a digit and a symbol, and no dictionary
+words. A random 20-character password of those four kinds was accepted.
+
 For an API account, whose password no person types, the user may let you make a
 password without seeing it: generate it straight into a file in the user's chosen
 place, never print it, and pass the file with `--password-file`. Tell the user where
@@ -113,7 +119,7 @@ the token or the password; then it is withheld and the hint says so.
 | 6 | `The password file ...`, `Standard input ...` | The password could not be taken as it is; the message says why. Nothing was sent. |
 | 6 | `The two entries differ` | Nothing was set; run it again. |
 | 11 | `This link is not valid or has been used` | Oracle does not know the link (HTTP 500 `RESOURCE_FETCH_FAILED`, or HTTP 401 `AUTHORIZATION_INVALID` "Token is invalid", depending on the environment): it was mistyped, already used, or replaced by a newer one. Ask for a new link. |
-| 11 | `Oracle refused the new password: it breaks the rule <key>` | Oracle's password policy refused it; the keys are Oracle's names for the rules, such as `numPasswordsInHistory` (used recently) or `passwordContainsDenyList` (a common or forbidden password). The password was not set and the link can still be used: run the command again with another password. |
+| 11 | `Oracle refused the new password: it breaks the rules <key> (<Oracle's sentence>); ...` | Oracle's password policy refused it. Each rule is named by Oracle's key with Oracle's own sentence, for example `minUpperCase (Must have at least 1 uppercase character.)`. Keys seen: `passwordContainsDenyList` (no dictionary words), `minCharacters` (at least one symbol, despite the name), `minNumerals`, `minUpperCase`; and in Oracle's page code `numPasswordsInHistory` (used recently). The password was not set and the link can still be used: run the command again with a password that meets the rules. |
 | 11 | `Oracle did not accept the request to set the password (HTTP 400 ...)` | Not a refusal of the password: Oracle's own words follow. Run with `--check` to see whether the link still works, and report the message. |
 | 11 | `Oracle did not accept the link`, `Oracle did not set the password` | An answer not seen before. Run with `--check` to see whether the link still works. |
 | 11 | `Oracle answered HTTP 200 without confirming` | Ask the user to try to sign in with the new password. |
@@ -138,4 +144,6 @@ If its host is the host the command named, run the command again with
 - Changing a password with the old one, or setting a password without a link.
 - Reading Oracle's password rules beforehand. Oracle says which rule a password breaks
   when it refuses one.
-- Using a link twice. Once the password is set, the link is used up.
+- Using a link twice. Once the password is set, the link is used up: Oracle then
+  answers it as not valid (seen: HTTP 401 `AUTHORIZATION_INVALID`). A refused password
+  or a refused request does not use it up (seen: a link survived three failed attempts).
