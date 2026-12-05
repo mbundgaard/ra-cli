@@ -7,8 +7,8 @@ knows something about a check (its number, roughly when it was opened, what was 
 how it was paid) and wants to find it. This guide is written for an agent using the `ra`
 command. How it works inside is in CHECKS-NOTES.md in the source repository.
 
-This noun is **in progress**. Finding checks works and has been run against a live
-system. Opening a found check (its details, journal and receipt) is not built yet.
+This noun is **in progress**. Finding a check and opening it (its details, journal and
+receipt) work and have been run against a live system; see "What is not possible yet".
 
 Unlike a report, what `ra checks` prints is data: read it and use it.
 
@@ -18,6 +18,9 @@ Unlike a report, what `ra checks` prints is data: read it and use it.
 ra checks options                               # 1. the locations, with IDs
 ra checks options --location <id>               # 2. that location's lists of choices, with IDs
 ra checks find --location <id> --date <date>    # 3. find checks, adding criteria to narrow
+ra checks show    --location <id> --date <businessDate> --check <guestCheckId>   # 4. open one
+ra checks journal --location <id> --date <businessDate> --check <guestCheckId>
+ra checks receipt --location <id> --date <businessDate> --check <guestCheckId>
 ```
 
 Every search covers **one location** and **a business date range**, and every criterion
@@ -131,6 +134,71 @@ is not an error: `count` is 0 and `checks` is empty.
 
 A check with total 0 and no items is common: a check opened and closed without a sale.
 
+A busy location's day can hold well over a thousand checks, and they are all printed:
+narrow with criteria, or a shorter `--opened` window, before reading through them.
+Oracle does not cap the result. A search can take a minute; `find` waits up to 120
+seconds unless `--timeout` says otherwise.
+
+## Opening a check
+
+Give the three values of one row of `find`: `locationId` as `--location`,
+`businessDate` as `--date`, `guestCheckId` as `--check`. The check number is not the
+guest check ID.
+
+```sh
+ra checks show    --location 1001 --date 2026-01-31 --check 900000001
+ra checks journal --location 1001 --date 2026-01-31 --check 900000001
+ra checks receipt --location 1001 --date 2026-01-31 --check 900000001
+```
+
+### show: the check's details
+
+```
+{ "company": "...", "check": { "location": "1001", "date": "2026-01-31", "check": "900000001" },
+  "title": "Check Detail",
+  "sections": [
+    { "title": "Check Header", "fields": { "Check Number": "4021", "Table Number": "",
+        "Check Opened Date and Time": "2026-01-31 12:00:15", "Check Duration": "0:00:12",
+        "Number of Guests": "0", "Reference Info": "", "Location": "Synthetic Harbour",
+        "Order Type": "Synthetic Eat In", "Order Channel": "Synthetic Default", "Check Employee": "Synthetic Server" } },
+    { "title": "Check Line Items", "columns": ["Adjustment Type", "Reason", "Transaction Date and Time", "Count", "Name", "Amount", "Revenue Center", "Transaction Employee"],
+      "rows": [ { "Adjustment Type": "", "Reason": "", "Transaction Date and Time": "2026-01-31 12:00:28", "Count": "1", "Name": "Synthetic Soup", "Amount": "4.5", ... }, ... ] },
+    { "title": "Check Subtotals", "fields": { "Subtotal": "...", "Inclusive Tax Total": "...", "Service Charge Total": "...", "Check Total": "..." } },
+    { "title": "Tax Total Breakdown", "columns": ["Tax Name", "Tax Type", "Amount"], "rows": [ ... ] } ] }
+```
+
+The labels and headings are Oracle's own. Line items are one row per item, modifier and
+payment, in the order rung up; a payment's name is the tender. `Adjustment Type` and
+`Reason` say what kind of line it is when it is not a plain sale. Values are as Oracle gives them, tidied: times without the trailing `.0`, whole
+numbers without decimals, the duration as hours:minutes:seconds. Sections Oracle has
+nothing for are left out.
+
+### journal: what happened on the check
+
+```
+{ "company": "...", "check": { ... },
+  "fields": { "Check Employee": "Synthetic Server", "Check Opened Date and Time": "2026-01-31 12:00:15" },
+  "entries": [
+    { "type": "Customer Receipt Image", "lines": [ "      SYNTHETIC CAFE      ", ... ] },
+    { "type": "Transaction", "lines": [ "CHK 4021              ...", ... ] } ] }
+```
+
+Each entry is a fixed-width text, given line by line exactly as Oracle sends it: keep
+the spaces when showing it, and read it with a fixed-width font in mind.
+
+### receipt: the check as the guest saw it
+
+```
+{ "company": "...", "check": { ... }, "title": "Check 4021", "lines": [ "      SYNTHETIC CAFE      ", ... ] }
+```
+
+The receipt's lines, exactly as printed.
+
+Each command reads a few parts from Oracle, one after the other. For a busy location
+this can take a minute or two; each part waits up to 120 seconds unless `--timeout`
+says otherwise. Nothing is saved, and the output is the check's data: it belongs to the
+customer.
+
 ## When something goes wrong
 
 | What you see | Cause | What to do |
@@ -141,6 +209,10 @@ A check with total 0 and no items is common: a check opened and closed without a
 | `Checks are kept for N months here ...` (exit 6) | The date is older than the company keeps checks. | Nothing older can be found. |
 | `Give only one of --number, --number-above` (exit 6) | Two options of one kind. | Keep one. |
 | `Oracle answered with message ...` (exit 11) | Oracle could not run the search. | Tell the user the message. Do not repeat it blindly. |
+| `No check N at location L on business date D` (exit 6) | No such check, or the three values are not from one row of `find`. Nothing is printed. | Take all three from one row of `ra checks find`. The check number is not the guest check ID. |
+| `Give --location, --date and --check` (exit 6) | One of the three is missing. | Give all three. |
+| A section with `message` and exit 11 | Oracle could not produce one part of the check. The other sections are printed. | Tell the user which part is missing. |
+| `RA read request failed; no retry was made` (exit 10) | Oracle took longer than the timeout, or the network failed. | Run it once more with `--timeout 300`; for `find`, narrow the search first. |
 | `Oracle did not renew the saved login` (exit 9) | The saved login has lapsed. | Ask the user to run `ra auth login --interactive`. See `ra docs auth`. |
 
 Add `--dry-run` to see the requests and the search that would be sent, without
@@ -148,6 +220,6 @@ contacting Oracle. A dry run cannot check IDs or dates against Oracle's lists.
 
 ## What is not possible yet
 
-- Opening a found check: its details, journal and the receipt as the guest saw it.
 - Choosing several values of one list in one search, as the portal cannot either.
 - Searching several locations at once.
+- A check that is still open has not been tried; `find` and `show` may not see it.

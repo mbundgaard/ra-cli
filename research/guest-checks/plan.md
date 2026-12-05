@@ -2,7 +2,7 @@
 
 > A proposal of 5 December 2026, since agreed with the owner; the open questions at the
 > end are answered there. What was seen live is in `docs/CHECKS-NOTES.md`, which is
-> right where the two differ. Part 1 is built (`ra checks options`, `ra checks find`); part 2 is not. It rests on [search-from-portal-code.md](search-from-portal-code.md)
+> right where the two differ. Parts 1 and 2 are built (`options`, `find`, `show`, `journal`, `receipt`). It rests on [search-from-portal-code.md](search-from-portal-code.md)
 > (read from Oracle's page code) and [guest-checks.md](guest-checks.md) (one browser
 > session in October). When the noun exists, its guide is `docs/CHECKS.md` and what was
 > verified goes in `docs/CHECKS-NOTES.md`. See the [research index](../README.md).
@@ -86,7 +86,7 @@ The CSV export was refused (HTTP 406) and is not used.
 
 Reused as they are: `execute.ts` (company, token, request), `transport.ts`,
 `responses.ts` (delivery), `output.ts`. Nothing is taken from `report-params.ts`: the
-search has its own criteria and its own lists. Part 2 will want `report-model.ts`.
+search has its own criteria and its own lists. Part 2 got its own reader instead of `report-model.ts`; see the notes.
 
 No new dependency.
 

@@ -1,7 +1,8 @@
 # Checks: design notes and what is known
 
 For developers of RaCli. The guide for the agent using the CLI is `docs/CHECKS.md`
-(`ra docs checks`). Part 1 (`options`, `find`) is built; part 2 is not. The research behind this file is in `research/guest-checks/`.
+(`ra docs checks`). Part 1 (`options`, `find`) and part 2 (`show`, `journal`,
+`receipt`) are built; the noun stays in progress. The research behind this file is in `research/guest-checks/`.
 
 ## Decisions
 
@@ -27,12 +28,36 @@ Decisions made in this file, with the reason:
   unknown ID with "no information"; checking first tells the user the ID is wrong
   instead of that nothing was found.
 
+Coordinator decisions for part 2, 2026-12-05:
+
+- Three verbs, `show`, `journal`, `receipt`. A check is named by the three values
+  `find` prints, as `--location`, `--date` and `--check`, all required; no composite ID.
+- The result is data in the usual envelope, not a PDF: `show` gives the header as
+  fields and each table as rows under Oracle's labels; `journal` its entries with type
+  and lines; `receipt` its lines. Fixed-width text is kept exactly.
+- The reports are Oracle's own; their part IDs are read from the definitions at run
+  time. Nothing is saved or cached.
+- A check that does not exist, or values that do not belong together, is refused,
+  never answered with an empty success.
+
+Decisions made here, with the reason:
+
+- Part 2 has its own reader (`check-detail.ts`) rather than `report-model.ts`. The
+  report reader formats for a PDF: it drops the seconds from times and leaves whole
+  numbers as decimals. For troubleshooting the seconds matter. The new reader keeps
+  Oracle's values and only tidies them; it borrows `formatValue` for durations.
+  `report-model.ts` is unchanged.
+- "No such check" is exit 6 (usage): the values given do not name a check.
+- `find`, `show`, `journal` and `receipt` wait up to 120 seconds per request unless
+  `--timeout` is given, because a busy location took longer than the usual 30.
+
 ## How RaCli does it
 
 | Module | What it does |
 | --- | --- |
 | `src/check-search.ts` | The criteria: checking each one offline, the portal's date rules, and the request body built field by field as the page builds it. Reading Oracle's lists and the search result. Pure functions, no network. |
-| `src/checks.ts` | The verbs `options` and `find`, the help, and the order of requests: the locations list first (to check the location and get the retention limit), then the list of each ID given (to check the ID), then the search. One request at a time, no retry. Nothing is saved. |
+| `src/check-detail.ts` | Part 2: reading a check report's definition, and each part's answer into fields (a grid), rows under Oracle's headings (a table, nested rows flattened in order), and lines (fixed-width text, split at its line ends, nothing trimmed). Grid rows that are links to another screen are left out. The journal's entries and the receipt's lines. Pure functions. |
+| `src/checks.ts` | The verbs, the help, and the order of requests. For `show`, `journal` and `receipt`: the definition, then each part in order with the three values; if the first part answers "no information", stop with "no such check". For `options` and `find`: the locations list first (to check the location and get the retention limit), then the list of each ID given (to check the ID), then the search. One request at a time, no retry. Nothing is saved. |
 
 A dry run prints the requests and the search body and sends nothing; it cannot check IDs
 or dates, which need Oracle's lists.
@@ -153,25 +178,46 @@ with HTTP 200, as for reports.
 The business date and the opened time differ for a check opened after midnight: a check
 opened at 00:00:08 on the 5th belonged to business date the 4th.
 
-Not seen: a search with many checks. Whether Oracle caps the rows, and whether a result
-ever pages, is not known.
+### Many checks
+
+On the MTE4 test company's busiest location on one recent business day (the location
+with the most checks begun that day), the search for one business date with no other criterion returned about 1,600 checks in one answer (about
+350 KB as `ra` prints it), every guest check ID different. Oracle's own daily total for
+that location and day (`chksCnt`, checks begun, in the subject Operations Daily Total)
+was about 2% lower. The result is above the daily count and not a round number, and the answer
+has no paging fields: **Oracle does not cap or page the search**, at least up to this
+size. Why the search finds a few dozen more than "checks begun" is not known; checks transferred
+in from another day or location are a likely reason.
+
+Check numbers repeat within one day at a busy location (about 1,500 distinct numbers
+among those checks): the guest check ID, not the number, names a check.
+
+The first such search ran longer than 30 seconds and was stopped; the second took 15
+seconds. Hence the 120-second default.
 
 ## One check (part 2)
 
 The row's three values open three reports. Each is read with `GET reports/{name}` and
 run part by part with `POST reports/generate/{reportId}/{partId}`, body
 `{"additionalParams": {"busdate": …, "locid": …, "guestcheckid": …}}` exactly as the row
-gives them. None of the three is in the report catalogue.
+gives them (`busdate` as `yyyy-MM-dd 00:00:00.0`; a plain `yyyy-MM-dd` was also
+accepted). None of the three is in the report catalogue.
+
+A check that does not exist (an unknown guest check ID), the right check with another
+business date, and the right check with another location all answer every part with
+the message QE020, HTTP 200. Oracle checks that the three values belong together.
 
 | Report | ID | Parts and what they hold |
 | --- | --- | --- |
-| `CheckDetail_RPTGRP`, Check Detail | 119 | Check Header (a grid of label and value: check number, table number, opened time, duration, number of guests, reference info, location, order type, order channel, check employee); Check Line Items (a table: adjustment type, reason, transaction date and time, count, name, amount, revenue centre, transaction employee; one row per item, modifier, discount and payment); Check Subtotals (grid); Tax Total Breakdown (table); one untitled part that answered no content. |
+| `CheckDetail_RPTGRP`, Check Detail | 119 | Check Header (a grid of label and value: check number, table number, opened time, duration, number of guests, reference info, location, order type, order channel, check employee); Check Line Items (a table: adjustment type, reason, transaction date and time, count, name, amount, revenue centre, transaction employee; one row per item, modifier and payment; discounts and voids not yet seen); Check Subtotals (grid); Tax Total Breakdown (table); one untitled part that answered no content. |
 | `CheckJournalReport_RPTGRP`, Check Journal | 118 | Journal Details (a title and a grid: check employee, opened time); Journal Entries (a table of journal type and entry; each entry is one cell of fixed-width text with CR LF line ends, such as "Customer Receipt Image" and "Transaction"). |
 | `CheckCustomerView_RPTGRP`, Check View | 117 | One part: a title and one cell of fixed-width text, the receipt as printed. |
 
 The part IDs seen were 23663 to 23670; they are read from the definitions, not assumed.
-Numbers in the header are written as decimals (`4021.0`), and check duration as a
-fraction of a day.
+Numbers in the header are written as decimals (`4021.0`), and check duration in hours
+(`0.00333…` is 12 seconds). An empty cell is sometimes a single space.
+
+A busy location's check took 108 seconds for its six requests, about 20 seconds a part.
 
 ## Verified through `ra checks`, 2026-12-05
 
@@ -190,6 +236,21 @@ login. 35 read-only requests in all, one at a time, at least a second apart.
 | `--opened` across midnight | The 3 checks opened in that window. |
 | An ID not in the list, a range over 8 days, a date before the limit | Refused with the reason, exit 6, no search sent. |
 
+Part 2 and the large search, the same day, 39 further read-only requests:
+
+| Command | Result |
+| --- | --- |
+| `checks show` on the test check | Header (10 fields), 8 line items, subtotals and taxes; times with seconds, whole numbers, duration as 0:00:12. |
+| `checks journal` | Its 2 entries; every line equal to Oracle's text, spaces kept. |
+| `checks receipt` | 25 lines, equal to Oracle's text. |
+| `show` with an unknown check ID, `receipt` with the wrong business date | Exit 6, "No check …", nothing printed. |
+| `find` on a busy location's day | About 1,600 checks; see "Many checks". The first try timed out at 30 seconds. |
+| `show` on the largest check that day | 18 line items; 108 seconds. The first try timed out at 30 seconds. |
+
+Also sent directly (scratch, RaCli's login): the header part with an unknown check, a
+wrong date and a wrong location; the journal and receipt with an unknown check; the
+header with a plain date; and one iQuery query to find the busiest location.
+
 ## Not verified
 
 - Narrowing by order type, order channel, discount, check reference, table reference
@@ -204,6 +265,9 @@ login. 35 read-only requests in all, one at a time, at least a second apart.
   `--table-contains` and `--card-last4`. Their request fields were sent directly on
   the same day (see "What each criterion did"), and the offline tests check that the
   commands send exactly those fields.
-- A result with many checks: whether Oracle caps or pages it. An open check.
+- A result larger than about 1,600 checks. A check that is still open.
+- A check with discounts, voids, service charges or several payments: how they appear
+  among the line items has not been seen.
+- A part of a check report that the account may not view (`notAllowed` in the output).
 - Other environments than MTE4, other companies, and other locations and dates than
   the one test location and day.

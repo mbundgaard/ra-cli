@@ -5,6 +5,8 @@ import { readOptions } from './reports.js';
 import { LISTS, LIST_NAMES, NO_CHECKS, checkDates, id, parseAmount, parseCard, parseDates, parseList, parseLocations, parseNumber, parseOpened, parseText, readSearch, searchBody,
   type Choice, type Comparison, type ListName, type SearchInput } from './check-search.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
+import { NO_CHECK, VIEWS, journalOf, partBody, readDefinition, readPart, receiptOf, type CheckRef, type Section, type View } from './check-detail.js';
+import { businessDate } from './report-params.js';
 
 // Guest checks: find a check from what is known about it. A troubleshooting tool. Unlike
 // reports, what Oracle answers about a check is data for the agent and is printed. Every
@@ -13,11 +15,14 @@ import { CliError, Exit, localResult, tableResult } from './output.js';
 // The part of the result screen that runs the search. Fixed in Oracle's page code, and the
 // same in the definition (GET checkSearch) of every company seen.
 const SEARCH_PART = '11130';
+// Seconds a search, or one part of a check, may take when --timeout is not given.
+const FIND_TIMEOUT = 120;
 
 function prefix(state: State): string {
   if (!state.auth.orgName || !/^[A-Za-z0-9_-]+$/.test(state.auth.orgName)) throw new CliError(Exit.usage, 'Enterprise shortname must contain only letters, numbers, underscores or hyphens');
   return `/${state.auth.orgName}/reports/v1/checkSearch`;
 }
+const reportsPath = (state: State): string => prefix(state).replace(/checkSearch$/, 'reports');
 const request = (state: State, path: string, opts: Options, body?: string) => apiRequest(state, `${prefix(state)}/${path}`, body, opts.timeout);
 
 // Oracle answered with an error, which has been printed unchanged.
@@ -52,9 +57,13 @@ location and at most eight business dates. Every criterion given must match.
                                                menu items, order types, order channels and
                                                discounts, with IDs
   2. ra checks find --location <id> --date <yyyy-MM-dd>[..<yyyy-MM-dd>] [criteria]
+  3. ra checks show    --location <id> --date <business date> --check <guest check id>
+     ra checks journal --location <id> --date <business date> --check <guest check id>
+     ra checks receipt --location <id> --date <business date> --check <guest check id>
 
 The found checks are printed with their number, opened time, total, item count, check
 employee, and the business date, location ID and guest check ID that identify each one.
+Those three values open the check: its details, its journal, and the receipt.
 `;
 
 type Raw = Options & Record<string, string | undefined>;
@@ -107,6 +116,18 @@ export function readInput(raw: Raw): SearchInput {
   };
 }
 
+/** The three values that name one check, as find prints them. */
+export function readRef(raw: { location?: string; date?: string; check?: string }): CheckRef {
+  if (raw.location === undefined || raw.date === undefined || raw.check === undefined) throw new CliError(Exit.usage, 'Give --location, --date and --check: the locationId, businessDate and guestCheckId that ra checks find printed');
+  return { location: id(raw.location, '--location'), date: businessDate(raw.date.trim()), check: id(raw.check, '--check') };
+}
+
+const DETAIL_HELP: Record<View, string> = {
+  show: 'The check\'s details: the header as fields, and the line items, subtotals and taxes as rows under Oracle\'s headings',
+  journal: 'The check\'s journal: its entries in order, each with its type and its text as lines',
+  receipt: 'The check as the guest saw it: the receipt\'s text as lines',
+};
+
 export function registerChecks(root: Command, store: StateStore, setExit: (code: number) => void): void {
   const checks = root.command('checks').description('Find guest checks, for troubleshooting');
   checks.addHelpText('after', HELP);
@@ -150,10 +171,13 @@ export function registerChecks(root: Command, store: StateStore, setExit: (code:
   find.addHelpText('after', `
 Example: ra checks find --location <id> --date 2026-01-31 --total-above 100
 Give --date or --opened. Below and above are strict. Names match whole, ignoring case.
+A busy location's day can take a minute; find waits up to 120 seconds unless --timeout says otherwise.
 IDs are checked against the location's lists before the search is sent. No check found
 is not an error: count is 0. The guide is ra docs checks.
 `);
   find.action((raw: Raw) => run(setExit, async () => {
+    // A busy location's day took more than 30 seconds the first time it was asked for.
+    if (find.getOptionValueSource('timeout') === 'default') raw.timeout = FIND_TIMEOUT;
     const input = readInput(raw);
     const body = searchBody(input);
     const lists = LIST_NAMES.filter(list => input.ids[list] !== undefined);
@@ -182,4 +206,47 @@ is not an error: count is 0. The guide is ra docs checks.
     } else tableResult('checks find', { company: key, searched, count: result.checks.length, checks: result.checks });
     setExit(Exit.ok);
   }));
+
+  for (const view of Object.keys(VIEWS) as View[]) {
+    const name = VIEWS[view].report, operation = `checks ${view}`;
+    const command = readOptions(checks.command(view).description(`[read-only][network] ${DETAIL_HELP[view]}`));
+    command
+      .option('--location <id>', 'The locationId find printed (required)')
+      .option('--date <date>', 'The businessDate find printed, yyyy-MM-dd (required)')
+      .option('--check <id>', 'The guestCheckId find printed, not the check number (required)')
+      .addHelpText('after', '\nThe three values come from one row of ra checks find. Oracle checks that they belong\ntogether; if they do not, or there is no such check, nothing is printed and the exit is 6.\nA busy location\'s check can take a minute; each part waits up to 120 seconds unless\n--timeout says otherwise. The guide is ra docs checks.\n')
+      .action((raw: Options & { location?: string; date?: string; check?: string }) => run(setExit, async () => {
+        if (command.getOptionValueSource('timeout') === 'default') raw.timeout = FIND_TIMEOUT;
+        const ref = readRef(raw);
+        const definitionPath = (state: State) => apiRequest(state, `${reportsPath(state)}/${name}`, undefined, raw.timeout);
+        const { key, preview } = await pinCompany(store, definitionPath);
+        if (raw.dryRun) {
+          localResult(operation, { dryRun: true, company: key, networkSent: false, check: ref,
+            requests: [{ method: preview.method, url: preview.url }, { method: 'POST', url: preview.url.replace(/reports\/[^/]+$/, 'reports/generate/<report>/<part>'), body: JSON.parse(partBody(ref)), note: 'once per part of the definition' }] });
+          setExit(Exit.ok); return;
+        }
+        const session = await openSession(store, key, raw);
+        const definitionAnswer = await readJson(session.authorize(definitionPath(session.state)), operation, raw.quiet);
+        if (definitionAnswer.value === undefined) { process.stderr.write(`[ra ${operation}] Oracle did not deliver the definition of ${name}; its answer is printed unchanged.\n`); setExit(definitionAnswer.exit); return; }
+        const definition = readDefinition(definitionAnswer.value, name);
+        const sections: Section[] = [], notAllowed: string[] = [];
+        for (const [index, part] of definition.parts.entries()) {
+          if (part.blocked) { notAllowed.push(part.title || part.id); continue; }
+          const answer = await readJson(session.authorize(apiRequest(session.state, `${reportsPath(session.state)}/generate/${definition.id}/${part.id}`, partBody(ref), raw.timeout)), operation, raw.quiet);
+          if (answer.value === undefined) { process.stderr.write(`[ra ${operation}] Oracle rejected part ${index + 1} of ${definition.parts.length} (${part.title || part.id}); its answer is printed unchanged. Nothing else is printed.\n`); setExit(answer.exit); return; }
+          const read = readPart(answer.value, part.title);
+          // Every part of a check that does not exist answers "no information": stop at the first.
+          if (index === 0 && read.length === 1 && read[0]!.code === NO_CHECK)
+            throw new CliError(Exit.usage, `No check ${ref.check} at location ${ref.location} on business date ${ref.date}`, 'Oracle has no such check. Use the locationId, businessDate and guestCheckId of one row of ra checks find; the check number is not the guest check ID.');
+          sections.push(...read.filter(section => section.code !== NO_CHECK && (section.message || Object.keys(section.fields ?? {}).length || section.rows?.length)));
+        }
+        const failed = sections.filter(section => section.message);
+        const base = { company: key, check: ref, ...(notAllowed.length ? { notAllowed } : {}) };
+        if (view === 'show') tableResult(operation, { ...base, title: definition.title, sections });
+        else if (view === 'journal') tableResult(operation, { ...base, ...journalOf(sections.filter(section => !section.message)), ...(failed.length ? { failed } : {}) });
+        else tableResult(operation, { ...base, ...receiptOf(sections.filter(section => !section.message)) });
+        if (failed.length) { process.stderr.write(`[ra ${operation}] Oracle answered ${failed.length} part(s) with a message instead of content; see "message" in the output.\n`); setExit(Exit.api); return; }
+        setExit(Exit.ok);
+      }));
+  }
 }
