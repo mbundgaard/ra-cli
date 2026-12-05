@@ -4,7 +4,7 @@ import path from 'node:path';
 import { StateStore, type State } from './state.js';
 import { apiRequest, executeRead, openSession, pinCompany, readBody, readJson, type Options, type Session } from './execute.js';
 import { readCachedCatalogue, writeCachedCatalogue } from './metadata.js';
-import { describeReport, findReports, noInput, parseDateSelection, parseFilters, parseGroupPage, parseLocations, parseRevenueCenters, planRun, summarizeCatalogue,
+import { describeReport, findReports, noInput, parseDateSelection, parseFilters, parseGroupPage, parseLocations, parseOrderChannels, parseRevenueCenters, planRun, summarizeCatalogue,
   type CatalogueItem, type Choice, type GroupKind, type OptionSource, type ReportSummary, type RunInput } from './report-params.js';
 import { ReportInputError, formatDate, numberLocale, readReport } from './report-model.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
@@ -77,13 +77,19 @@ function optionSource(session: Session, id: number, opts: Options): OptionSource
   const once = <T>(load: () => Promise<T>): (() => Promise<T>) => { let known: Promise<T> | undefined; return () => known ??= load(); };
   const filters = once(async () => parseFilters(await fetch('date presets, order types and day parts', `filters/myreports/${id}`)));
   const locations = once(async () => parseLocations(await fetch('locations', `locOrgHierarchy/${id}`)));
-  const revenueCenters = new Map<string, ReturnType<OptionSource['revenueCenters']>>(), groups = new Map<GroupKind, Promise<Choice[]>>();
+  const revenueCenters = new Map<string, ReturnType<OptionSource['revenueCenters']>>(), groups = new Map<GroupKind, Promise<Choice[]>>(), channels = new Map<string, Promise<Choice[]>>();
   return {
     filters, locations,
     revenueCenters: within => {
       const body = JSON.stringify({ locationIdList: within });
       let known = revenueCenters.get(body);
       if (!known) revenueCenters.set(body, known = fetch('revenue centres', `rvcHierarchy/${id}`, body).then(parseRevenueCenters));
+      return known;
+    },
+    orderChannels: within => {
+      const body = JSON.stringify({ locationIdList: within });
+      let known = channels.get(body);
+      if (!known) channels.set(body, known = fetch('order channels', `orderChannel/${id}`, body).then(parseOrderChannels));
       return known;
     },
     group: kind => {
@@ -233,6 +239,7 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
           else if (parameter.kind === 'locations') options.push({ option: '--location', name: parameter.name, choices: pick((await source.locations()).items) });
           else if (parameter.kind === 'revenueCenters') options.push({ option: '--revenue-center', name: parameter.name, choices: pick((await source.revenueCenters([])).items) });
           else if (parameter.kind === 'orderTypes') options.push({ option: '--order-type', name: parameter.name, choices: pick((await source.filters()).orderTypes) });
+          else if (parameter.kind === 'orderChannels') options.push({ option: '--order-channel', name: parameter.name, choices: pick(await source.orderChannels([])) });
           // Day parts are the customer's own and are chosen by name.
           else if (parameter.kind === 'dayParts') options.push({ option: '--day-part', name: parameter.name, takes: 'names, not IDs',
             choices: (await source.filters()).dayParts.map(part => ({ name: part.name, ...(part.start ? { start: part.start } : {}), ...(part.end ? { end: part.end } : {}), ...(part.days ? { days: part.days } : {}) })) });
@@ -256,6 +263,7 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
     .option('--major-group <ids>', 'Menu items by major group IDs; default all menu items', collect, [])
     .option('--family-group <ids>', 'Menu items by family group IDs', collect, [])
     .option('--menu-item <ids>', 'Menu items by their own IDs', collect, [])
+    .option('--order-channel <ids>', 'Order channel IDs separated by commas; default all', collect, [])
     .option('--day-part <names>', 'Day parts by name, separated by commas, as the customer has named them; default all', collect, [])
     .option('--set <name=value>', 'A report-specific field (see ra reports show); repeatable', collect, [])
     .option('--out <file>', 'Where to save the PDF; default: <report name>-<dates>.pdf in the current folder')
@@ -283,10 +291,10 @@ data. The PDF holds the customer's figures: save it where it belongs and do not 
 figures out of it. Without --out it is saved in the current folder; an existing file is
 not replaced unless --force is given.
 `)
-    .action(async (value: string, opts: Options & { date: string[]; location: string[]; revenueCenter: string[]; orderType: string[]; majorGroup: string[]; familyGroup: string[]; menuItem: string[]; dayPart: string[]; set: string[];
+    .action(async (value: string, opts: Options & { date: string[]; location: string[]; revenueCenter: string[]; orderType: string[]; majorGroup: string[]; familyGroup: string[]; menuItem: string[]; dayPart: string[]; orderChannel: string[]; set: string[];
       out?: string; force?: boolean; page: string; locale: string }) => {
       const id = reportId(value);
-      const input: RunInput = { ...noInput(), dates: opts.date, locations: opts.location, revenueCenters: opts.revenueCenter, orderTypes: opts.orderType, majorGroups: opts.majorGroup, familyGroups: opts.familyGroup, menuItems: opts.menuItem, dayParts: opts.dayPart, set: opts.set };
+      const input: RunInput = { ...noInput(), dates: opts.date, locations: opts.location, revenueCenters: opts.revenueCenter, orderTypes: opts.orderType, majorGroups: opts.majorGroup, familyGroups: opts.familyGroup, menuItems: opts.menuItem, dayParts: opts.dayPart, orderChannels: opts.orderChannel, set: opts.set };
       for (const selection of input.dates) parseDateSelection(selection); // what can be checked offline is checked first
       const page = opts.page.toLowerCase() === 'a4' ? 'A4' : opts.page.toLowerCase() === 'letter' ? 'Letter' : undefined;
       if (!page) throw new CliError(Exit.usage, '--page must be a4 or letter');

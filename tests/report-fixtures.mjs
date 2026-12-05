@@ -21,6 +21,8 @@ export const locationsAnswer = [
 export const revenueCentersAnswer = [
   { revenueCenterHierarchyId: '-1', revenueCenterHierarchyLabel: 'All', rawData: [{ id: '21', revenueCenterName: 'Synthetic Bar' }, { id: '22', revenueCenterName: 'Synthetic Æ Café' }] },
   { revenueCenterHierarchyId: '0', revenueCenterHierarchyLabel: 'By Type', rawData: [{ selectedState: [] }] }];
+// Oracle may list one order channel under two names.
+export const orderChannelsAnswer = [{ label: 'Synthetic Counter', value: 81 }, { label: 'Synthetic App', value: 82 }, { label: 'Synthetic App Again', value: 82 }];
 export const groupAnswers = {
   majorGroups: { items: [{ id: '31', label: 'Synthetic Food', menuItemCount: 2 }, { id: '32', label: 'Synthetic Drinks', menuItemCount: 1 }], hasMore: false },
   familyGroups: { items: [{ id: '51', label: 'Synthetic Starters' }], hasMore: false },

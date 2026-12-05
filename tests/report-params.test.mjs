@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeReport, findReports, noInput, parseDateSelection, parseFilters, parseGroupPage, parseLocations, parseRevenueCenters, planRun, summarizeCatalogue } from '../dist/report-params.js';
-import { component, dates, definitionOf, filtersAnswer, groupAnswers, locationsAnswer, parameter, revenueCentersAnswer, standard } from './report-fixtures.mjs';
+import { describeReport, findReports, noInput, parseDateSelection, parseFilters, parseGroupPage, parseLocations, parseOrderChannels, parseRevenueCenters, planRun, summarizeCatalogue } from '../dist/report-params.js';
+import { component, dates, definitionOf, filtersAnswer, groupAnswers, locationsAnswer, orderChannelsAnswer, parameter, revenueCentersAnswer, standard } from './report-fixtures.mjs';
 
 // The lists as RaCli would have read them, and a record of which were asked for.
 function source(overrides = {}) {
@@ -11,6 +11,7 @@ function source(overrides = {}) {
     filters: async () => { asked.push('filters'); return lists.filters; },
     locations: async () => { asked.push('locations'); return lists.locations; },
     revenueCenters: async within => { asked.push(`revenueCenters ${JSON.stringify(within)}`); return lists.revenueCenters; },
+    orderChannels: async within => { asked.push(`orderChannels ${JSON.stringify(within)}`); return parseOrderChannels(orderChannelsAnswer); },
     group: async kind => { asked.push(kind); return parseGroupPage(groupAnswers[kind]).items; } };
 }
 const input = given => ({ ...noInput(), ...given });
@@ -53,7 +54,7 @@ test('report-specific fields, parts that may not be viewed, and what cannot be r
   assert.equal(none.runnable, false); assert.deepEqual(none.reasons, ['the signed-in account may not view this report (it lacks the permission Synthetic Inventory)']);
   assert.deepEqual(describeReport(definitionOf(standard, []), 7).reasons, ['the signed-in account may not view this report, or it has no parts']);
 
-  for (const [params, reason] of [[[parameter('7', 'Pay Period')], /Pay Period: choosing a pay period is not supported yet/], [[parameter('13', 'Order Channels')], /not known to the CLI/],
+  for (const [params, reason] of [[[parameter('7', 'Pay Period')], /Pay Period: choosing a pay period is not supported yet/], [[parameter('12', 'Synthetic Unknown')], /not known to the CLI/],
     [[parameter('6', 'Day Parts', { isCompareEnabled: '1', defaultParams: ['All', 'All'] })], /comparing day parts is not supported/], [[dates({ isCompareEnabled: '1' })], /compares a number of selections/],
     [[parameter('2', 'Locations', { paramSelectionType: 3 })], /selection rules are not understood/], [[{ searchId: '11', defaultParams: [] }], /fields are not in a form/]]) {
     const summary = describeReport(definitionOf(params), 7);
@@ -176,6 +177,20 @@ test('day parts are the customer\'s own and are chosen by name, sent in lower ca
   await refused(demanding, {}, /it needs --day-part/);
   const one = source({ filters: { presets: [], orderTypes: [], dayParts: [{ id: 'synthetic all day', name: 'Synthetic All Day', value: 'synthetic all day' }] } });
   assert.deepEqual((await plan(demanding, {}, one)).body.dayPartSelection.dayPartsIdList, [['synthetic all day']]);
+});
+
+test('order channels are chosen by ID within the chosen locations, whatever order the report declares them in', async () => {
+  // Order channels are declared before locations here; they are still listed within the chosen location.
+  const definition = definitionOf([parameter('13', 'Order Channel'), dates(), parameter('2', 'Locations')]);
+  const made = await plan(definition, { dates: ['2026-01-31'], locations: ['12'], orderChannels: ['82,81'] });
+  assert.deepEqual(made.body.orderChannelSelection, { orderChannelIdList: [[82, 81]], orderChannelSelectionName: [['Synthetic App', 'Synthetic Counter']], orderChannelSelectionText: [['Synthetic App', 'Synthetic Counter']] });
+  assert.deepEqual(made.asked, ['locations', 'orderChannels [12]']);
+  // The page header keeps the report's own order.
+  assert.deepEqual(made.shown, [{ name: 'Order Channel', value: 'Synthetic App, Synthetic Counter' }, { name: 'Business Dates', value: '2026-01-31' }, { name: 'Locations', value: 'Synthetic South' }]);
+  assert.deepEqual((await plan(definition, { dates: ['2026-01-31'] })).body.orderChannelSelection, { orderChannelIdList: ALL, orderChannelSelectionName: ALL, orderChannelSelectionText: ALL });
+  await refused(definition, { dates: ['2026-01-31'], orderChannels: ['83'] }, /--order-channel 83 is not one of the order channels this report offers/);
+  assert.deepEqual(parseOrderChannels(orderChannelsAnswer), [{ id: '81', name: 'Synthetic Counter', value: 81 }, { id: '82', name: 'Synthetic App', value: 82 }]);
+  assert.throws(() => parseOrderChannels({}), error => error.exitCode === 11);
 });
 
 test('comparisons take the option once per selection', async () => {

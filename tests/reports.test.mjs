@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setup, tokens } from './helpers.mjs';
-import { NO_DATA, answer, component, dates, definitionOf, filtersAnswer, groupAnswers, locationsAnswer, parameter, revenueCentersAnswer, row, standard, topic } from './report-fixtures.mjs';
+import { NO_DATA, answer, component, dates, definitionOf, filtersAnswer, groupAnswers, locationsAnswer, orderChannelsAnswer, parameter, revenueCentersAnswer, row, standard, topic } from './report-fixtures.mjs';
 
 const BASE = '/test-enterprise/reports/v1/reports';
 const tile = topic(1, 'primary', { rawData: [row([['Synthetic Net'], ['987654.32', 'currency']])] });
@@ -27,6 +27,7 @@ async function server(t, overrides = {}) {
     if (kind === 'filters') return send(overrides.filters ?? filtersAnswer);
     if (kind === 'locOrgHierarchy') return send(locationsAnswer);
     if (kind === 'rvcHierarchy') { assert.deepEqual(Object.keys(JSON.parse(body)), ['locationIdList']); return send(revenueCentersAnswer); }
+    if (kind === 'orderChannel') { assert.deepEqual(Object.keys(JSON.parse(body)), ['locationIdList']); return send(orderChannelsAnswer); }
     if (kind in groupAnswers) { assert.match(req.url, /\?limit=1000&offset=0$/); return send(groupAnswers[kind]); }
     if (kind === 'generate') {
       assert.equal(req.method, 'POST'); assert.equal(req.headers['content-type'], 'application/json');
@@ -95,12 +96,13 @@ test('reports show describes one report and gives the command that runs it', asy
 });
 
 test('reports options lists the choices Oracle offers for each option', async t => {
-  const full = definitionOf([...standard, parameter('4', 'Order Types'), parameter('5', 'Menu Items')]);
+  const full = definitionOf([...standard, parameter('4', 'Order Types'), parameter('5', 'Menu Items'), parameter('13', 'Order Channel')]);
   const s = await server(t, { definitions: { 7: full } });
   const result = await s.run(['reports', 'options', '7']);
   assert.equal(result.code, 0, result.stderr);
   const options = Object.fromEntries(data(result).options.map(option => [option.option, option]));
-  assert.deepEqual(Object.keys(options), ['--date', '--location', '--revenue-center', '--day-part', '--order-type', '--major-group', '--family-group', '--menu-item']);
+  assert.deepEqual(Object.keys(options), ['--date', '--location', '--revenue-center', '--day-part', '--order-type', '--major-group', '--family-group', '--menu-item', '--order-channel']);
+  assert.deepEqual(options['--order-channel'].choices, [{ id: '81', name: 'Synthetic Counter' }, { id: '82', name: 'Synthetic App' }]);
   assert.deepEqual(options['--day-part'].choices, [{ name: 'Synthetic Lunch', start: '11:00 AM', end: '2:59 PM', days: ['Monday', 'Tuesday'] }, { name: 'Synthetic Dinner Æ' }]);
   assert.deepEqual(options['--date'].presets, [{ name: 'Yesterday', title: 'Yesterday', from: '2026-01-30' }, { name: 'LastMonth', title: 'Last Month', from: '2025-12-01', to: '2025-12-31' }]);
   assert.deepEqual(options['--location'].choices, [{ id: '11', name: 'Synthetic North' }, { id: '12', name: 'Synthetic South' }]);
@@ -109,8 +111,8 @@ test('reports options lists the choices Oracle offers for each option', async t 
   assert.equal(options['--menu-item'].choices, 'listed with --menu-items');
   assert.ok(result.stdout.split('\n').includes('          { "id": "11", "name": "Synthetic North" },'));
   // Each list is read once; menu items only when asked for.
-  assert.deepEqual(s.calls.map(short), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7', 'majorGroups/7?limit=1000&offset=0', 'familyGroups/7?limit=1000&offset=0']);
-  assert.deepEqual(data(await s.run(['reports', 'options', '7', '--menu-items'])).options.at(-1).choices, [{ id: '61', name: 'Synthetic Soup' }, { id: '62', name: 'Synthetic Bread' }]);
+  assert.deepEqual(s.calls.map(short), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7', 'majorGroups/7?limit=1000&offset=0', 'familyGroups/7?limit=1000&offset=0', 'orderChannel/7']);
+  assert.deepEqual(data(await s.run(['reports', 'options', '7', '--menu-items'])).options.at(-2).choices, [{ id: '61', name: 'Synthetic Soup' }, { id: '62', name: 'Synthetic Bread' }]);
   assert.equal(s.bodies.length, 0);
   assert.equal((await s.run(['reports', 'options', '7', '--dry-run'])).code, 0);
 });
@@ -144,7 +146,7 @@ test('reports run with choices: the lists are read, the IDs checked, and the nam
   const s = await server(t), out = path.join(s.directory, 'chosen.pdf');
   const result = await s.run(['reports', 'run', '7', '--date', 'last-month', '--location', '12', '--revenue-center', '22,21', '--day-part', 'synthetic LUNCH', '--out', out, '--quiet']);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(s.calls.map(short).slice(0, 4), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7']);
+  assert.deepEqual(s.calls.map(short).slice(0, 4), ['7', 'locOrgHierarchy/7', 'filters/myreports/7', 'rvcHierarchy/7']); // locations first: other lists are read within them
   const body = JSON.parse(s.bodies[0]);
   assert.deepEqual(body.businessDateSelection.selectionSystemTypes, ['LastMonth']); assert.deepEqual(body.businessDateSelection.selectionValueTypes, [3]);
   assert.deepEqual(body.locationSelection, { locationHid: 6, locationIdList: [[12]] }); assert.deepEqual(body.rvcSelection.revCenterIdList, [['22', '21']]); assert.deepEqual(body.dayPartSelection.dayPartsIdList, [['synthetic lunch']]);

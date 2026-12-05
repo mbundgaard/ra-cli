@@ -15,7 +15,7 @@ const ALL = 'All';
 
 // ---- What a report declares ------------------------------------------------------------
 
-export type ParameterKind = 'businessDate' | 'locations' | 'revenueCenters' | 'orderTypes' | 'menuItems' | 'dayParts' | 'custom' | 'payPeriod' | 'other';
+export type ParameterKind = 'businessDate' | 'locations' | 'revenueCenters' | 'orderTypes' | 'menuItems' | 'dayParts' | 'orderChannels' | 'custom' | 'payPeriod' | 'other';
 export interface CustomField {
   name: string; label: string;
   /** `choice`: one of Oracle's listed values. `text`: free text. */
@@ -74,6 +74,7 @@ const OPTIONS: Record<string, { kind: ParameterKind; label: string; option?: str
   '6': { kind: 'dayParts', label: 'Day Parts', option: '--day-part' },
   '7': { kind: 'payPeriod', label: 'Pay Period' },
   '11': { kind: 'custom', label: 'Other Filters', option: '--set' },
+  '13': { kind: 'orderChannels', label: 'Order Channels', option: '--order-channel' },
 };
 
 function unsupported(message: string): never { throw new CliError(Exit.api, `Oracle's report definition is not in a form this CLI understands: ${message}`, 'ra reports show <id> --raw prints the definition verbatim.'); }
@@ -180,6 +181,7 @@ export interface OptionSource {
   locations(): Promise<Hierarchy>;
   revenueCenters(locations: (string | number)[]): Promise<Hierarchy>;
   group(kind: GroupKind): Promise<Choice[]>;
+  orderChannels(locations: (string | number)[]): Promise<Choice[]>;
 }
 function listError(what: string): never { throw new CliError(Exit.api, `Oracle's list of ${what} is not in a form this CLI understands`, 'Nothing was run.'); }
 const choice = (id: unknown, name: unknown): Choice | undefined => {
@@ -230,6 +232,17 @@ export function parseRevenueCenters(value: unknown): Hierarchy {
   const items = (chosen.rawData as Json[]).map(entry => choice(entry.id, entry.revenueCenterName));
   if (items.some(entry => entry === undefined)) return listError('revenue centres');
   return { hierarchy, items: items as Choice[] };
+}
+/** The answer of `orderChannel/<id>`: the order channels of the chosen locations. Oracle may list one ID under two names; the first is kept. */
+export function parseOrderChannels(value: unknown): Choice[] {
+  if (!Array.isArray(value)) return listError('order channels');
+  const items: Choice[] = [];
+  for (const entry of value) {
+    const item = isObject(entry) ? choice(entry.value, entry.label) : undefined;
+    if (!item) return listError('order channels');
+    if (!items.some(known => known.id === item.id)) items.push(item);
+  }
+  return items;
 }
 /** One page of `majorGroups`, `familyGroups` or `menuItems`. */
 export function parseGroupPage(value: unknown): { items: Choice[]; more: boolean } {
@@ -283,8 +296,8 @@ const idList = (value: string, option: string): string[] => {
 };
 
 /** What was given on the command line. Each entry of a list is one use of the option. */
-export interface RunInput { dates: string[]; locations: string[]; revenueCenters: string[]; orderTypes: string[]; majorGroups: string[]; familyGroups: string[]; menuItems: string[]; dayParts: string[]; set: string[] }
-export const noInput = (): RunInput => ({ dates: [], locations: [], revenueCenters: [], orderTypes: [], majorGroups: [], familyGroups: [], menuItems: [], dayParts: [], set: [] });
+export interface RunInput { dates: string[]; locations: string[]; revenueCenters: string[]; orderTypes: string[]; majorGroups: string[]; familyGroups: string[]; menuItems: string[]; dayParts: string[]; orderChannels: string[]; set: string[] }
+export const noInput = (): RunInput => ({ dates: [], locations: [], revenueCenters: [], orderTypes: [], majorGroups: [], familyGroups: [], menuItems: [], dayParts: [], orderChannels: [], set: [] });
 
 export interface RunPlan {
   title: string;
@@ -310,12 +323,13 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
   if (!summary.runnable) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) cannot be run: ${summary.reasons!.join('; ')}`, hint);
   const has = (searchId: string) => declared.find(entry => entry.searchId === searchId);
   const given: [string, string, string[]][] = [['1', '--date', input.dates], ['2', '--location', input.locations], ['3', '--revenue-center', input.revenueCenters], ['4', '--order-type', input.orderTypes],
-    ['5', '--major-group', input.majorGroups], ['5', '--family-group', input.familyGroups], ['5', '--menu-item', input.menuItems], ['6', '--day-part', input.dayParts], ['11', '--set', input.set]];
+    ['5', '--major-group', input.majorGroups], ['5', '--family-group', input.familyGroups], ['5', '--menu-item', input.menuItems], ['6', '--day-part', input.dayParts], ['13', '--order-channel', input.orderChannels], ['11', '--set', input.set]];
   for (const [searchId, option, values] of given) if (values.length > 0 && !has(searchId)?.parameter.option) usage(`it does not take ${option}`);
   const menuKinds = [input.majorGroups, input.familyGroups, input.menuItems].filter(values => values.length > 0).length;
   if (menuKinds > 1) usage('give only one of --major-group, --family-group and --menu-item');
 
-  const native: Json = {}, shown: RunPlan['shown'] = [];
+  const native: Json = {}, slots: RunPlan['shown'][] = declared.map(() => []);
+  let shown: RunPlan['shown'] = [];
   let tag = '';
   // How many times an option must be given, and each use turned into IDs.
   const selectionsOf = (entry: Declared, option: string, values: string[], parse = idList): string[][] | undefined => {
@@ -336,8 +350,12 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
   const lookUp = (ids: string[], list: Choice[], option: string, what: string): Choice[] => ids.map(id => list.find(item => item.id === id) ?? usage(`${option} ${id} is not one of the ${what} this report offers`));
   const names = (chosen: Choice[][]): string => chosen.map(selection => selection.map(item => item.name || item.id).join(', ')).join(' | ');
 
-  for (const entry of declared) {
-    const { searchId, parameter } = entry;
+  // Locations are worked out first, because revenue centres and order channels are listed within them.
+  // The page header keeps the report's own order.
+  const withinLocations = (): (string | number)[] => { const location = native.locationSelection as { locationIdList: (string | number)[][] } | undefined; return location ? [...new Set(location.locationIdList.flat().filter(value => value !== ALL))] : []; };
+  for (const index of [...declared.keys()].sort((a, b) => Number(declared[b]!.searchId === '2') - Number(declared[a]!.searchId === '2'))) {
+    const entry = declared[index]!, { searchId, parameter } = entry;
+    shown = slots[index]!;
     if (searchId === '1') {
       const wanted = parameter.selections ?? 1;
       if (input.dates.length === 0) usage(`it needs --date${wanted > 1 ? `, ${wanted} times: it compares ${wanted} selections` : ''}`);
@@ -379,8 +397,7 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
       native.locationSelection = { locationHid: specific ? list!.hierarchy : '', locationIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]) };
       shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? selection.map(item => item.name || item.id).join(', ') : ALL).join(' | ') });
     } else if (searchId === '3') {
-      const location = native.locationSelection as { locationIdList: (string | number)[][] } | undefined;
-      const within = location ? [...new Set(location.locationIdList.flat().filter(value => value !== ALL))] : [];
+      const within = withinLocations();
       let selections = selectionsOf(entry, '--revenue-center', input.revenueCenters), list: Hierarchy | undefined;
       if (!selections) { list = await options.revenueCenters(within); selections = list.items.length === 1 ? [[list.items[0]!.id]] : usage(`it needs --revenue-center${list.items.length === 0 ? ', and Oracle lists no revenue centres for it' : ''}`); }
       const specific = selections.some(ids => ids[0] !== ALL);
@@ -396,6 +413,15 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
       const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list, '--order-type', 'order types'));
       const label = (selection: Choice[]) => selection.length ? selection.map(item => item.name) : [ALL];
       native.orderTypeSelection = { orderTypeIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]), orderTypeSelectionName: chosen.map(label), orderTypeSelectionText: chosen.map(label) };
+      shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? names([selection]) : ALL).join(' | ') });
+    } else if (searchId === '13') {
+      const within = withinLocations();
+      let selections = selectionsOf(entry, '--order-channel', input.orderChannels), list: Choice[] | undefined;
+      if (!selections) { list = await options.orderChannels(within); selections = list.length === 1 ? [[list[0]!.id]] : usage(`it needs --order-channel${list.length === 0 ? ', and Oracle lists no order channels for it' : ''}`); }
+      if (selections.some(ids => ids[0] !== ALL)) list ??= await options.orderChannels(within);
+      const chosen = selections.map(ids => ids[0] === ALL ? [] : lookUp(ids, list!, '--order-channel', 'order channels'));
+      const label = (selection: Choice[]) => selection.length ? selection.map(item => item.name) : [ALL];
+      native.orderChannelSelection = { orderChannelIdList: chosen.map(selection => selection.length ? selection.map(item => item.value) : [ALL]), orderChannelSelectionName: chosen.map(label), orderChannelSelectionText: chosen.map(label) };
       shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? names([selection]) : ALL).join(' | ') });
     } else if (searchId === '5') {
       // A whole group is sent as "*<group id>"; menu items are sent by their own IDs.
@@ -439,7 +465,7 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
       }
     }
   }
-  return { title: summary.title, body: JSON.stringify(native), components: summary.components, shown, tag };
+  return { title: summary.title, body: JSON.stringify(native), components: summary.components, shown: slots.flat(), tag };
 }
 
 // ---- The catalogue ---------------------------------------------------------------------
