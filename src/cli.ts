@@ -10,6 +10,7 @@ import { registerReports } from './reports.js';
 import { registerSubjects } from './subjects.js';
 import { registerChecks } from './checks.js';
 import { registerApiActivity } from './api-activity.js';
+import { registerApiAccounts } from './api-accounts.js';
 import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -46,6 +47,8 @@ reports run saves a report as a PDF and prints a receipt; a report is not data t
 figures from. reports show says which options a report takes; reports options lists the choices.
 api-activity reads Oracle's log of the calls to the customer's Simphony APIs and the
 stored request and response of a call; it saves nothing but a file named with --out.
+api-accounts reads the accounts integrations use to call those APIs: it lists them,
+shows one with its client ID and what it may reach, and saves nothing. It changes nothing yet.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -138,6 +141,7 @@ stored request and response of a call; it saves nothing but a file named with --
   registerSubjects(root, store, setExit);
   registerChecks(root, store, setExit);
   registerApiActivity(root, store, setExit);
+  registerApiAccounts(root, store, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);

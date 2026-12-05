@@ -21,7 +21,7 @@ try {
   assert.match(help,/reports/);assert.match(help,/subjects/);assert.match(help,/company/);assert.match(help,/auth/);
   assert.match(help,/ra docs <noun>/);
   // The guides must be readable from the installed package, not just from a checkout.
-  for(const noun of ['auth','company','subjects','reports','api-activity']) assert.match(execSync(`"${shim}" docs ${noun}`,{cwd:temp,encoding:'utf8'}),/^# \S/);
+  for(const noun of ['auth','company','subjects','reports','api-activity','api-accounts']) assert.match(execSync(`"${shim}" docs ${noun}`,{cwd:temp,encoding:'utf8'}),/^# \S/);
   // The PDF renderer must find its fonts and its library in the installed package.
   const renderer=path.join(temp,'node_modules','@muneris','ra-cli','dist','report-pdf.js').replace(/\\/g,'/');
   const probe=`import('file:///${renderer}').then(async m=>{const pdf=await m.renderReport({title:'Package check',rows:0,warnings:[],components:[{id:'1',title:'Part',width:12,blocks:[{kind:'message',text:'Rendered from the installed package.',muted:false}]}]},{page:'A4',printedAt:'2026-01-31 08:00',parameters:[],locale:'invariant'});process.stdout.write(Buffer.from(pdf.subarray(0,5)).toString())})`;

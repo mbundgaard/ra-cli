@@ -41,5 +41,14 @@ No version has been released yet.
   exact second; `request` and `response` read what one call sent and got back, as preview
   or, for a long payload, as download, printed or saved with `--out`. All times are UTC.
   Read only, and nothing is saved but the `--out` file.
+- `api-accounts`: the accounts integrations use to call the customer's Simphony APIs
+  (Transaction Services, Business Intelligence, Configuration and Content). `types` says
+  which of the three account types Oracle offers for the company; `list` gives the
+  accounts of one type or of all, each with its status, client ID and active tokens;
+  `show` reads one account by its user ID or name, with its email address and what it
+  may reach, the IDs named from Oracle's own lists; `options` lists what an account of
+  a type can be given: connection values, client scope, permissions, locations with
+  their location reference, levels, Simphony roles and hierarchy units. Reading only:
+  creating, changing, disabling and deleting an account come later. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.
