@@ -41,7 +41,7 @@ and the report catalogue are saved per company for a week (--refresh fetches the
 subjects list --raw gives the metadata verbatim).
 subjects query returns the requested column names, then Oracle's rows unchanged.
 reports run saves a report as a PDF and prints a receipt; a report is not data to read
-figures from.
+figures from. reports show says which options a report takes; reports options lists the choices.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);

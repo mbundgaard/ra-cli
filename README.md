@@ -17,7 +17,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `auth` | ready | Set up a login, check it, renew it | [docs/AUTH.md](docs/AUTH.md) |
 | `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
 | `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
-| `reports` | in-progress | RA portal reports as PDF, for one business date; more parameters to come | [docs/REPORTS.md](docs/REPORTS.md) |
+| `reports` | in-progress | RA portal reports as PDF, with dates, choices and comparisons; day parts and pay periods to come | [docs/REPORTS.md](docs/REPORTS.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
@@ -27,8 +27,8 @@ guide. Changes are recorded per noun in [CHANGELOG.md](CHANGELOG.md).
 
 - Company-aware authentication using Oracle authorization code + PKCE and ID tokens.
 - Local company list/status/select/delete and auth config/status/show/login/refresh/logout/restore.
-- List and search the portal's reports, show what a report takes, and run a report for
-  one business date into a PDF.
+- List and search the portal's reports, show what a report takes and the choices for it,
+  and run a report into a PDF.
 - List and search the iQuery subjects available to the logged-in account, show one
   subject's columns and filters, look up filter IDs, and query a subject with columns,
   aggregates, filters and sort.
@@ -95,27 +95,35 @@ See [authentication](docs/AUTHENTICATION.md) for renewal, expiry and persistence
 ```sh
 node bin/ra.js reports find "daily operations"
 node bin/ra.js reports show 3
+node bin/ra.js reports options 3
 node bin/ra.js reports run 3 --date 2026-01-31
+node bin/ra.js reports run 3 --date 2026-01-01..2026-01-31 --revenue-center 21 --locale da-DK
 ```
 
 A report is one of the portal's predefined reports. `ra` delivers it as a PDF that
 resembles the report in the portal: a contents page, the report's parts laid out as on
-screen, tables with repeated headings, pie and bar charts, wide tables on landscape
-pages. Oracle answers a report with the content of its screen as JSON, which is not data
-to read figures from, so that JSON is never printed. For figures, use subjects.
+screen, tables with repeated headings, pie, bar and scatter charts, wide tables on
+landscape pages, receipts and journal tapes in fixed-width type. Oracle answers a report
+with the content of its screen as JSON, which is not data to read figures from, so that
+JSON is never printed. For figures, use subjects.
 
 - `list` gives the report categories, or the reports in one category; `find` searches
-  names and descriptions. The catalogue is saved per company for a week.
-- `show` gives a report's parts and parameters, and whether it can be run today.
-- `run` runs the report for one business date, with every location, revenue centre,
-  order type, menu item and day part included, and saves the PDF in the current folder
-  or at `--out`. It prints a receipt, not the report. `--locale` and `--page` choose
-  number format and paper size.
+  names and descriptions. Reports the account may not view are marked. The catalogue is
+  saved per company for a week.
+- `show` gives a report's parts, the options it takes and requires, and whether it can
+  be run.
+- `options` lists what Oracle offers for those options: date presets, and the IDs and
+  names of locations, revenue centres, order types and menu item groups.
+- `run` runs the report and saves the PDF in the current folder or at `--out`. It prints
+  a receipt, not the report. `--date` takes a date, a range, a list or a preset, and is
+  repeated for a report that compares. `--location`, `--revenue-center`, `--order-type`,
+  `--major-group`, `--family-group` and `--menu-item` choose by ID; `--set` sets a field
+  of one report. `--locale` and `--page` choose number format and paper size.
 
-Choosing specific locations, date ranges and comparisons is not supported yet; a report
-that needs them is refused before anything is run. The guide is
-[docs/REPORTS.md](docs/REPORTS.md); the design and what has been verified are in
-[docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
+Every form of request was sent to Oracle and checked before it was built, and every
+report the test account may view was run. Day parts and pay periods cannot be chosen yet.
+The guide is [docs/REPORTS.md](docs/REPORTS.md); the design and what has been verified
+are in [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
 
 Other API responses remain exact decoded bytes, including errors. Up to 16 KiB and 500
 lines are delivered inline; larger bodies go to a private file with a small stdout
@@ -166,10 +174,11 @@ Offline tests use synthetic local mocks. Live-verified through this TypeScript C
 2026-12-04 and 2026-12-05, for one MTE2 company: login, one refresh shortly before expiry,
 renewal after the 15-minute ID token had expired, without a new login, the `subjects`
 verbs with every filter class and aggregate (see
-[docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md)), and the `reports` verbs with one
-report run into a PDF (see [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md)). Not yet
-live-verified: other environments, how long a refresh token lives, and reports other
-than Daily Operations. RaCli sends the request and delivers Oracle's answer; the figures
+[docs/SUBJECTS-NOTES.md](docs/SUBJECTS-NOTES.md)), and the `reports` verbs, with every
+report the account may view run into a PDF (see
+[docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md)). Not yet live-verified: other
+environments and companies, how long a refresh token lives, and what the notes list as
+not verified. RaCli sends the request and delivers Oracle's answer; the figures
 are Oracle's and are not checked by the CLI.
 
 See [development](docs/DEVELOPMENT.md) and [live test plan](docs/LIVE-TEST-PLAN.md).

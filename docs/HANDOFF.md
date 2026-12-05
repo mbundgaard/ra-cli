@@ -147,7 +147,10 @@ ra company delete <exact-key>
 ra reports list [--category <name>]
 ra reports find <text>
 ra reports show <report-id> [--raw]
-ra reports run <report-id> --date <yyyy-MM-dd> [--out <file>] [--force] [--page a4|letter] [--locale <tag>]
+ra reports options <report-id> [--menu-items]
+ra reports run <report-id> [--date <selection>]... [--location <ids>]... [--revenue-center <ids>]... [--order-type <ids>]
+               [--major-group <ids> | --family-group <ids> | --menu-item <ids>] [--set <name=value>]...
+               [--out <file>] [--force] [--page a4|letter] [--locale <tag>]
 ra subjects list | find <text> | show <id> | lookup <list> | query <id> ...
 ra docs [noun]
 ```

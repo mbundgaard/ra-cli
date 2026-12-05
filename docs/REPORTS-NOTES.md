@@ -27,6 +27,10 @@ Owner decisions, 2026-12-05:
 - Figures are written invariant (`1,234.56`) by default; `--locale` takes a locale tag.
 - Tests use small invented inputs. Checks by eye use a pulled report kept outside the
   repository; no data is made up for those.
+- The aim is that every parameter and every kind of content of every report can be
+  produced. The owner authorized reading every definition and running every report on the
+  test company to get there (see "The survey of every report"). `ra reports options` was
+  added so that the caller can see the choices.
 
 Everything below marked **(SE)** was established in SimphonyExport, partly from Oracle's
 public portal JavaScript and partly from live runs on its own service account. What RaCli
@@ -36,8 +40,8 @@ itself has verified is listed under "Verified through RaCli".
 
 | Module | What it does |
 | --- | --- |
-| `src/reports.ts` | The four verbs. Loads the catalogue (saved a week per company), reads a definition, runs the parts one after another without retries, writes the PDF, prints a receipt. |
-| `src/report-params.ts` | What a report takes, and the request body. Supports one explicit business date and "all" for search IDs 2 to 6. Everything else is refused with the reason before anything is run. |
+| `src/reports.ts` | The five verbs. Loads the catalogue (saved a week per company), reads a definition, reads Oracle's lists of choices when a run needs them, runs the parts one after another without retries, writes the PDF, prints a receipt. |
+| `src/report-params.ts` | What a report takes, and the request body. Every form it builds has been sent to Oracle and seen to work; see "What was verified, form by form". What has not is refused with the reason before anything is run. IDs are checked against Oracle's lists, because Oracle answers an unknown ID as if nothing were chosen. |
 | `src/report-model.ts` | The reader: Oracle's answers to a plain description of the document (`ReportDoc`), every value already display text. Knows nothing about PDF. |
 | `src/report-pdf.ts`, `src/report-charts.ts` | The renderer: draws a `ReportDoc` with pdfmake. Knows nothing about Oracle. Loaded only by `reports run`, because pdfmake is slow to import. |
 
@@ -48,10 +52,16 @@ and messages, and could be replaced without touching the reader.
 Oracle's JSON is never printed. `reports show --raw` prints a definition verbatim, for
 development; a definition is metadata, not report content.
 
+The reader takes the report's title and its list of parts from `report-params.ts`, not
+the raw definition, so the two modules agree on which parts exist, which are blocked and
+how wide each is.
+
 Runtime dependencies added for this: `pdfmake` and `fontkit`, both pinned to an exact
 version, and four weights of Roboto (SIL Open Font License 1.1) in `assets/fonts` with
 the licence text. pdfmake's network access is switched off and its file access limited to
-the font folder.
+the font folder. Fixed-width text uses Courier, one of the fonts every PDF reader has
+built in, so no font file is shipped for it; it is not embedded and covers Western
+European letters only.
 
 ## The portal's report API
 
@@ -114,9 +124,96 @@ The same company, through the real commands:
   embedded fonts. The pages were looked at next to the experiment's pages. Run a second
   time with `--locale da-DK` and `--force`.
 
-Not verified: any report other than Daily Operations (report 3), any report with order
-type or menu item parameters through RaCli, Letter on a live run (rendered from the
-pulled answers only), a failing part against the real Oracle.
+### The survey of every report, 2026-12-05
+
+On the owner's instruction, every report in the catalogue of the same company was read
+and, where the account may view it, run. Definitions, answers and PDFs are customer data
+and were kept outside the repository; only counts are recorded here.
+
+**The catalogue.** 395 reports in 19 categories. Each item carries `isBlocked` and
+`invalidPermissions`; 118 are blocked for this account (inventory, card activity,
+customer activity, forecast, table requests, payment processing). `isAsIsReport` is "1"
+for 235 and matches `isLegacy` in the definition.
+
+**Definitions.** All 395 were read (`GET reports/{id}`).
+
+- 160 are modern and 235 legacy (`isLegacy`). A legacy report has one part and no
+  `layout`. Both kinds are run with `generate` and answer with the same JSON; the
+  `generateLegacy` path in the page code answered 406 and is not needed.
+- 109 have a part with `isBlocked: "1"`, `blockedReason` and `invalidPermissions`. 9
+  (payment processing) have no parts at all. Together these are the catalogue's 118.
+- 3 have `supplements`: further parts with a layout and no title. They are run like
+  parts. The portal shows them below the report.
+- Parameter kinds declared: business dates 343, locations 337, revenue centres 231,
+  report-specific 87, day parts 69, order types 59, menu items 30, pay period 1. No
+  report declares events (8 to 10) or order channels (13). 41 declare none.
+
+**Runs.** Of the 277 reports the account may view, 1 needs a pay period and is refused.
+The other 276 were run through `ra reports run`, each once with one business date and
+once more over a wider range:
+
+- 275 produced a PDF: 828 pages in all for the wider range, about 30 seconds of
+  rendering in total, the slowest report under a second.
+- 1 was rejected by Oracle with "User does not have permission to view
+  reportComponentId" although nothing marks it blocked. The run stops and prints
+  Oracle's answer, as designed.
+- 174 had content. 101 had none for this company in either range (labour, cash
+  management, common currency, fiscal reports of other countries and others), so their
+  content has not been seen.
+- 4 answered "Database Query Error" (QE019) in a part. Two of them needed a
+  report-specific field set and then worked; the receipt now says so. Two are Oracle's
+  own failures for this company.
+- No answer made the reader or the renderer fail, and no style name or content type is
+  left unrecognised.
+
+### What was verified, form by form
+
+Each line was sent to Oracle directly and judged by the answer, then run again through
+the real command. "Adds up" means the figure of a tile was compared with the sum of the
+same tile for the single days or single choices; figures were compared by the test
+script and never printed.
+
+| Form | Result |
+| --- | --- |
+| One date | Different dates give different answers. Oracle's echo of the parameters is the report's default, not what was sent; never show it. |
+| Range `start*end` | Adds up to the days in between. |
+| Several values in one selection | Add up. A date and a range may be mixed. Dates joined by commas in one string do not work. |
+| A preset (`selectionValueTypes` 3, its name in `selectionSystemTypes`) | Oracle resolves the name itself and ignores `selectionValues`. Five presets gave the same answer as the range `filters/myreports` lists for them. An unknown name gives QE019. |
+| `selectionLabels` | Printed by comparison reports as column headings. `selectionDisplay` appeared nowhere. Leaving the label, type and display arrays empty gives HTTP 500. |
+| A comparison of dates | Two or three selections, as many as `defaultParams` has. Columns follow the order given. Fewer selections give QE019. A preset and explicit dates can be mixed. |
+| A location by ID | Sent as a number with the hierarchy ID from `locOrgHierarchy`; works with an empty hierarchy too. **An unknown ID is answered as "all".** |
+| A comparison of locations | Two ID lists. Only one location exists, so only "same against same" could be run. |
+| Revenue centres by ID | The four revenue centres add up to the total; two together work; names and hierarchy ID do not matter to the answer. |
+| A comparison of revenue centres | Swapping the two selections swaps the answer. |
+| Order types by ID | One of 33 has all the data, the others none: consistent. |
+| Menu items by group | A group is sent as `*<id>` with `menuitemFilterType` `majorGroupID` or `familyGroupID` and `hierarchyValue` `-1` or `-2`. All groups together equal "all". A bare group ID gives no data. |
+| Menu items by ID | `menuitemFilterType` and `hierarchyValue` empty. The items of a group equal the group; two halves add up to "all". |
+| Report-specific fields | `customizedParamSelection` is the declared `postData` with values filled in. Several choices are one string with commas; an array is rejected. Leaving the object empty equals the defaults. A required text field left empty gives QE019. |
+| A report with one choice only (`paramSelectionType` 1) on dates | A range or a list gives QE019; one date works. |
+| `maximumSelection` on dates | The page compares it with the days between first and last, so 7 allows 8 days. Oracle itself does not enforce it. |
+| A part the account may not view | HTTP 500 "User does not have permission". Such parts are skipped. |
+
+The option calls, as RaCli uses them:
+
+| Call | Returns |
+| --- | --- |
+| `GET reports/filters/myreports/{id}` | `businessDateFilter` (22 presets with `start`, `end`, `title`, dates as `MM/dd/yyyy`), `orderTypeFilter` (`id`, `title`) when the report takes order types, `dayPartFilter`. |
+| `GET reports/locOrgHierarchy/{id}` | Hierarchies with `rawData` of `id`, `locationName`. POST is refused here. |
+| `POST reports/rvcHierarchy/{id}` with `{"locationIdList":[...]}` | Hierarchies; the one whose items have an `id` is the flat list. |
+| `GET reports/majorGroups/{id}`, `familyGroups`, `menuItems` | `items` of `id`, `label`; paged, and `limit` and `offset` are required. |
+| `GET reports/payperiod/{id}?locationId=` | `payPeriodFilter`, empty for this company. |
+
+Not verified, and why:
+
+- **Day parts by ID.** The company has only "All Day"; sending its value gave no data,
+  and the report's own rows show other numbers. Not understood, so not offered.
+- **Pay period.** The list is empty for this company.
+- **Order channels and events.** No report declares them.
+- **Menu item hierarchy** (`categoryGroupID`). The company has none.
+- **More than one location**, and a revenue centre hierarchy other than the flat one.
+- **A limit on how many locations may be chosen.** Only blocked reports declare one.
+- The content of the 101 reports without data, and the 118 the account may not view.
+- Other companies and other environments.
 
 ### Catalogue items (SE)
 
@@ -157,21 +254,21 @@ A report declares its parameters in `searchParams`. Each has a `searchId` that s
 kind it is, and each kind has its own object in the request body. From Oracle's page code
 (`getFilterObj`):
 
-| `searchId` | Parameter | Object in the request body | Status |
+| `searchId` | Parameter | Object in the request body | In RaCli |
 | --- | --- | --- | --- |
-| 1 | Business dates | `businessDateSelection` | (SE) one explicit date: live |
-| 2 | Locations | `locationSelection` | (SE) all: live |
-| 3 | Revenue centres | `rvcSelection` | (SE) all: live |
-| 4 | Order types | `orderTypeSelection` | (SE) all: live |
-| 5 | Menu items | `menuItemSelection` | (SE) all: live |
-| 6 | Day parts | `dayPartSelection` | (SE) all: live |
-| 7 | Pay period | `payPeriodSelection` | not explored |
-| 8 | Event | `eventSelection` | not explored |
-| 9 | Event type | `eventTypeSelection` | not explored |
-| 10 | Event sub-type | `eventSubTypeSelection` | not explored |
-| 11 | Report-specific ("customized") | `customizedParamSelection` | not explored; seen on Discounts (30) |
+| 1 | Business dates | `businessDateSelection` | `--date`: dates, ranges, lists, presets, comparisons |
+| 2 | Locations | `locationSelection` | `--location`, comparisons |
+| 3 | Revenue centres | `rvcSelection` | `--revenue-center`, comparisons |
+| 4 | Order types | `orderTypeSelection` | `--order-type` |
+| 5 | Menu items | `menuItemSelection` | `--major-group`, `--family-group`, `--menu-item`, comparisons |
+| 6 | Day parts | `dayPartSelection` | always "all"; a report that demands a choice is refused |
+| 7 | Pay period | `payPeriodSelection` | refused (one report) |
+| 8 | Event | `eventSelection` | no report declares it |
+| 9 | Event type | `eventTypeSelection` | no report declares it |
+| 10 | Event sub-type | `eventSubTypeSelection` | no report declares it |
+| 11 | Report-specific ("customized") | `customizedParamSelection` | `--set name=value` |
 | 12 | Not identified | | appears in the page code |
-| 13 | Order channels | `orderChannelSelection` | not explored |
+| 13 | Order channels | `orderChannelSelection` | no report declares it; refused as unknown |
 
 The page always adds an empty `userPrefsAdvancedSelection`. Drill-down reports (journal,
 receipt, check detail) take `additionalParams` such as `busdate`, `locid` and
@@ -202,20 +299,41 @@ One explicit business date and "all" for the rest:
 }
 ```
 
-Only the objects for the parameters the report declares are sent. Notes:
+Only the objects for the parameters the report declares are sent. The other forms, each
+verified as listed under "What was verified, form by form":
 
-- `selectionValueTypes: [2]` is the explicit-calendar choice. `selectionDisplay` is the
-  date as the page shows it; SimphonyExport sends US format `MM/dd/yyyy`.
-- The page code treats a value containing `*` as a range, `start*end`. Ranges, the 22
-  date presets that `filters/myreports` lists, and comparisons (two selections) are not
-  explored.
-- `locationHid` is a location hierarchy ID. Empty with "all" was accepted. A specific
-  hierarchy comes from `locOrgHierarchy`: a top-level array of
-  `{ reportingHierarchyId, type, rawData: [ { id, locationName, ... } ] }`; type 1
-  hierarchies are skipped.
-- **Choosing specific locations, revenue centres, order types, menu items or day parts
-  is not worked out.** The IDs must be sent together with their names and texts, taken
-  from the option calls. SimphonyExport recognises the request and refuses it.
+```json
+{
+  "businessDateSelection": {
+    "selectionLabels": ["2026-01-01 - 2026-01-31", "2025-12-01 - 2025-12-31"],
+    "selectionSystemTypes": ["Selection1", "LastMonth"],
+    "selectionValueTypes": [2, 3],
+    "selectionDisplay": ["01/01/2026 - 01/31/2026", "12/01/2025 - 12/31/2025"],
+    "selectionValues": [["2026-01-01*2026-01-31"], ["2025-12-01*2025-12-31"]]
+  },
+  "locationSelection": { "locationHid": 6, "locationIdList": [[11, 12]] },
+  "rvcSelection": { "revCenterHid": "-1", "revCenterIdList": [["21"], ["22", "23"]],
+                    "revCenterSelectionName": [["Bar"], ["Café", "Terrace"]],
+                    "revCenterSelectionText": [["Bar"], ["Café", "Terrace"]] },
+  "menuItemSelection": { "hierarchyValue": "-1", "menuItemIdList": [["*31"]],
+                         "menuItemSelectionName": [["Food"]], "menuItemSelectionText": [["Food"]],
+                         "menuitemFilterType": "majorGroupID" },
+  "customizedParamSelection": { "groupby": "date", "tender": "71,72" }
+}
+```
+
+- One inner list per selection. A report that compares has two or three; every other
+  report has one.
+- `selectionValueTypes` 2 is the calendar and 3 a preset. For a preset Oracle uses the
+  name in `selectionSystemTypes`; RaCli still fills in the dates it read from
+  `filters/myreports`, so that the label says what was covered.
+- `selectionLabels` is printed by comparison reports as column headings, so RaCli writes
+  the dates there, in the chosen locale. `selectionDisplay` is written as the page does,
+  month/day/year.
+- A location's ID is a number and comes with its hierarchy ID. A revenue centre's ID is
+  text and comes with its name twice.
+- A whole major or family group is `*<id>`; menu items are their own IDs with an empty
+  filter type.
 
 ### What a parameter declaration can restrict (SE, from the page code)
 
@@ -229,17 +347,24 @@ Only the objects for the parameters the report declares are sent. Notes:
 SimphonyExport refuses a report whose declarations it cannot honour with "one date, all
 the rest", rather than guess.
 
+### How the page's rules are applied
+
+- `isPreSelect: "true"` or a `maximumSelection` above zero on locations, revenue centres
+  or menu items means the page makes the user choose. RaCli requires the option, and
+  chooses for the caller when Oracle lists exactly one, as the page does.
+- `paramSelectionType: 1` means one choice per selection.
+- `isRequired: "1"` on the report-specific parameter means every field without a default
+  must be set.
+- `disableSysParam` only matters when the page opens a report from another report. It is
+  ignored; the one such report the account may view runs normally.
+
 ### To do on this track
 
-Done: the commands, one business date and "all" for search IDs 2 to 6, and refusal of
-everything else.
-
-1. Read every definition through RaCli and tabulate which parameter kinds, restrictions
-   and defaults occur, to see how many of the 395 reports can be run today and what to
-   support next. Metadata only; no report is run.
-2. Read the option calls for a few reports to see what choices look like.
-3. Work out specific choices (locations and revenue centres first), date ranges and
-   presets, comparisons and the report-specific kind, from the page code and then live.
+1. Day parts by ID, on a company that has several.
+2. Pay period, on a company that has pay periods.
+3. A company with several locations: comparisons of locations, revenue centres within
+   chosen locations, a limit on how many may be chosen.
+4. Order channels and events, if a report that declares them turns up.
 
 ## Rendering
 
@@ -252,24 +377,60 @@ To be studied in detail when this track starts. What is already known (SE):
 T = { name, type, typeProperty, layout, data }
 ```
 
-`searchParams` echoes the chosen parameters as display text. `topicReport` can be empty
-when there is no data.
+`searchParams` is meant to echo the chosen parameters. It echoes the report's defaults
+instead, whatever was sent, so it is never shown. A part without data answers
+`{ reportMsg, code }` with no `topicReport`: code QE020 is "no information for the
+selected range", QE019 is "Database Query Error".
 
-| `type` | `typeProperty` | What it is |
-| --- | --- | --- |
-| 1 | `primary` | Tile: a few label and value lines |
-| 5 | `titleLink` | Titled list of label and value rows |
-| 3 | `table` | Table with `tableHeader` |
-| 3 | `grid` | Grid whose rows carry their own header cells |
-| 2 | `pie` | Pie chart: series with one item each |
-| 6 | `bar` | Bar chart: series, `groupData`, `yAxisTitle` |
+What occurs, counted over the 275 reports of the survey:
 
-Rows are `{ attr, children? }`. `attr` holds the cells `col-0`, `col-1`, ... as text that
-Oracle has already formatted, plus `formatting` (per cell: `dataType`, `alignment`,
-`decimalPlaces`, `indentLevel`, `suppressZeros`) and `classes` (per cell: `header_0`,
-`header_1`, `header_2`, `header_bare`, `gridheader1`, `grid_header_generic`, `indent_2`,
-`indent_3`, `indent_6`, `empty_cell_col`). Children nest up to four levels. Tables go
-up to 13 columns. Scatter charts and charts with several values per series also occur.
+| `type` | `typeProperty` | What it is | How it is shown |
+| --- | --- | --- | --- |
+| 1 | `primary` | Tile: a few label and value lines | large label and value lines |
+| 3 | `table` | Rows under `tableHeader`, nested by `children` | table with a repeating header |
+| 3 | `grid` | Rows that carry their own heading cells | table; a first row of headings becomes the header |
+| 4 | `dynamicTitle` | A title made of cells, such as a name and two dates | a heading; it names the part when the part has no title; "blank" means none |
+| 5 | `titleLink` | A link to another report | left out |
+| 2 | `pie` | Series with one item each; may carry `extraItem` | pie with a legend of value, share and the extra figure |
+| 2, 6 | `bar` | Series and `groupData`; may carry `yAxisRefObjValue` | a bar per series or per group, or bars side by side; a dashed reference line |
+| 7 | `bar` | As 6, with `dualY`, `assignedToY2`, `stackValue` | as 6; a table of values when `dualY` is on |
+| 9 | `combo` | Series with a `type` each (all were bars) | as 6 |
+| 8 | `scatter` | Items are `{x, y}`; `dataTypeXAxisFormat`, `dataTypeYAxisFormat` | points on two value axes |
+
+A topic may carry a `title` of its own. `smartCellValue` lists other measures a column
+could show on screen; the answer already holds the default, so it is ignored.
+`drilldown` on a row names the report behind a figure; it is ignored too.
+
+Rows are `{ attr, children? }`. `attr` holds the cells `col-0`, `col-1`, ... as raw
+values, plus `formatting` per cell (`dataType`, `alignment`, `decimalPlaces`,
+`indentLevel`, `suppressZeros`, `suppressFormatting`), `classes` per cell, and
+`rowType` (`oj-fbgbu-delimeter` on an empty separator row). Children nest up to four
+levels; tables go up to 14 columns; the longest table seen had 1,428 rows.
+
+Data types seen: `text`, `currency`, `integer`, `percent` (a fraction), `numeric`,
+`date`, `date-time` and `time` (as `2026-01-31 00:00:00.0`), `minute-second` (minutes),
+`hour-min-sec` (hours), `period-start` and `period-hour` (quarter hours numbered from
+1). A chart may name a type for its series or group names (`dataTypeSeriesFormat`,
+`dataTypeGroupFormat`).
+
+Style names seen, and what the reader makes of them:
+
+| Names | Meaning |
+| --- | --- |
+| `gridheader1`, `gridheader2`, `grid_header_generic`, `col_header_1`, `col_header_2` | column heading |
+| `header_0`, `header_1`, `header_bare`, `grid_total`, `body_7_bold`, `body_8_bold` | strong |
+| `header_2`, `header_3` | medium |
+| `indent_1` to `indent_9` | indent |
+| `aboveavg`, `oj-fbgbu-conditional-high` | marked high |
+| `belowavg`, `oj-fbgbu-conditional-low` | marked low |
+| `body_7_italic`, `body_8_italic`, `italics` | italic |
+| `hidden_cell` | the cell is not shown |
+| `empty_col` | a padding column; it is dropped when empty everywhere |
+| `empty_cell_col` | running text, a report note |
+| `monospace_7` | fixed-width text: a receipt |
+| `empty_cell`, `body_7`, `body_8`, `body_7_alt` | nothing |
+
+A name outside this table is ignored with a warning in the receipt.
 
 ### What the PDF should be
 
@@ -296,9 +457,16 @@ page, then the parts on the 12-column grid.
   total line (Oracle marks the label and leaves the figure plain). The whole row is set
   strong instead of shading part of it.
 - A chart carries its data type, so the renderer can format the value axis like the
-  cells, in the chosen locale.
-- Several series over several groups, and scatter charts, become a table of their
-  values, with a warning in the receipt. A second value axis is not detected separately.
+  cells, in the chosen locale. A count axis never steps by less than one.
+- Whether a chart is a pie is decided by `typeProperty`: Oracle sends bars under type 2.
+- Bars side by side are drawn for up to 12 series and 160 bars. Beyond that, and for a
+  second value axis, the values become a table with a warning in the receipt.
+- A cell of fixed-width text becomes lines kept exactly as they are. A table of one
+  column without a header whose cells end in a line break is a journal tape; Oracle sends
+  a tape as four such tables that continue each other, and they are joined into one run.
+- A part without a title and without content is an empty slot on screen and is left out.
+- An answer with a message and no content is shown as that message. Codes other than
+  QE020 are reported in the receipt as errors.
 - A report over 20,000 table rows is refused: pdfmake holds the whole document in
   memory, about 24 KB per row.
 
@@ -309,8 +477,13 @@ page, then the parts on the 12-column grid.
 - A row of parts that is kept whole moves to the next page and can leave much of a page
   blank. Row heights are estimates, because pdfmake only knows heights after layout.
 - A pie with one slice is a plain disc.
+- A scatter chart whose points share one value on an axis draws them on the edge.
+- A journal tape runs in as many columns as fit the page. The number of lines per column
+  is an estimate, kept low so that a set of columns never breaks across pages.
 - A table too wide for a landscape page at 6 pt is squeezed, and words and figures break.
   Splitting a table's columns over pages is not done.
+- Fixed-width text is Courier, which is not embedded: a letter outside Western European
+  is not printed.
 - A character Roboto lacks (Chinese, Arabic, Thai) is not printed; there is no fallback
   font.
 - The PDF is version 1.3 and untagged; PDF/A and accessibility tagging were not tried.

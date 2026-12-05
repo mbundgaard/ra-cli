@@ -20,12 +20,14 @@ No version has been released yet.
 - `docs`: `ra docs` lists the nouns, whether each is ready, and its guide; `ra docs <noun>`
   prints the guide shipped with the installed version.
 - `reports`: the portal's predefined reports, delivered as a PDF that resembles the
-  report in the portal. `list` and `find` locate a report, `show` gives its parts and
-  parameters and whether it can be run, and `run` runs it for one business date and
-  saves the PDF. Every location, revenue centre, order type, menu item and day part is
-  included; choosing specific ones, date ranges and comparisons are not supported yet,
-  and a report that needs them is refused before anything is run. The earlier raw
-  commands (`filters`, and `run` with a section and a parameter file) are removed. In
-  progress.
+  report in the portal. `list` and `find` locate a report and mark those the account may
+  not view; `show` gives a report's parts and the options it takes; `options` lists the
+  choices Oracle offers for them; `run` runs the report and saves the PDF. `--date` takes
+  a date, a range, a list or one of Oracle's presets, and is repeated for a report that
+  compares. Locations, revenue centres, order types and menu items can be chosen by ID,
+  and a report's own fields are set with `--set`. Tables, tiles, pie, bar and scatter
+  charts, receipts and journal tapes are drawn. Day parts and pay periods cannot be chosen
+  yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
+  file) are removed. In progress.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto
   font files (SIL Open Font License 1.1) in the package.

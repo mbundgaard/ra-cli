@@ -18,8 +18,9 @@ called merely to validate code; get explicit account, location/date and operatio
 - Reports (owner, 2026-12-04/05): a report's result is a PDF that resembles the portal's
   report, made with pdfmake. Oracle's report JSON is report content, not data: never print
   it or hand it to the agent. The reader (report-model.ts) and the renderer (report-pdf.ts)
-  must not know about each other's side. Parameters are supported only where seen to work;
-  anything else is refused with the reason, never guessed. docs/REPORTS-NOTES.md holds the
+  must not know about each other's side. A form of request is built only after it has been sent
+  to Oracle and judged by the answer; anything else is refused with the reason, never guessed.
+  IDs are checked against Oracle's lists, because Oracle answers an unknown ID as "all". docs/REPORTS-NOTES.md holds the
   design and evidence (SimphonyExport is a read-only reference; no code or runtime
   dependency from it). Running a report is a live data call: get explicit scope. A pulled
   report and any PDF made from it are customer data and stay outside the repository; tests

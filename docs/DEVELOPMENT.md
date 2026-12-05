@@ -69,9 +69,11 @@ against Oracle and the guide matches what was seen.
   revenue centres lookup lists: one file each per company under `subjects/` in the state
   directory, used for a week. They hold Oracle's response, never the curated view, so a
   change to the curation rules needs no cache handling.
-- reports.ts: the four reports verbs (list, find, show, run): catalogue, curated
+- reports.ts: the five reports verbs (list, find, show, options, run): catalogue, curated
   definition, and running a report part by part into a PDF.
-- report-params.ts: what a report takes and the request body that runs it.
+- report-params.ts: what a report takes, Oracle's lists of choices, and the request body
+  that runs it. A new form of request goes in only after it has been sent to Oracle and
+  judged by the answer; REPORTS-NOTES.md records each.
 - report-model.ts: the reader, from Oracle's report answers to a plain description of
   the document. Knows nothing about PDF.
 - report-pdf.ts, report-charts.ts: the renderer, from that description to a PDF with
