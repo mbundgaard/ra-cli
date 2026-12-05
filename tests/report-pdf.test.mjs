@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderReport } from '../dist/report-pdf.js';
+import { renderReport, splitWideTables } from '../dist/report-pdf.js';
 import { groupedBarSvg, scatterSvg, barSvg, pieSvg } from '../dist/report-charts.js';
 
 // A document description with every kind of content. Everything is invented.
@@ -47,6 +47,24 @@ test('long content runs over pages: a table, and a journal tape in columns', asy
   assert.ok(pages >= 5 && pages <= 9, String(pages));
   const empty = doc(); empty.components = [{ id: '0', title: '', width: 12, blocks: [{ kind: 'message', text: 'No information is available for the selected range', muted: true }] }];
   assert.equal(pagesOf(await latin(empty)), 2);
+});
+
+test('a table too wide for any page is cut into pieces that each repeat the first column', async () => {
+  const wide = { title: 'Synthetic Report', rows: 0, warnings: [], components: [
+    { id: '1', title: 'Synthetic Narrow', width: 6, blocks: [table(4, 2)] },
+    { id: '2', title: 'Synthetic Wide', width: 12, blocks: [{ kind: 'heading', text: 'Synthetic Heading' }, table(40, 3), { kind: 'message', text: 'A synthetic note.', muted: false }] }] };
+  const cut = splitWideTables(wide, 760);
+  assert.deepEqual(cut.components.map(part => part.title).filter(title => !title.includes('(')), ['Synthetic Narrow', 'Synthetic Wide', 'Synthetic Wide']); // the heading before, the note after
+  const pieces = cut.components.filter(part => /^Synthetic Wide \(columns? \d+(–\d+)? of 40\)$/.test(part.title));
+  assert.ok(pieces.length >= 2 && pieces.length <= 8, String(pieces.length));
+  for (const piece of pieces) { assert.equal(piece.blocks[0].header[0].text, 'Synthetic Name'); assert.equal(piece.blocks[0].rows.length, 3); assert.equal(piece.blocks[0].rows[1].cells.length, piece.blocks[0].columns); }
+  // Every other column appears once, in order.
+  assert.deepEqual(pieces.flatMap(piece => piece.blocks[0].header.slice(1).map(cell => cell.text)), Array.from({ length: 39 }, (_, index) => `Synthetic Figure ${index + 1}`));
+  const narrow = { ...wide, components: [wide.components[0]] };
+  assert.equal(splitWideTables(narrow, 760), narrow); // nothing to cut: the same document
+  // The pieces are laid out on landscape pages.
+  const text = await latin(wide);
+  assert.ok([...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].some(match => Number(match[1]) > Number(match[2])));
 });
 
 test('charts are drawn as text and shapes, with axis figures in the chosen locale', () => {

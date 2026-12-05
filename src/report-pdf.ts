@@ -168,6 +168,46 @@ function fitTable(block: TableBlock, room: number): Fit {
   return fallback ?? fitAt(block, sizes[sizes.length - 1]!, room, true)!;
 }
 
+const tooWide = (block: Block, room: number): block is TableBlock => block.kind === 'table' && block.look !== 'tile' && block.columns > 2 && fitAt(block, TABLE_SIZES[TABLE_SIZES.length - 1]!, room) === undefined;
+/**
+ * A table too wide for a landscape page even at the smallest type is cut into several
+ * tables that do fit. Each repeats the first column, which names the row, and carries as
+ * many of the other columns as fit without squeezing. `room` is the width of a full row
+ * on a landscape page. Every other part of the report is left as it is.
+ */
+const landscapeOnly = new WeakSet<Component>(); // the pieces of a cut table: sized for a landscape page
+export function splitWideTables(doc: ReportDoc, room: number): ReportDoc {
+  prepare();
+  if (!doc.components.some(component => component.blocks.some(block => tooWide(block, room)))) return doc;
+  const size = PORTRAIT_SMALLEST, components: Component[] = [];
+  for (const component of doc.components) {
+    let pending: Block[] = [];
+    const flush = (): void => { if (pending.length) components.push({ ...component, blocks: pending }); pending = []; };
+    for (const block of component.blocks) {
+      if (!tooWide(block, room)) { pending.push(block); continue; }
+      flush();
+      const shape = shapeOf(block);
+      // What a column needs to be read with ease: figures whole, text up to a comfortable line.
+      const need = (index: number): number => { const column = shape[index]!, least = widest(column.least, size); return Math.max(least, column.numeric ? least : Math.min(widest(column.whole, size), TEXT_COMFORT * size)) + 0.5 + 2 * CELL_PAD; };
+      const first = Math.min(need(0), room / 3), sets: number[][] = [[]];
+      let used = first;
+      for (let index = 1; index < block.columns; index++) {
+        const width = need(index), current = sets[sets.length - 1]!;
+        if (current.length > 0 && used + width > room) { sets.push([index]); used = first + width; } else { current.push(index); used += width; }
+      }
+      for (const set of sets) {
+        const columns = [0, ...set], range = set.length > 1 ? `columns ${set[0]! + 1}–${set[set.length - 1]! + 1}` : `column ${set[0]! + 1}`;
+        const piece: Component = { id: component.id, width: 12, title: `${component.title || doc.title} (${range} of ${block.columns})`, blocks: [{ kind: 'table', look: block.look, columns: columns.length,
+          ...(block.header ? { header: columns.map(index => block.header![index]!) } : {}), rows: block.rows.map(row => ({ depth: row.depth, cells: columns.map(index => row.cells[index]!) })) }] };
+        landscapeOnly.add(piece);
+        components.push(piece);
+      }
+    }
+    flush();
+  }
+  return { ...doc, components };
+}
+
 function blockFits(block: Block, room: number, smallest: number): boolean {
   if (block.kind === 'table') return block.look === 'tile' ? room >= 60 : fitAt(block, smallest, room) !== undefined;
   if (block.kind === 'chart') return block.chart === 'pie' ? room >= 80 : room >= 50 + block.points.length * 9;
@@ -204,7 +244,7 @@ function arrange(doc: ReportDoc, portrait: number, landscape: number, pageHeight
   const lines: Line[] = [], smallest = TABLE_SIZES[TABLE_SIZES.length - 1]!;
   const place = (items: Placed[]): void => {
     if (items.length === 0) return;
-    const upright = items.every(item => fits(item, portrait, PORTRAIT_SMALLEST)), inner = upright ? portrait : landscape;
+    const upright = items.every(item => !landscapeOnly.has(item.component) && fits(item, portrait, PORTRAIT_SMALLEST)), inner = upright ? portrait : landscape;
     const height = 30 + Math.max(...items.map(item => item.component.blocks.reduce((sum, block) => sum + blockHeight(block, roomOf(item.span, inner)), 0)));
     lines.push({ items, landscape: !upright, height });
   };
@@ -403,6 +443,7 @@ export async function renderReport(doc: ReportDoc, options: RenderOptions): Prom
     return { inner, top, body: height - top - BOTTOM };
   };
   const upright = geometry(false), wide = geometry(true);
+  doc = splitWideTables(doc, roomOf(12, wide.inner));
   const lines = arrange(doc, upright.inner, wide.inner, upright.body);
 
   const sections: Node[] = [{
