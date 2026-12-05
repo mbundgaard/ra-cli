@@ -26,6 +26,12 @@ after `ra`, the verb the second. `src/docs.ts` holds the one list of nouns, with
 noun's status and guide. `ra docs`, the help shown for `ra` without arguments, the README
 table and the changelog all follow that list.
 
+One noun reads noun, type, verb: `ra api-accounts <type> <verb>` (owner decision,
+2026-12-05). The type (`bi`, `sts`, `cc`) is a command of its own with its own help, and
+offers only the verbs that exist for that type of account; `ra api-accounts types` is
+the one verb directly under the noun. Tests that walk the command tree must go one level
+deeper there.
+
 | Status | Meaning |
 | --- | --- |
 | `ready` | Verified against a live system, covered by offline tests, and its guide describes what it does today. |
@@ -97,13 +103,13 @@ against Oracle and the guide matches what was seen.
   requests under enterprise/v1/apiactivity only; the page's column preference and debug
   routes are not built. See API-ACTIVITY.md for use and API-ACTIVITY-NOTES.md for the
   evidence behind every request form.
-- api-accounts.ts: the four api-accounts verbs (types, list, show, options). GET requests
-  under enterprise/v1 in the families apiaccounts, biapiaccounts and cncapiaccounts only;
-  `read()` builds every one of them and refuses anything else. The page's writes (all
-  POST) are not built. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
+- api-accounts.ts: the noun, its three type commands (bi, sts, cc) and the reading verbs
+  (types, and list, show, options under each type). GET requests under enterprise/v1 in
+  the families apiaccounts, biapiaccounts and cncapiaccounts only; `read()` builds every
+  one of them and refuses anything else. See API-ACCOUNTS.md for use and API-ACCOUNTS-NOTES.md for the
   evidence behind every request form and for what the writes will need.
-- api-account-writes.ts: the api-accounts verbs that change something (create, update,
-  send-details, reset-password). write() builds a POST to the three watched addresses of
+- api-account-writes.ts: the api-accounts verbs that change something: create, update and
+  send-details under bi, reset-password under every type. write() builds a POST to the three watched addresses of
   the BI family only, forgotPassword() the one request to the login service. Nothing is
   sent without --confirm, and nothing is ever sent twice.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame

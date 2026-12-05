@@ -59,8 +59,13 @@ test('the help with no arguments, and each noun\'s help, names the guide', async
   assert.match((await s.run(['subjects', 'query', '--help'])).stdout, /ra docs subjects/);
   // No help text points an agent at a file path it may not have.
   for (const args of [[], ['subjects', '--help'], ['subjects', 'query', '--help'], ['docs', '--help'], ['api-activity', '--help'], ['api-activity', 'list', '--help'], ['api-activity', 'response', '--help'],
-    ['api-accounts', '--help'], ['api-accounts', 'types', '--help'], ['api-accounts', 'list', '--help'], ['api-accounts', 'show', '--help'], ['api-accounts', 'options', '--help'],
-    ['api-accounts', 'create', '--help'], ['api-accounts', 'update', '--help'], ['api-accounts', 'send-details', '--help'], ['api-accounts', 'reset-password', '--help']]) assert.doesNotMatch((await s.run(args)).stdout, /docs\/[A-Z-]+\.md/);
+    ['api-accounts', '--help'], ['api-accounts', 'types', '--help'],
+    ...['bi', 'sts', 'cc'].flatMap(type => [[type], ...(type === 'bi' ? ['list', 'show', 'options', 'create', 'update', 'send-details', 'reset-password'] : ['list', 'show', 'options', 'reset-password']).map(verb => [type, verb])]).map(path => ['api-accounts', ...path, '--help'])]) {
+    const help = (await s.run(args)).stdout;
+    assert.match(help, /^Usage: ra /, args.join(' ')); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/);
+  }
+  // api-accounts reads noun, type, verb: each type's help names the guide too.
+  for (const type of ['bi', 'sts', 'cc']) assert.match((await s.run(['api-accounts', type, '--help'])).stdout, /\nGuide: ra docs api-accounts\n/, type);
 });
 
 test('every query in the subjects guide is accepted by the query parser', async t => {

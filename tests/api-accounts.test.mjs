@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { setup, tokens } from './helpers.mjs';
 import { guideFile } from '../dist/docs.js';
-import { TYPES, accountStatus, accountType, biAccess, cncAccess, dataAccess, findAccount, readAccount, readAccounts, readClientScope, readConnection, readFeatures, readPermissions, readPlaces, readRoles, readUnits, stsAccess } from '../dist/api-accounts.js';
+import { TYPES, accountStatus, biAccess, cncAccess, dataAccess, findAccount, readAccount, readAccounts, readClientScope, readConnection, readFeatures, readPermissions, readPlaces, readRoles, readUnits, stsAccess } from '../dist/api-accounts.js';
 
 const BASE = '/test-enterprise/enterprise/v1/';
 const [STS, BI, CNC] = TYPES;
@@ -77,13 +77,11 @@ async function server(t, overrides = {}) {
 const data = result => JSON.parse(result.stdout).data;
 const COMPANY = 'test-enterprise@127.0.0.1';
 
-test('the three types, their families and flags, and how --type is read', () => {
-  assert.deepEqual(TYPES.map(type => [type.type, type.family, type.flag, type.list, type.detail('x')]), [
-    ['STS', 'apiaccounts', 'simphonyEnabled', 'apiaccounts?type=STS', 'apiaccounts/x?type=STS'],
-    ['BI', 'biapiaccounts', 'biApiEnabled', 'biapiaccounts?type=BI', 'biapiaccounts/x?type=BI'],
-    ['CNC', 'cncapiaccounts', 'cncapiEnabled', 'cncapiaccounts', 'cncapiaccounts/x']]);
-  assert.equal(accountType(' bi '), BI); assert.equal(accountType('CNC'), CNC); assert.equal(accountType(undefined, false), undefined);
-  for (const bad of [undefined, '', 'CT', 'STS,BI', 'all']) assert.throws(() => accountType(bad), { exitCode: 6 }, String(bad));
+test('the three types, the word for each on the command line, their families and flags', () => {
+  assert.deepEqual(TYPES.map(type => [type.word, type.type, type.family, type.flag, type.list, type.detail('x')]), [
+    ['sts', 'STS', 'apiaccounts', 'simphonyEnabled', 'apiaccounts?type=STS', 'apiaccounts/x?type=STS'],
+    ['bi', 'BI', 'biapiaccounts', 'biApiEnabled', 'biapiaccounts?type=BI', 'biapiaccounts/x?type=BI'],
+    ['cc', 'CNC', 'cncapiaccounts', 'cncapiEnabled', 'cncapiaccounts', 'cncapiaccounts/x']]);
   assert.deepEqual(readFeatures(flags('biApiEnabled'), BI), { enabled: true, unknown: [] });
   assert.deepEqual(readFeatures(flags('biApiEnabled'), STS), { enabled: false, unknown: [] });
   assert.deepEqual(readFeatures({ ...flags('simphonyEnabled'), ctapiEnabled: true, other: 'x' }, STS), { enabled: true, unknown: ['ctapiEnabled'] });
@@ -113,9 +111,9 @@ test('an account is found by its user ID or its whole name, and nothing else', (
   assert.equal(findAccount(accounts, 'Synthetic_Kiosk', STS).userId, id(2)); assert.equal(findAccount(accounts, 'SYNTHETIC_KIOSK', STS).userId, id(4)); // the exact spelling wins
   assert.throws(() => findAccount(accounts, 'synthetic_kiosk', STS), error => error.exitCode === 6 && /2 STS accounts are named/.test(error.message) && error.hint.includes(`${id(2)}, ${id(4)}`));
   assert.throws(() => findAccount(accounts, 'Synthetic_TWIN', STS), error => error.exitCode === 6 && /3 STS accounts are named/.test(error.message));
-  assert.throws(() => findAccount(accounts, 'till', STS), error => error.exitCode === 6 && /No STS account has the name or userId "till"; nothing more was read/.test(error.message) && /1 of the 7 STS accounts have it in their name: Synthetic_Till\. Give the whole name\. An account belongs to one type; the others are BI and CNC\./.test(error.hint));
+  assert.throws(() => findAccount(accounts, 'till', STS), error => error.exitCode === 6 && /No STS account has the name or userId "till"; nothing more was read/.test(error.message) && /1 of the 7 STS accounts have it in their name: Synthetic_Till\. Give the whole name\. An account belongs to one type; the others are listed by ra api-accounts bi list and ra api-accounts cc list\./.test(error.hint));
   assert.throws(() => findAccount(accounts, 'synthetic', STS), error => /7 of the 7 STS accounts have it in their name, among them: /.test(error.hint) && error.hint.split(', ').length === 6);
-  assert.throws(() => findAccount(accounts, 'nobody', STS), error => /Oracle lists 7 STS accounts: ra api-accounts list --type STS\./.test(error.hint));
+  assert.throws(() => findAccount(accounts, 'nobody', STS), error => /Oracle lists 7 STS accounts: ra api-accounts sts list\./.test(error.hint));
 });
 
 test('Oracle\'s lists of choices are read strictly', () => {
@@ -159,12 +157,12 @@ test('types asks each family, and a family that refuses is shown as not offered'
   const result = await s.run(['api-accounts', 'types']);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(data(result), { company: COMPANY, count: 3, types: [
-    { type: 'STS', api: 'Simphony Transaction Services', flag: 'simphonyEnabled', enabled: true }, { type: 'BI', api: 'Business Intelligence API', flag: 'biApiEnabled', enabled: false },
-    { type: 'CNC', api: 'Configuration and Content API', flag: 'cncapiEnabled', enabled: false, http: 403 }],
+    { type: 'STS', command: 'ra api-accounts sts', api: 'Simphony Transaction Services', flag: 'simphonyEnabled', enabled: true }, { type: 'BI', command: 'ra api-accounts bi', api: 'Business Intelligence API', flag: 'biApiEnabled', enabled: false },
+    { type: 'CNC', command: 'ra api-accounts cc', api: 'Configuration and Content API', flag: 'cncapiEnabled', enabled: false, http: 403 }],
   notes: ['Oracle answered HTTP 403 when asked whether the company has CNC accounts; the type is shown as not offered. The login may lack the right to see it.', 'Oracle reports ctapiEnabled as true. This version knows no account type for it.'] });
   assert.doesNotMatch(result.stdout, /FORBIDDEN/); // the refused answer is not mixed into the output
-  assert.ok(result.stdout.split('\n').includes('      { "type": "STS", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },'));
-  assert.match(result.stderr, /\[ra api-accounts types STS features\] HTTP 200\n\[ra api-accounts types BI features\] HTTP 200\n\[ra api-accounts types CNC features\] HTTP 403\n$/);
+  assert.ok(result.stdout.split('\n').includes('      { "type": "STS", "command": "ra api-accounts sts", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },'));
+  assert.match(result.stderr, /\[ra api-accounts types sts features\] HTTP 200\n\[ra api-accounts types bi features\] HTTP 200\n\[ra api-accounts types cc features\] HTTP 403\n$/);
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'biapiaccounts/getAvailableFeatures', 'cncapiaccounts/getAvailableFeatures']);
   const dry = data(await s.run(['api-accounts', 'types', '--dry-run']));
   assert.equal(dry.networkSent, false); assert.deepEqual(dry.requests.map(request => `${request.method} ${request.url}`), TYPES.map(type => `GET ${s.url}${BASE}${type.family}/getAvailableFeatures`));
@@ -177,77 +175,71 @@ test('a login Oracle no longer accepts, or an answer that cannot be read, stops 
   const refused = await s.run(['api-accounts', 'types']);
   assert.equal(refused.code, 9); assert.equal(refused.stdout, ''); assert.match(refused.stderr, /no longer accepts the saved login.*ra auth login/); assert.equal(s.sent.length, 1);
   answer = send => send({ simphonyEnabled: 'SYNTHETIC-PRIVATE' });
-  const odd = await s.run(['api-accounts', 'list']);
+  const odd = await s.run(['api-accounts', 'sts', 'list']);
   assert.equal(odd.code, 11); assert.equal(odd.stdout, ''); assert.match(odd.stderr, /unexpected shape; contents withheld/); assert.doesNotMatch(odd.stderr, /SYNTHETIC-PRIVATE/);
 });
 
 test('list reads one type after asking whether the company has it', async t => {
   const s = await server(t, { 'biapiaccounts/getAvailableFeatures': send => send(flags()) });
-  const sts = await s.run(['api-accounts', 'list', '--type', 'sts']);
+  const sts = await s.run(['api-accounts', 'sts', 'list']);
   assert.equal(sts.code, 0, sts.stderr);
   assert.deepEqual(Object.keys(data(sts)), ['company', 'type', 'count', 'accounts']); assert.equal(data(sts).type, 'STS'); assert.equal(data(sts).count, 3);
   assert.deepEqual(data(sts).accounts.map(account => [account.username, account.status]), [['Synthetic_Till', 'active'], ['Synthetic_Kiosk', 'inactive'], ['Synthetic_Broken', 'failed']]);
   assert.ok(sts.stdout.split('\n').includes(`      { "userId": "${id(2)}", "username": "Synthetic_Kiosk", "type": "STS", "status": "inactive", "isUserDisabled": true, "creationStatus": true, "activeTokens": 0, "clientId": "c3ludGhldGljLWNsaWVudC0y", "clientScope": "CLOUD" },`));
   assert.doesNotMatch(sts.stdout, /authZRole/);
-  assert.match(sts.stderr, /\[ra api-accounts list features\] HTTP 200\n\[ra api-accounts list\] HTTP 200\n$/);
+  assert.match(sts.stderr, /\[ra api-accounts sts list features\] HTTP 200\n\[ra api-accounts sts list\] HTTP 200\n$/);
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts?type=STS']);
   // A type the company does not have is refused before its list is asked for.
-  const bi = await s.run(['api-accounts', 'list', '--type', 'BI', '--quiet']);
+  const bi = await s.run(['api-accounts', 'bi', 'list', '--quiet']);
   assert.equal(bi.code, 6); assert.equal(bi.stdout, ''); assert.match(bi.stderr, /^\{"ok":false.*Oracle does not offer BI accounts \(Business Intelligence API\) for this company: biApiEnabled is false; nothing else was read.*ra api-accounts types/);
   assert.deepEqual(s.sent.splice(0), ['biapiaccounts/getAvailableFeatures']);
-  for (const bad of [['--type', 'CT'], ['--type', ''], ['--timeout', '0'], ['extra']]) { const result = await s.run(['api-accounts', 'list', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
-  const dry = data(await s.run(['api-accounts', 'list', '--type', 'CNC', '--dry-run']));
+  for (const bad of [['sts', 'list', '--timeout', '0'], ['sts', 'list', 'extra'], ['list'], ['BI', 'list'], ['cnc', 'list'], ['bi'], ['bi', 'list', '--type', 'BI'], ['sts', 'create']]) { const result = await s.run(['api-accounts', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
+  const dry = data(await s.run(['api-accounts', 'cc', 'list', '--dry-run']));
   assert.deepEqual(dry.requests.map(request => request.url.slice(s.url.length + BASE.length)), ['cncapiaccounts/getAvailableFeatures', 'cncapiaccounts']);
   assert.equal(s.sent.length, 0);
 });
 
-test('list without a type reads every type Oracle offers, and names the others', async t => {
+test('a list Oracle refuses or that cannot be read ends the command, and there is no list across types', async t => {
   let cnc = send => send(cncRows);
-  const s = await server(t, { 'biapiaccounts/getAvailableFeatures': send => send(flags()), cncapiaccounts: send => cnc(send) });
-  const all = await s.run(['api-accounts', 'list']);
-  assert.equal(all.code, 0, all.stderr);
-  const { accounts, ...head } = data(all);
-  assert.deepEqual(head, { company: COMPANY, types: ['STS', 'CNC'], notOffered: ['BI'], count: 4 });
-  assert.deepEqual(accounts.map(account => account.type), ['STS', 'STS', 'STS', 'CNC']); assert.equal(accounts[3].isClientDisabled, false);
-  assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'biapiaccounts/getAvailableFeatures', 'cncapiaccounts/getAvailableFeatures', 'apiaccounts?type=STS', 'cncapiaccounts']);
-  assert.match(all.stderr, /\[ra api-accounts list STS\] HTTP 200\n\[ra api-accounts list CNC\] HTTP 200\n$/);
-  // A list Oracle refuses ends the command: no half list is printed.
+  const s = await server(t, { cncapiaccounts: send => cnc(send) });
+  const ok = data(await s.run(['api-accounts', 'cc', 'list']));
+  assert.equal(ok.type, 'CNC'); assert.equal(ok.count, 1); assert.equal(ok.accounts[0].isClientDisabled, false);
   cnc = send => send('{"status":500,"code":"UNEXPECTED_SERVER_ERROR","message":"connProfile.not.found"}', 500);
-  const failed = await s.run(['api-accounts', 'list']);
+  const failed = await s.run(['api-accounts', 'cc', 'list']);
   assert.equal(failed.code, 11); assert.equal(failed.stdout, '{"status":500,"code":"UNEXPECTED_SERVER_ERROR","message":"connProfile.not.found"}');
-  assert.match(failed.stderr, /did not deliver the list of CNC accounts; its answer is printed unchanged\. Nothing else was sent\./);
+  assert.match(failed.stderr, /\[ra api-accounts cc list\] HTTP 500\n\[ra api-accounts cc list\] Oracle did not deliver the list of CNC accounts; its answer is printed unchanged\. Nothing else was sent\./);
   cnc = send => send([{ ...cncRows[0], userId: null, password: 'SYNTHETIC-PRIVATE' }]);
-  const odd = await s.run(['api-accounts', 'list']);
+  const odd = await s.run(['api-accounts', 'cc', 'list']);
   assert.equal(odd.code, 11); assert.equal(odd.stdout, ''); assert.doesNotMatch(odd.stderr, /SYNTHETIC-PRIVATE/);
   s.sent.splice(0);
-  const dry = data(await s.run(['api-accounts', 'list', '--dry-run']));
-  assert.equal(dry.requests.length, 6); assert.match(dry.requests[5].note, /sent only when Oracle offers the type/); assert.equal(s.sent.length, 0);
+  const across = await s.run(['api-accounts', 'list']);
+  assert.equal(across.code, 6); assert.equal(across.stdout, ''); assert.equal(s.sent.length, 0);
 });
 
 test('show finds the account in the list, reads it, and names what it may reach', async t => {
   const s = await server(t);
-  const sts = await s.run(['api-accounts', 'show', 'synthetic_till', '--type', 'STS']);
+  const sts = await s.run(['api-accounts', 'sts', 'show', 'synthetic_till']);
   assert.equal(sts.code, 0, sts.stderr);
   assert.deepEqual(data(sts), { company: COMPANY, type: 'STS',
     account: { userId: id(1), username: 'Synthetic_Till', type: 'STS', status: 'active', isUserDisabled: false, creationStatus: true, activeTokens: 3, lastSignIn: '2026-01-31T08:30:22', email: 'synthetic_till@example.invalid', clientId: 'c3ludGhldGljLWNsaWVudC0x',
       clientName: 'SYN_Synthetic_Till', orgShortName: 'SYN', authenticationServer: 'https://auth.example.invalid', redirectURLs: [], clientScope: 'BOTH', isOrgAccessAllowed: false, locationIdList: [70001, 70099] },
     access: { locationScope: 'selected', locations: [{ id: '70001', locationName: 'Synthetic Harbour', locRef: '101', parentId: '7001', parentLabel: 'Synthetic North' }, { id: '70099', listed: false }] } });
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts?type=STS', `apiaccounts/${id(1)}?type=STS`, 'apiaccounts/getAllLocationsAndHierarchies?type=locations']);
-  assert.match(sts.stderr, /\[ra api-accounts show features\] HTTP 200\n\[ra api-accounts show list\] HTTP 200\n\[ra api-accounts show account\] HTTP 200\n\[ra api-accounts show locations\] HTTP 200\n$/);
+  assert.match(sts.stderr, /\[ra api-accounts sts show features\] HTTP 200\n\[ra api-accounts sts show list\] HTTP 200\n\[ra api-accounts sts show account\] HTTP 200\n\[ra api-accounts sts show locations\] HTTP 200\n$/);
   // An account that may reach every location needs no list of locations.
-  const every = data(await s.run(['api-accounts', 'show', id(2), '--type', 'STS', '--quiet']));
+  const every = data(await s.run(['api-accounts', 'sts', 'show', id(2), '--quiet']));
   assert.deepEqual(every.access, { locationScope: 'all' }); assert.equal(every.account.status, 'inactive'); assert.ok(!('lastSignIn' in every.account));
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts?type=STS', `apiaccounts/${id(2)}?type=STS`]);
 
-  const level = data(await s.run(['api-accounts', 'show', 'Synthetic_Warehouse', '--type', 'BI']));
+  const level = data(await s.run(['api-accounts', 'bi', 'show', 'Synthetic_Warehouse']));
   assert.equal(level.account.islocationLevel, true); assert.equal(level.account.orgLevelId, 7001); assert.deepEqual(level.account.locationRefList, ['NORTH']); assert.equal(level.account.applicationServer, 'https://bi.example.invalid');
   assert.deepEqual(level.access.level, { id: '7001', locationName: 'Synthetic North', locRef: 'NORTH', numTotalLocations: 2 }); assert.equal(level.access.dataAccess, 'totalsAndDefinitions'); assert.equal(level.access.permissions.length, 3);
   assert.deepEqual(s.sent.splice(0), ['biapiaccounts/getAvailableFeatures', 'biapiaccounts?type=BI', `biapiaccounts/${id(11)}?type=BI`, 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy', 'biapiaccounts/clientScope?type=BI']);
-  const some = data(await s.run(['api-accounts', 'show', id(12), '--type', 'bi']));
+  const some = data(await s.run(['api-accounts', 'bi', 'show', id(12)]));
   assert.equal(some.access.locationScope, 'locations'); assert.deepEqual(some.access.locations.map(location => location.locRef), ['101']); assert.equal(some.access.dataAccess, 'definitionsOnly'); assert.deepEqual(some.account.redirectURLs, ['https://example.invalid/callback']);
   s.sent.splice(0);
 
-  const cnc = data(await s.run(['api-accounts', 'show', 'Synthetic_Menus', '--type', 'CNC']));
+  const cnc = data(await s.run(['api-accounts', 'cc', 'show', 'Synthetic_Menus']));
   assert.deepEqual(cnc.account.roles, [{ objectNum: 20, hierUnitId: 9002 }]); assert.equal(cnc.account.isClientDisabled, false); assert.equal(cnc.account.lastSignIn, '2026-01-29T10:00:00');
   assert.deepEqual(cnc.access, { roles: [{ objectNum: 20, role: 'Synthetic Editor', hierUnitId: 9002, hierType: 'Location', unit: 'Synthetic Harbour' }] });
   assert.deepEqual(s.sent.splice(0), ['cncapiaccounts/getAvailableFeatures', 'cncapiaccounts', `cncapiaccounts/${id(21)}`, 'cncapiaccounts/getCnCRoles', 'cncapiaccounts/getAllLocationsAndHierarchies']);
@@ -256,55 +248,55 @@ test('show finds the account in the list, reads it, and names what it may reach'
 test('show refuses what it cannot find, and passes on what Oracle refuses', async t => {
   let detail = send => send({ status: 500, code: 'UNEXPECTED_SERVER_ERROR' }, 500);
   const s = await server(t, { [`apiaccounts/${id(3)}?type=STS`]: send => detail(send) });
-  const part = await s.run(['api-accounts', 'show', 'Till', '--type', 'STS']);
+  const part = await s.run(['api-accounts', 'sts', 'show', 'Till']);
   assert.equal(part.code, 6); assert.equal(part.stdout, ''); assert.match(part.stderr, /No STS account has the name or userId \\"Till\\"; nothing more was read.*1 of the 3 STS accounts have it in their name: Synthetic_Till/);
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts?type=STS']);
   // An account of another type is not found under this one.
-  assert.equal((await s.run(['api-accounts', 'show', 'Synthetic_Menus', '--type', 'BI'])).code, 6); s.sent.splice(0);
-  for (const bad of [['Synthetic_Till'], ['Synthetic_Till', '--type', 'ALL'], [' ', '--type', 'STS'], ['x'.repeat(101), '--type', 'STS'], ['--type', 'STS']]) { const result = await s.run(['api-accounts', 'show', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
+  assert.equal((await s.run(['api-accounts', 'bi', 'show', 'Synthetic_Menus'])).code, 6); s.sent.splice(0);
+  for (const bad of [['sts', 'show'], ['sts', 'show', ' '], ['sts', 'show', 'x'.repeat(101)], ['sts', 'show', 'Synthetic_Till', '--type', 'STS'], ['show', 'Synthetic_Till']]) { const result = await s.run(['api-accounts', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
   assert.equal(s.sent.length, 0);
-  const refused = await s.run(['api-accounts', 'show', 'Synthetic_Broken', '--type', 'STS']);
+  const refused = await s.run(['api-accounts', 'sts', 'show', 'Synthetic_Broken']);
   assert.equal(refused.code, 11); assert.equal(refused.stdout, '{"status":500,"code":"UNEXPECTED_SERVER_ERROR"}'); assert.match(refused.stderr, /did not deliver the account; its answer is printed unchanged/);
   detail = send => send({ ...details[id(1)] }); // another account than the one asked for
-  const other = await s.run(['api-accounts', 'show', 'Synthetic_Broken', '--type', 'STS']);
+  const other = await s.run(['api-accounts', 'sts', 'show', 'Synthetic_Broken']);
   assert.equal(other.code, 11); assert.equal(other.stdout, ''); assert.match(other.stderr, /unexpected shape; contents withheld/);
   detail = () => {}; // Oracle does not answer in time
   s.sent.splice(0);
-  const late = await s.run(['api-accounts', 'show', 'Synthetic_Broken', '--type', 'STS', '--timeout', '1']);
+  const late = await s.run(['api-accounts', 'sts', 'show', 'Synthetic_Broken', '--timeout', '1']);
   assert.equal(late.code, 10); assert.equal(late.stdout, ''); assert.match(late.stderr, /did not deliver the account; no retry was made.*raise --timeout/);
   assert.equal(s.sent.filter(route => route.includes(id(3))).length, 1); // nothing was sent twice
   s.sent.splice(0);
-  const dry = data(await s.run(['api-accounts', 'show', 'anyone', '--type', 'BI', '--dry-run']));
+  const dry = data(await s.run(['api-accounts', 'bi', 'show', 'anyone', '--dry-run']));
   assert.deepEqual(dry.requests.map(request => request.url.slice(s.url.length + BASE.length)), ['biapiaccounts/getAvailableFeatures', 'biapiaccounts?type=BI', 'biapiaccounts/{userId}?type=BI', 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy', 'biapiaccounts/clientScope?type=BI']);
   assert.match(dry.note, /looked up in Oracle's list on a real run/); assert.equal(s.sent.length, 0);
 });
 
 test('options lists what Oracle offers for a type, with its IDs', async t => {
   const s = await server(t);
-  const sts = await s.run(['api-accounts', 'options', '--type', 'STS']);
+  const sts = await s.run(['api-accounts', 'sts', 'options']);
   assert.equal(sts.code, 0, sts.stderr);
   assert.deepEqual(data(sts), { company: COMPANY, type: 'STS', api: 'Simphony Transaction Services', connection: { enterpriseShortName: 'SYN', authenticationServer: 'https://auth.example.invalid', applicationServer: '' }, clientScope: ['BOTH', 'LOCAL', 'CLOUD'],
     locations: { count: 2, items: [{ id: '70001', locationName: 'Synthetic Harbour', locRef: '101', parentId: '7001', parentLabel: 'Synthetic North' }, { id: '70002', locationName: 'Synthetic Station', locRef: 'ST-2', parentId: '7001', parentLabel: 'Synthetic North' }] } });
   assert.ok(sts.stdout.split('\n').includes('        { "id": "70002", "locationName": "Synthetic Station", "locRef": "ST-2", "parentId": "7001", "parentLabel": "Synthetic North" }'));
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts/getConnectionValues', 'apiaccounts/clientScope?type=STS', 'apiaccounts/getAllLocationsAndHierarchies?type=locations']);
-  assert.match(sts.stderr, /\[ra api-accounts options connection\] HTTP 200\n\[ra api-accounts options scope\] HTTP 200\n\[ra api-accounts options locations\] HTTP 200\n$/);
+  assert.match(sts.stderr, /\[ra api-accounts sts options connection\] HTTP 200\n\[ra api-accounts sts options scope\] HTTP 200\n\[ra api-accounts sts options locations\] HTTP 200\n$/);
 
-  const bi = data(await s.run(['api-accounts', 'options', '--type', 'BI', '--name', ' HARB ']));
+  const bi = data(await s.run(['api-accounts', 'bi', 'options', '--name', ' HARB ']));
   assert.equal(bi.name, 'HARB'); assert.deepEqual(bi.permissions.groups.map(group => group.id), ['7000', '7001']); assert.equal(bi.permissions.count, 4); // --name leaves the permissions alone
   assert.deepEqual(bi.levels, { count: 0, items: [] }); assert.deepEqual(bi.locations.items.map(location => location.id), ['70001']);
-  assert.equal(data(await s.run(['api-accounts', 'options', '--type', 'BI'])).levels.items[0].numTotalLocations, 2);
+  assert.equal(data(await s.run(['api-accounts', 'bi', 'options'])).levels.items[0].numTotalLocations, 2);
   s.sent.splice(0);
 
-  const cnc = data(await s.run(['api-accounts', 'options', '--type', 'CNC']));
+  const cnc = data(await s.run(['api-accounts', 'cc', 'options']));
   assert.deepEqual(cnc.roles, { count: 2, items: [{ objectNum: 10, name: 'Synthetic Reader' }, { objectNum: 20, name: 'Synthetic Editor' }] });
   assert.deepEqual(cnc.units.items.map(unit => [unit.hierUnitId, unit.hierType]), [[9000, 'Enterprise'], [9002, 'Location'], [9001, 'Zone']]); assert.equal(cnc.units.count, 3); assert.equal(cnc.units.revenueCenters, 1); assert.match(cnc.units.note, /--revenue-centers/);
   assert.deepEqual(s.sent.splice(0), ['cncapiaccounts/getAvailableFeatures', 'cncapiaccounts/getConnectionValues', 'cncapiaccounts/getCnCRoles', 'cncapiaccounts/getAllLocationsAndHierarchies']);
-  const centers = data(await s.run(['api-accounts', 'options', '--type', 'CNC', '--revenue-centers', '--name', 'bar']));
+  const centers = data(await s.run(['api-accounts', 'cc', 'options', '--revenue-centers', '--name', 'bar']));
   assert.deepEqual(centers.units, { count: 1, items: [{ hierUnitId: 9101, hierType: 'RVC', name: 'Synthetic Bar', hierUnitObjNum: 1, parentHierUnitIds: [9002] }], revenueCenters: 1 });
   s.sent.splice(0);
 
-  for (const bad of [[], ['--type', 'x'], ['--type', 'STS', '--name', ' '], ['--type', 'BI', '--revenue-centers']]) { const result = await s.run(['api-accounts', 'options', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
-  const dry = data(await s.run(['api-accounts', 'options', '--type', 'cnc', '--dry-run']));
+  for (const bad of [['options'], ['sts', 'options', '--name', ' '], ['bi', 'options', '--revenue-centers'], ['sts', 'options', '--revenue-centers'], ['bi', 'options', '--type', 'BI']]) { const result = await s.run(['api-accounts', ...bad]); assert.equal(result.code, 6, bad.join(' ')); assert.equal(result.stdout, ''); }
+  const dry = data(await s.run(['api-accounts', 'cc', 'options', '--dry-run']));
   assert.deepEqual(dry.requests.map(request => request.note), ['whether Oracle offers CNC accounts for the company', 'the connection values', 'the Simphony roles', 'the hierarchy']);
   assert.equal(s.sent.length, 0);
 });
@@ -312,11 +304,11 @@ test('options lists what Oracle offers for a type, with its IDs', async t => {
 test('an option list Oracle refuses or that cannot be read is never dressed up as options', async t => {
   let scope = send => send({ status: 500, code: 'UNEXPECTED_SERVER_ERROR', message: 'connProfile.not.found' }, 500);
   const s = await server(t, { 'apiaccounts/clientScope?type=STS': send => scope(send) });
-  const refused = await s.run(['api-accounts', 'options', '--type', 'STS']);
+  const refused = await s.run(['api-accounts', 'sts', 'options']);
   assert.equal(refused.code, 11); assert.equal(refused.stdout, '{"status":500,"code":"UNEXPECTED_SERVER_ERROR","message":"connProfile.not.found"}'); assert.match(refused.stderr, /did not deliver the client scope values/);
   assert.deepEqual(s.sent.splice(0), ['apiaccounts/getAvailableFeatures', 'apiaccounts/getConnectionValues', 'apiaccounts/clientScope?type=STS']); // the locations were not asked for
   scope = send => send({ string: [{ secret: 'SYNTHETIC-PRIVATE' }] });
-  const odd = await s.run(['api-accounts', 'options', '--type', 'STS']);
+  const odd = await s.run(['api-accounts', 'sts', 'options']);
   assert.equal(odd.code, 11); assert.equal(odd.stdout, ''); assert.doesNotMatch(odd.stderr, /SYNTHETIC-PRIVATE/);
 });
 
@@ -330,9 +322,9 @@ test('every command in the api-accounts guide is accepted, and none of them need
     assert.equal(result.code, 0, `${command}\n${result.stderr}`);
   }
   // The guide names the same types as the code, and says that nothing can be changed yet.
-  for (const type of TYPES) assert.ok(guide.includes(`| \`${type.type}\` | ${type.api} |`), type.type);
+  for (const type of TYPES) assert.ok(guide.includes(`| \`${type.word}\` | \`${type.type}\` | ${type.api} |`), type.type);
   assert.match(guide, /What is not possible yet/);
-  const help = (await s.run(['api-accounts', 'show', '--help'])).stdout;
-  assert.match(help, /Required\. The account's type: STS, BI, CNC/); assert.match(help, /No password or secret is shown/);
+  const help = (await s.run(['api-accounts', 'sts', 'show', '--help'])).stdout;
+  assert.match(help, /ra api-accounts sts show Synthetic_Account/); assert.match(help, /No password or secret is shown/); assert.doesNotMatch(help, /--type/);
   assert.equal(s.sent.length, 0);
 });

@@ -28,6 +28,39 @@ section below):
 - `options` gives what a later `create` and `update` will need.
 - Nothing is saved or cached. Nothing customer-specific in the code.
 
+## The command form
+
+Owner decision, 2026-12-05, after stage 2: the account type is a word after the noun,
+not an option. The noun reads noun, type, verb, where every other noun reads noun, verb:
+
+| Command | Oracle's type | Verbs |
+| --- | --- | --- |
+| `ra api-accounts bi` | `BI` | list, show, options, create, update, send-details, reset-password |
+| `ra api-accounts sts` | `STS` | list, show, options, reset-password |
+| `ra api-accounts cc` | `CNC` | list, show, options, reset-password |
+| `ra api-accounts types` | | which of the three Oracle offers |
+
+- `--type` is gone, with no alias: nobody had used the commands. The output keeps
+  Oracle's value in `type`, so a `cc` account says `CNC`; `types` gives each type's
+  `command` beside it.
+- The type words are lower case only, as verbs are. `BI` or `cnc` is an unknown
+  command (exit code 6, as for any unknown verb). The help shows only the three.
+- A verb that has not been watched for a type is not offered under it. There is no
+  verb that exists only to refuse: `ra api-accounts sts create` is an unknown command.
+  `watchedType()`, which refused the other types in stage 2, is gone.
+- There is no list across the types any more. `types` says which exist; `list` is per
+  type. In stage 1, `list` without `--type` read the three flags and every list
+  offered: six requests, one of them up to half a minute long per type.
+- Every type has its own help (`ra api-accounts bi --help`) that says what can be done
+  with that kind of account and names the guide. `typeCommands()` gives the write
+  module the type commands to add its verbs to.
+- What any command sends is unchanged. `ra api-accounts types` was run once in this form
+  against the stage 1 company: three GET requests, all answered 200, all three types
+  enabled. It is the first run of `types` as a command.
+
+The live runs recorded below, in "What was verified live" and "Reads in stage 2", were
+made with the form of their time (`--type`); they are described as they were run.
+
 ## How RaCli does it
 
 `src/api-accounts.ts` holds the four verbs. `read()` is the one place a request is
@@ -43,19 +76,19 @@ send the command's own requests. One request at a time, no retries.
 
 | Request | Sent by |
 | --- | --- |
-| `GET apiaccounts/getAvailableFeatures`, `GET biapiaccounts/getAvailableFeatures`, `GET cncapiaccounts/getAvailableFeatures` | `types` and `list` without `--type`: all three. Every other command: the one of its type, first. |
+| `GET apiaccounts/getAvailableFeatures`, `GET biapiaccounts/getAvailableFeatures`, `GET cncapiaccounts/getAvailableFeatures` | `types`: all three. Every other command: the one of its type, first. |
 | `GET apiaccounts?type=STS`, `GET biapiaccounts?type=BI`, `GET cncapiaccounts` | `list`; `show`, to find the account |
 | `GET apiaccounts/{userId}?type=STS`, `GET biapiaccounts/{userId}?type=BI`, `GET cncapiaccounts/{userId}` | `show` |
 | `GET {family}/getConnectionValues` | `options` |
-| `GET apiaccounts/clientScope?type=STS` | `options --type STS` |
-| `GET biapiaccounts/clientScope?type=BI` | `options --type BI`; `show --type BI` |
-| `GET apiaccounts/getAllLocationsAndHierarchies?type=locations` | `options --type STS`; `show --type STS` when the account is limited to selected locations |
-| `GET biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy` | `options --type BI`; `show --type BI` |
-| `GET cncapiaccounts/getCnCRoles`, `GET cncapiaccounts/getAllLocationsAndHierarchies` | `options --type CNC`; `show --type CNC` |
+| `GET apiaccounts/clientScope?type=STS` | `sts options` |
+| `GET biapiaccounts/clientScope?type=BI` | `bi options`; `bi show`; `bi update` and `bi create`, to check the IDs |
+| `GET apiaccounts/getAllLocationsAndHierarchies?type=locations` | `sts options`; `sts show` when the account is limited to selected locations |
+| `GET biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy` | `bi options`; `bi show`; `bi update` and `bi create`, to check the IDs |
+| `GET cncapiaccounts/getCnCRoles`, `GET cncapiaccounts/getAllLocationsAndHierarchies` | `cc options`; `cc show` |
 
 Reading goes through `readJson` in `execute.ts`, so an answer that is not 2xx is printed
 unchanged and gives exit code 11 (9 for 401), and the module adds a line on stderr
-saying what was being read. `types`, and `list` without `--type`, read the three feature
+saying what was being read. `types` reads the three feature
 answers with `printRefusal` false (new in `readBody` and `readJson`): a family that
 refuses is then reported as not offered, with its status, and the command's output stays
 one JSON document. A 401 still ends the command with exit code 9.
@@ -310,7 +343,7 @@ entry per location with `id`, `locationName` and `locRef` together: 183 entries,
 distinct IDs, 183 distinct names, 183 distinct references, none blank. 181 of the
 references are all digits (168 of three digits) and two are not. The BI family's lists
 hold the same 183 with the same ID, name and reference, and five locations more.
-`ra api-accounts options --type STS` prints the list; `--name` narrows it.
+`ra api-accounts sts options` prints the list; `--name` narrows it.
 
 **But that `id` is not the location ID the other nouns take.** Compared, offline, with
 the saved copy of the `subjects` locations lookup list for the same company (183 rows
@@ -343,7 +376,7 @@ Two more things were seen and not built on:
 Whether every `locationName` in the `stsg2` log of `api-activity` is a `locRef` of this
 list was not compared: it would need requests outside the account families. The forms
 agree (mostly three digits). The `api-activity` guide said RaCli cannot translate a
-location reference; since stage 2 it points to `ra api-accounts options` for it, with
+location reference; since stage 2 it points to `ra api-accounts sts options` for it, with
 this caveat under "What is not known".
 
 ## Secrets
@@ -413,8 +446,9 @@ Stage 2:
 
 ## Not verified
 
-- `types` as a command; `list --type STS` and `list --type BI` as commands (their
-  requests were sent by `list` and by `show`).
+- `sts list` and `bi list` as commands (their requests were sent
+  by the stage 1 `list` across types and by `show`). None of the present command form
+  has been run against Oracle but `types`; the requests are the same.
 - Any refusal against Oracle: a type the company does not have, an unknown or
   ambiguous account. Offline tests only.
 - `options --name` and `options --revenue-centers`: they filter what was read.
@@ -424,7 +458,7 @@ Stage 2:
 - A failed account (`creationStatus` false): none existed.
 - An STS or BI account limited to more than one location; a BI account with
   definitions permissions only; an account with a redirect URL.
-- `show --type BI` on an account limited to a location, and `show --type STS` on one
+- `bi show` on an account limited to a location, and `sts show` on one
   with access to all locations, as commands. Both accounts were read by the scratch
   script and their answers run through the built parsers offline.
 - An unknown user ID on `biapiaccounts` and `cncapiaccounts`; a user ID of another
@@ -636,20 +670,24 @@ Both refuse a disabled or a failed account.
 - `send-details` and `reset-password` without `--confirm` against Oracle.
 - What `forgotPassword` answers for a name Oracle does not know (RaCli only sends a name
   it has just read), and for an `STS` or `CNC` account.
-- Whether the login service takes `forgotPassword` from RaCli's transport as it did from
-  the login page (it has no cookies; the browser sent the login page's state cookies).
+- Whether the login service takes `forgotPassword` from RaCli's transport. **Answered
+  since**, not by RaCli: the worker building `password` sent it once from a scratch
+  script, without any cookie, for the owner's own test account, and Oracle answered 200
+  `{"status":true}`. So no cookie is needed.
 - What happens to tokens and signed-in integrations after a change or a reset.
 
 ### What the first live write should be watched for
 
-The owner decides on which account and company. For each verb, in this order of risk:
+The owner decides on which account and company. For each verb, in this order of risk;
+every one of them is `ra api-accounts bi <verb>` but `reset-password`, which any type has:
 
 1. **`send-details`** on an account whose owner expects the mail: one POST, status 200,
    empty answer; the account reads the same afterwards (`changed: []`). The mail is the
    "API Account Details" mail.
 2. **`reset-password`**: status 200 and `"accepted": true`; the mail is "Reset your
-   password" and goes to the address `show` gives. If the login service refuses the
-   request without the browser's cookies, that shows here.
+   password" and goes to the address `show` gives. The login service was seen to take
+   the request from code without cookies (see above); RaCli's own transport has not
+   sent it yet.
 3. **`update --email`** on a by-level account: `asAsked: true`; the next `show` reads the
    same mode as before; `clientScopes` holds each permission once.
 4. **`update` from level to locations and back**, on an account that may lose access for
@@ -747,9 +785,11 @@ emailed link is the one step without a login and is its own noun, `password`, wi
   to the login host (`root=resetpwd`). The account page's "Send details" is not this
   (above).
 - Seen for one BI account. The request names no type.
-- Unknown: the answer for a name that does not exist; whether it works without any
-  cookie at all; whether it ends the present password or the account's tokens before
-  the new one is set; how long the link is valid.
+- Seen since: it works without any cookie. Sent once from a scratch script for the
+  owner's own test account, it was answered 200 `{"status":true}`.
+- Unknown: the answer for a name that does not exist; whether it ends the present
+  password or the account's tokens before the new one is set; how long the link is
+  valid.
 
 ### Update (`ra api-accounts update`)
 

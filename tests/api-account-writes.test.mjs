@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { setup, tokens } from './helpers.mjs';
 import { guideFile } from '../dist/docs.js';
 import { TYPES, readPermissions, readPlaces } from '../dist/api-accounts.js';
-import { accessAsRead, createBody, differences, emailAddress, forgotPassword, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, watchedType, write } from '../dist/api-account-writes.js';
+import { accessAsRead, createBody, differences, emailAddress, forgotPassword, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, write } from '../dist/api-account-writes.js';
 
 const BASE = '/test-enterprise/enterprise/v1/';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -72,8 +72,6 @@ test('a write is built only for the three watched addresses of the BI family', (
   const reset = forgotPassword({ schemaVersion: 1, auth: { authUrl: 'https://login.example.invalid/' } }, 'Synthetic_Export', 'SYN');
   assert.deepEqual({ ...reset, timeoutMs: undefined }, { url: 'https://login.example.invalid/oidc-provider/v1/user/forgotPassword', method: 'POST', body: '{"userName":"Synthetic_Export","orgName":"SYN"}',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, timeoutMs: undefined });
-  assert.equal(watchedType('bi', 'x').type, 'BI');
-  for (const type of ['STS', 'CNC']) assert.throws(() => watchedType(type, 'update'), error => error.exitCode === 6 && /update is built for BI accounts only/.test(error.message) && /No write to .* accounts has been watched/.test(error.hint));
 });
 
 test('what the command line gives is checked offline', () => {
@@ -135,7 +133,7 @@ test('the bodies are the page\'s: the whole account for an update, fourteen fiel
 
 test('update without --confirm reads, checks and prints the request, and sends nothing', async t => {
   const s = await oracle(t);
-  const result = await s.run(['api-accounts', 'update', 'synthetic_export', '--type', 'BI', '--email', 'new@example.invalid', '--locations', '70001,70003']);
+  const result = await s.run(['api-accounts', 'bi', 'update', 'synthetic_export', '--email', 'new@example.invalid', '--locations', '70001,70003']);
   assert.equal(result.code, 0, result.stderr);
   const out = data(result);
   assert.equal(out.sent, false); assert.match(out.note, /^Nothing was sent\./); assert.deepEqual(out.account, { userId: id(1), username: 'Synthetic_Export', status: 'active' });
@@ -149,16 +147,16 @@ test('update without --confirm reads, checks and prints the request, and sends n
   assert.deepEqual(s.posts(), []);
   assert.deepEqual(s.sent.map(entry => entry.route), ['biapiaccounts/getAvailableFeatures', 'biapiaccounts?type=BI', `biapiaccounts/${id(1)}?type=BI`, 'biapiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy', 'biapiaccounts/clientScope?type=BI']);
   // An account that already is as asked: nothing to send, and it says so.
-  const same = data(await s.run(['api-accounts', 'update', id(2), '--type', 'BI', '--locations', '70002,70001', '--confirm']));
+  const same = data(await s.run(['api-accounts', 'bi', 'update', id(2), '--locations', '70002,70001', '--confirm']));
   assert.equal(same.sent, false); assert.deepEqual(same.changes, {}); assert.match(same.note, /already is as asked/); assert.deepEqual(s.posts(), []);
-  const dry = data(await s.run(['api-accounts', 'update', 'x', '--type', 'BI', '--email', 'new@example.invalid', '--dry-run', '--confirm']));
+  const dry = data(await s.run(['api-accounts', 'bi', 'update', 'x', '--email', 'new@example.invalid', '--dry-run', '--confirm']));
   assert.equal(dry.networkSent, false); assert.deepEqual(dry.requests.map(request => request.method), ['GET', 'GET', 'GET', 'GET', 'GET', 'POST', 'GET']);
   assert.equal(dry.requests[5].url, `${s.url}${BASE}biapiaccounts/{userId}`); assert.match(dry.requests[5].note, /^sent only with --confirm/);
 });
 
 test('update --confirm posts the whole account once, reads it back and says whether Oracle holds what was asked', async t => {
   const s = await oracle(t);
-  const result = await s.run(['api-accounts', 'update', 'Synthetic_Export', '--type', 'BI', '--level', '7002', '--permissions', '7007', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--level', '7002', '--permissions', '7007', '--confirm']);
   assert.equal(result.code, 0, result.stderr);
   const [post] = s.posts();
   assert.equal(s.posts().length, 1); assert.equal(post.route, `biapiaccounts/${id(1)}`); assert.equal(post.headers['content-type'], 'application/json'); assert.equal(post.headers.authorization, 'Bearer synthetic-id');
@@ -168,17 +166,17 @@ test('update --confirm posts the whole account once, reads it back and says whet
   assert.equal(out.sent, true); assert.equal(out.status, 200); assert.ok(out.answerFields.includes('isClientDisabled')); assert.equal(out.asAsked, true); assert.deepEqual(out.differences, []);
   assert.deepEqual(out.changes.permissions, { from: ['7002', '7009', '7010'], to: ['7007', '7009', '7010'], added: ['7007'], removed: ['7002'], addedByRule: ['7009', '7010'] });
   assert.equal(out.account.orgLevelId, 7002); assert.equal(out.access.locationScope, 'level'); assert.equal(out.access.level.id, '7002');
-  assert.match(result.stderr, /\[ra api-accounts update\] HTTP 200\n\[ra api-accounts update read back\] HTTP 200\n$/);
+  assert.match(result.stderr, /\[ra api-accounts bi update\] HTTP 200\n\[ra api-accounts bi update read back\] HTTP 200\n$/);
   assert.equal(s.sent.at(-1).route, `biapiaccounts/${id(1)}?type=BI`);
   // From locations to a level and back: Oracle's own answer decides what is read next time.
-  const back = data(await s.run(['api-accounts', 'update', 'Synthetic_Export', '--type', 'BI', '--locations', '70001', '--confirm', '--quiet']));
+  const back = data(await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--locations', '70001', '--confirm', '--quiet']));
   assert.equal(back.asAsked, true); assert.deepEqual(back.account.locationIdList, [70001]); assert.deepEqual(back.account.locationRefList, ['101']);
   assert.deepEqual(JSON.parse(s.posts()[1].body).locationIdList, ['70001']);
 });
 
 test('update says where Oracle holds something else than was asked', async t => {
   const s = await oracle(t, { [`POST biapiaccounts/${id(2)}`]: send => send({}) });
-  const result = await s.run(['api-accounts', 'update', 'Synthetic_Ledger', '--type', 'BI', '--email', 'new@example.invalid', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Ledger', '--email', 'new@example.invalid', '--confirm']);
   assert.equal(result.code, 0, result.stderr);
   const out = data(result);
   assert.equal(out.asAsked, false); assert.deepEqual(out.differences, [{ field: 'email', asked: 'new@example.invalid', held: 'ledger@example.invalid' }]); assert.deepEqual(out.answerFields, []);
@@ -191,30 +189,29 @@ test('nothing is sent for what cannot be checked: unknown IDs, other types, uncl
   s.accounts.set(id(6), { ...byLevel(), userId: id(6), username: 'Synthetic_Failed', creationStatus: false });
   s.accounts.set(id(7), { ...byLevel(), userId: id(7), username: 'Synthetic_Big', activeTokens: 2 ** 60 });
   const cases = [
-    [['update', 'Synthetic_Export', '--type', 'BI', '--level', '70001', '--confirm'], 6, /70001 is not a level/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--locations', '70001,7001', '--confirm'], 6, /7001 is not a location Oracle lists .*a level, which --level takes/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--permissions', '7000', '--confirm'], 6, /is a group of permissions/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--permissions', '7999', '--confirm'], 6, /7999 is not a permission/],
-    [['update', 'Synthetic_Off', '--type', 'BI', '--email', 'new@example.invalid', '--confirm'], 6, /The account is disabled .*it cannot be changed, and nothing was sent/],
-    [['update', 'Synthetic_Failed', '--type', 'BI', '--email', 'new@example.invalid', '--confirm'], 6, /did not finish creating this account/],
-    [['update', 'Synthetic_Odd', '--type', 'BI', '--email', 'new@example.invalid', '--confirm'], 11, /does not say with certainty whether the account is limited to a level or to locations; nothing was sent.*Seen: islocationLevel absent/],
-    [['update', 'Synthetic_Big', '--type', 'BI', '--email', 'new@example.invalid', '--confirm'], 11, /cannot be posted back unchanged/],
-    [['update', 'Synthetic', '--type', 'BI', '--email', 'new@example.invalid', '--confirm'], 6, /No BI account has the name/],
-    [['update', 'Synthetic_Till', '--type', 'STS', '--email', 'new@example.invalid', '--confirm'], 6, /update is built for BI accounts only/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--confirm'], 6, /Give what to change/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--level', '7001', '--locations', '70001', '--confirm'], 6, /not both/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--email', 'nope', '--confirm'], 6, /--email takes one email address/],
-    [['update', 'Synthetic_Export', '--type', 'BI', '--level', '7001,7002', '--confirm'], 6, /--level takes one ID/],
-    [['update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm'], 6, /--type is required/],
-    [['send-details', 'Synthetic_Off', '--type', 'BI', '--confirm'], 6, /its details cannot be sent/],
-    [['send-details', 'Synthetic_Till', '--type', 'STS', '--confirm'], 6, /send-details is built for BI accounts only/],
-    [['reset-password', 'Synthetic_Off', '--type', 'BI', '--confirm'], 6, /a reset of its password has not been tried/],
-    [['create', '--type', 'BI', '--name', 'synthetic_export', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /A BI account named \\"Synthetic_Export\\" exists/],
-    [['create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--locations', '70001', '--permissions', '7002', '--confirm'], 6, /Give one of --level and --locations/],
-    [['create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--confirm'], 6, /create needs --name, --email, --permissions/],
-    [['create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--locations', '70099', '--permissions', '7002', '--confirm'], 6, /70099 is not a location/],
-    [['create', '--type', 'BI', '--name', 'Synthetic@New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /--name takes an account name/],
-    [['create', '--type', 'CNC', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /create is built for BI accounts only/],
+    [['bi', 'update', 'Synthetic_Export', '--level', '70001', '--confirm'], 6, /70001 is not a level/],
+    [['bi', 'update', 'Synthetic_Export', '--locations', '70001,7001', '--confirm'], 6, /7001 is not a location Oracle lists .*a level, which --level takes/],
+    [['bi', 'update', 'Synthetic_Export', '--permissions', '7000', '--confirm'], 6, /is a group of permissions/],
+    [['bi', 'update', 'Synthetic_Export', '--permissions', '7999', '--confirm'], 6, /7999 is not a permission/],
+    [['bi', 'update', 'Synthetic_Off', '--email', 'new@example.invalid', '--confirm'], 6, /The account is disabled .*it cannot be changed, and nothing was sent/],
+    [['bi', 'update', 'Synthetic_Failed', '--email', 'new@example.invalid', '--confirm'], 6, /did not finish creating this account/],
+    [['bi', 'update', 'Synthetic_Odd', '--email', 'new@example.invalid', '--confirm'], 11, /does not say with certainty whether the account is limited to a level or to locations; nothing was sent.*Seen: islocationLevel absent/],
+    [['bi', 'update', 'Synthetic_Big', '--email', 'new@example.invalid', '--confirm'], 11, /cannot be posted back unchanged/],
+    [['bi', 'update', 'Synthetic', '--email', 'new@example.invalid', '--confirm'], 6, /No BI account has the name/],
+    [['sts', 'update', 'Synthetic_Till', '--email', 'new@example.invalid', '--confirm'], 6, /Invalid command or arguments/], // not offered for sts
+    [['bi', 'update', 'Synthetic_Export', '--confirm'], 6, /Give what to change/],
+    [['bi', 'update', 'Synthetic_Export', '--level', '7001', '--locations', '70001', '--confirm'], 6, /not both/],
+    [['bi', 'update', 'Synthetic_Export', '--email', 'nope', '--confirm'], 6, /--email takes one email address/],
+    [['bi', 'update', 'Synthetic_Export', '--level', '7001,7002', '--confirm'], 6, /--level takes one ID/],
+    [['bi', 'send-details', 'Synthetic_Off', '--confirm'], 6, /its details cannot be sent/],
+    [['sts', 'send-details', 'Synthetic_Till', '--confirm'], 6, /Invalid command or arguments/],
+    [['bi', 'reset-password', 'Synthetic_Off', '--confirm'], 6, /a reset of its password has not been tried/],
+    [['bi', 'create', '--name', 'synthetic_export', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /A BI account named \\"Synthetic_Export\\" exists/],
+    [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--locations', '70001', '--permissions', '7002', '--confirm'], 6, /Give one of --level and --locations/],
+    [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--confirm'], 6, /create needs --name, --email, --permissions/],
+    [['bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--locations', '70099', '--permissions', '7002', '--confirm'], 6, /70099 is not a location/],
+    [['bi', 'create', '--name', 'Synthetic@New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /--name takes an account name/],
+    [['cc', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm'], 6, /Invalid command or arguments/],
   ];
   for (const [args, code, message] of cases) {
     const result = await s.run(['api-accounts', ...args]);
@@ -226,18 +223,18 @@ test('nothing is sent for what cannot be checked: unknown IDs, other types, uncl
 test('a write Oracle refuses is printed unchanged, and one that gets no answer is called unknown; neither is sent again', async t => {
   let answer = send => send('{"status":400,"code":"VALIDATION_ERRORS"}', 400);
   const s = await oracle(t, { [`POST biapiaccounts/${id(1)}`]: send => answer(send), 'POST biapiaccounts': send => answer(send), [`POST biapiaccounts/sendApiDetails/${id(1)}`]: send => answer(send), 'POST /oidc-provider/v1/user/forgotPassword': send => answer(send) });
-  const refused = await s.run(['api-accounts', 'update', 'Synthetic_Export', '--type', 'BI', '--email', 'new@example.invalid', '--confirm']);
+  const refused = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm']);
   assert.equal(refused.code, 11); assert.equal(refused.stdout, '{"status":400,"code":"VALIDATION_ERRORS"}');
-  assert.match(refused.stderr, /Oracle answered HTTP 400 to the request to change the account; its answer is printed unchanged\. It was not sent again\. Read the account before sending anything again: ra api-accounts show/);
+  assert.match(refused.stderr, /Oracle answered HTTP 400 to the request to change the account; its answer is printed unchanged\. It was not sent again\. Read the account before sending anything again: ra api-accounts bi show/);
   answer = () => {}; // Oracle takes the request and never answers
-  const late = await s.run(['api-accounts', 'update', 'Synthetic_Export', '--type', 'BI', '--email', 'new@example.invalid', '--confirm', '--timeout', '1']);
+  const late = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm', '--timeout', '1']);
   assert.equal(late.code, 10); assert.equal(late.stdout, '');
   assert.match(late.stderr, /The request to change the account was sent and no answer came back: whether Oracle carried it out is not known\. It was not sent again.*Read the account before sending anything again/);
-  const create = await s.run(['api-accounts', 'create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm', '--timeout', '1']);
-  assert.equal(create.code, 10); assert.match(create.stderr, /create the account was sent and no answer came back.*Look for the name before anything else: ra api-accounts list --type BI\. Sending the request again could make a second account\./);
-  const details = await s.run(['api-accounts', 'send-details', 'Synthetic_Export', '--type', 'BI', '--confirm', '--timeout', '1']);
+  const create = await s.run(['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm', '--timeout', '1']);
+  assert.equal(create.code, 10); assert.match(create.stderr, /create the account was sent and no answer came back.*Look for the name before anything else: ra api-accounts bi list\. Sending the request again could make a second account\./);
+  const details = await s.run(['api-accounts', 'bi', 'send-details', 'Synthetic_Export', '--confirm', '--timeout', '1']);
   assert.equal(details.code, 10); assert.match(details.stderr, /whether Oracle carried it out is not known/);
-  const reset = await s.run(['api-accounts', 'reset-password', 'Synthetic_Export', '--type', 'BI', '--confirm', '--timeout', '1']);
+  const reset = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm', '--timeout', '1']);
   assert.equal(reset.code, 10); assert.match(reset.stderr, /ask for a password reset was sent and no answer came back.*Ask the owner of the address before asking again/);
   assert.equal(s.posts().length, 5); // one each, never twice
   assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/${id(1)}`, `biapiaccounts/${id(1)}`, 'biapiaccounts', `biapiaccounts/sendApiDetails/${id(1)}`, '/oidc-provider/v1/user/forgotPassword']);
@@ -246,7 +243,7 @@ test('a write Oracle refuses is printed unchanged, and one that gets no answer i
 test('a write Oracle accepted is reported even when the account cannot be read afterwards', async t => {
   let readBack = 0;
   const s = await oracle(t, { [`GET biapiaccounts/${id(1)}?type=BI`]: send => (readBack++ ? send('{"code":"SYNTHETIC_DOWN"}', 503) : send(byLevel())) });
-  const result = await s.run(['api-accounts', 'update', 'Synthetic_Export', '--type', 'BI', '--email', 'new@example.invalid', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm']);
   assert.equal(result.code, 11); const out = data(result);
   assert.equal(out.sent, true); assert.equal(out.status, 200); assert.equal(out.readBack, 'Oracle answered HTTP 503'); assert.match(out.note, /Oracle accepted the request\. The account could not be read afterwards; nothing was sent again/);
   assert.doesNotMatch(result.stdout, /SYNTHETIC_DOWN/); assert.equal(s.posts().length, 1);
@@ -254,11 +251,11 @@ test('a write Oracle accepted is reported even when the account cannot be read a
 
 test('send-details has Oracle mail the connection details, says to whom, and is no password reset', async t => {
   const s = await oracle(t);
-  const preview = data(await s.run(['api-accounts', 'send-details', 'Synthetic_Export', '--type', 'BI']));
+  const preview = data(await s.run(['api-accounts', 'bi', 'send-details', 'Synthetic_Export']));
   assert.deepEqual(preview.request, { method: 'POST', url: `${s.url}${BASE}biapiaccounts/sendApiDetails/${id(1)}`, body: null });
   assert.equal(preview.mail.to, 'export@example.invalid'); assert.match(preview.mail.holds, /client ID.*No password and no link to set one/); assert.equal(preview.sent, false);
   assert.deepEqual(s.posts(), []);
-  const result = await s.run(['api-accounts', 'send-details', id(1), '--type', 'bi', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'send-details', id(1), '--confirm']);
   assert.equal(result.code, 0, result.stderr);
   const [post] = s.posts();
   assert.equal(post.route, `biapiaccounts/sendApiDetails/${id(1)}`); assert.equal(post.body, ''); assert.equal(post.headers['content-length'], '0'); assert.equal(post.headers.authorization, 'Bearer synthetic-id');
@@ -269,13 +266,13 @@ test('send-details has Oracle mail the connection details, says to whom, and is 
 
 test('reset-password asks the login service, without the login, for the account Oracle just named', async t => {
   const s = await oracle(t);
-  const preview = await s.run(['api-accounts', 'reset-password', 'synthetic_export', '--type', 'BI']);
+  const preview = await s.run(['api-accounts', 'bi', 'reset-password', 'synthetic_export']);
   assert.equal(preview.code, 0, preview.stderr);
   const shown = data(preview);
   assert.deepEqual(shown.request, { method: 'POST', url: `${s.url}/oidc-provider/v1/user/forgotPassword`, body: { userName: 'Synthetic_Export', orgName: 'test-enterprise' } });
   assert.deepEqual(shown.mail, { to: 'export@example.invalid', holds: 'A link to reset the account\'s password. ra does not see the link or the password.' }); assert.match(shown.next, /ra password set, or by opening the link in a browser/);
   assert.deepEqual(s.posts(), []);
-  const result = await s.run(['api-accounts', 'reset-password', 'Synthetic_Export', '--type', 'BI', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
   assert.equal(result.code, 0, result.stderr);
   const [post] = s.posts();
   assert.equal(post.route, '/oidc-provider/v1/user/forgotPassword'); assert.equal(post.headers.authorization, undefined); assert.equal(post.headers['x-requested-with'], 'XMLHttpRequest');
@@ -283,25 +280,25 @@ test('reset-password asks the login service, without the login, for the account 
   const out = data(result);
   assert.equal(out.accepted, true); assert.match(out.note, /^Oracle accepted the request\. That says a reset was asked for, not that a mail was delivered\. The link goes to export@example\.invalid\./);
   // Another type is accepted, because the request names none; the account is read from its own family.
-  const sts = data(await s.run(['api-accounts', 'reset-password', 'Synthetic_Till', '--type', 'STS']));
+  const sts = data(await s.run(['api-accounts', 'sts', 'reset-password', 'Synthetic_Till']));
   assert.equal(sts.type, 'STS'); assert.equal(sts.request.body.userName, 'Synthetic_Till'); assert.equal(s.posts().length, 1);
-  const dry = data(await s.run(['api-accounts', 'reset-password', 'x', '--type', 'BI', '--dry-run']));
+  const dry = data(await s.run(['api-accounts', 'bi', 'reset-password', 'x', '--dry-run']));
   assert.deepEqual(dry.requests.map(request => `${request.method} ${request.url.slice(s.url.length)}`), [`GET ${BASE}biapiaccounts/getAvailableFeatures`, `GET ${BASE}biapiaccounts?type=BI`, `GET ${BASE}biapiaccounts/{userId}?type=BI`, 'POST /oidc-provider/v1/user/forgotPassword', `GET ${BASE}biapiaccounts/{userId}?type=BI`]);
 });
 
 test('reset-password refuses an account of another enterprise, and an answer that is not the acceptance is not called one', async t => {
   const s = await oracle(t, { 'POST /oidc-provider/v1/user/forgotPassword': send => send({ status: false }) });
   s.accounts.set(id(4), { ...byLevel(), userId: id(4), username: 'Synthetic_Elsewhere', orgShortName: 'OTHER' });
-  const other = await s.run(['api-accounts', 'reset-password', 'Synthetic_Elsewhere', '--type', 'BI', '--confirm']);
+  const other = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Elsewhere', '--confirm']);
   assert.equal(other.code, 11); assert.match(other.stderr, /not the one of the saved login; nothing was sent/); assert.deepEqual(s.posts(), []);
-  const odd = await s.run(['api-accounts', 'reset-password', 'Synthetic_Export', '--type', 'BI', '--confirm']);
+  const odd = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
   assert.equal(odd.code, 11); assert.equal(data(odd).accepted, false); assert.match(data(odd).note, /not with the acceptance that was seen before.*not known.*not sent again/);
   assert.equal(s.posts().length, 1);
 });
 
 test('create checks the name and every ID, posts the page\'s fourteen fields once, and reads the new account', async t => {
   const s = await oracle(t);
-  const args = ['api-accounts', 'create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--locations', '70003,70001', '--permissions', '7002'];
+  const args = ['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--locations', '70003,70001', '--permissions', '7002'];
   const preview = data(await s.run(args));
   assert.equal(preview.sent, false); assert.match(preview.note, /Oracle would then mail the link to set the password to new@example\.invalid/);
   assert.deepEqual(preview.create, { username: 'Synthetic_New', email: 'new@example.invalid', locationScope: 'locations', count: 2, locations: [{ id: '70003', locationName: 'Synthetic Depot', locRef: '103' }, { id: '70001', locationName: 'Synthetic Harbour', locRef: '101' }],
@@ -322,7 +319,7 @@ test('create checks the name and every ID, posts the page\'s fourteen fields onc
 
 test('a create whose answer names no account is reported, not repeated', async t => {
   const s = await oracle(t, { 'POST biapiaccounts': send => send('', 200, null) });
-  const result = await s.run(['api-accounts', 'create', '--type', 'BI', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--level', '7001', '--permissions', '7009', '--confirm']);
+  const result = await s.run(['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--level', '7001', '--permissions', '7009', '--confirm']);
   assert.equal(result.code, 11); const out = data(result);
   assert.equal(out.sent, true); assert.equal(out.answerFields, null); assert.equal(out.readBack, 'Oracle\'s answer named no userId'); assert.match(out.note, /does not say which account it made\. Nothing was sent again\. Look for the name/);
   assert.equal(s.posts().length, 1);
@@ -331,13 +328,14 @@ test('a create whose answer names no account is reported, not repeated', async t
 test('every write in the guide is accepted offline, and the guide says what is not possible', async t => {
   const s = await oracle(t);
   const guide = await fs.readFile(guideFile('api-accounts'), 'utf8');
-  const writes = guide.split('\n').filter(line => /^ra api-accounts (create|update|send-details|reset-password) /.test(line) && !line.includes('<')).map(line => line.replace(/\s+#.*$/, ''));
+  const writes = guide.split('\n').filter(line => /^ra api-accounts (bi|sts|cc) (create|update|send-details|reset-password) /.test(line) && !line.includes('<')).map(line => line.replace(/\s+#.*$/, ''));
   assert.ok(writes.length >= 6, `only ${writes.length} examples found`);
   for (const command of writes) { const result = await s.run([...command.split(/\s+/).slice(1), '--dry-run']); assert.equal(result.code, 0, `${command}\n${result.stderr}`); }
   assert.deepEqual(s.sent, []);
-  for (const text of [/Disabling, enabling and deleting/, /send-details[^\n]*is not a password reset|is not a password reset/, /tried for BI accounts only|only BI was tried|tried for a BI account/i]) assert.match(guide, text);
-  for (const verb of ['create', 'update', 'send-details', 'reset-password']) {
-    const help = (await s.run(['api-accounts', verb, '--help'])).stdout;
+  for (const text of [/Disabling, enabling and deleting/, /send-details[^\n]*is not a password reset|is not a password reset/, /tried for a `?bi`? account/i]) assert.match(guide, text);
+  for (const verb of ['bi create', 'bi update', 'bi send-details', 'bi reset-password', 'sts reset-password', 'cc reset-password']) {
+    const help = (await s.run(['api-accounts', ...verb.split(' '), '--help'])).stdout;
+    assert.doesNotMatch(help, /--type/, verb);
     assert.match(help, /--confirm/, verb); assert.match(help, /never sent again|sent twice|sends anything twice/i, verb); assert.doesNotMatch(help, /docs\/[A-Z-]+\.md/, verb);
   }
 });

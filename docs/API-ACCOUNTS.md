@@ -8,11 +8,24 @@ Accounts.
 
 An account belongs to one type, and each type is one API:
 
-| `--type` | The API | What limits an account |
-| --- | --- | --- |
-| `STS` | Simphony Transaction Services | All locations or selected locations; a client scope. |
-| `BI` | Business Intelligence API | One level of the hierarchy or selected locations; data access permissions. |
-| `CNC` | Configuration and Content API | A Simphony role at one unit of the hierarchy. |
+| Type | Oracle's value | The API | What limits an account |
+| --- | --- | --- | --- |
+| `bi` | `BI` | Business Intelligence API | One level of the hierarchy or selected locations; data access permissions. |
+| `sts` | `STS` | Simphony Transaction Services | All locations or selected locations; a client scope. |
+| `cc` | `CNC` | Configuration and Content API | A Simphony role at one unit of the hierarchy. |
+
+**This noun reads noun, type, verb**, where the other nouns of `ra` read noun, verb:
+the type is the word after `api-accounts`, and the verb comes after the type.
+
+```sh
+ra api-accounts bi list
+ra api-accounts sts show Synthetic_Till
+ra api-accounts cc options
+```
+
+The type is written in lower case: `bi`, `sts` or `cc`. Each type has its own verbs,
+and `ra api-accounts <type> --help` lists them. In the output, `type` is Oracle's own
+value, so a `cc` account says `"type": "CNC"`. Only `types` works across the types.
 
 `ra api-accounts` reads them: which types the company has, the accounts of a type, one
 account in full, and what Oracle offers when an account is set up. It also creates and
@@ -30,11 +43,20 @@ where they would send. What could not be checked is listed under "What is not kn
 ## The steps
 
 ```sh
-ra api-accounts types                             # 1. which types Oracle offers for the company
-ra api-accounts list                              # 2. the accounts of every type offered
-ra api-accounts show <account> --type <type>      # 3. one account: status, client ID, email, what it may reach
-ra api-accounts options --type <type>             #    what an account of that type can be given
+ra api-accounts types                       # 1. which types Oracle offers for the company
+ra api-accounts <type> list                 # 2. the accounts of one type
+ra api-accounts <type> show <account>       # 3. one account: status, client ID, email, what it may reach
+ra api-accounts <type> options              #    what an account of that type can be given
 ```
+
+| Verb | `bi` | `sts` | `cc` |
+| --- | --- | --- | --- |
+| `list`, `show`, `options` | yes | yes | yes |
+| `create`, `update`, `send-details` | yes | not yet | not yet |
+| `reset-password` | yes | yes, not yet tried | yes, not yet tried |
+
+A verb that is not there for a type does not exist under it: `ra api-accounts sts
+create` is an unknown command. See "What is not possible yet" for why.
 
 To change something, see "Changing accounts": every such command sends nothing until
 it is given `--confirm`.
@@ -56,13 +78,13 @@ ra api-accounts types
 ```json
 { "count": 3,
   "types": [
-    { "type": "STS", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },
-    { "type": "BI", "api": "Business Intelligence API", "flag": "biApiEnabled", "enabled": true },
-    { "type": "CNC", "api": "Configuration and Content API", "flag": "cncapiEnabled", "enabled": false }
+    { "type": "STS", "command": "ra api-accounts sts", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },
+    { "type": "BI", "command": "ra api-accounts bi", "api": "Business Intelligence API", "flag": "biApiEnabled", "enabled": true },
+    { "type": "CNC", "command": "ra api-accounts cc", "api": "Configuration and Content API", "flag": "cncapiEnabled", "enabled": false }
   ] }
 ```
 
-`type` is the value `--type` takes; upper and lower case are treated alike. `enabled`
+`type` is Oracle's value for the type and `command` is how to reach its accounts. `enabled`
 says whether Oracle offers accounts of that type for the active company, and `flag` is
 the name of Oracle's own field behind it. A company need not have all three: run `types`
 rather than assume.
@@ -78,22 +100,28 @@ when it does not, before anything else is read.
 ## Listing accounts
 
 ```sh
-ra api-accounts list
-ra api-accounts list --type BI
+ra api-accounts sts list
+ra api-accounts bi list
+ra api-accounts cc list
 ```
 
-Without `--type` the command reads the accounts of every type Oracle offers; with it,
-of that type only.
+One type per command. There is no list across the types: run `types` to see which the
+company has, and `list` for each.
 
 ```json
 {
-  "types": ["STS", "BI"], "notOffered": ["CNC"], "count": 3,
+  "type": "STS", "count": 2,
   "accounts": [
     { "userId": "11111111-1111-4111-8111-111111111111", "username": "Synthetic_Till", "type": "STS", "status": "active", "isUserDisabled": false, "creationStatus": true, "activeTokens": 3, "lastSignIn": "2026-01-31T08:30:22", "clientId": "c3ludGhldGljLWNsaWVudA==", "clientScope": "BOTH" },
-    { "userId": "22222222-2222-4222-8222-222222222222", "username": "Synthetic_Kiosk", "type": "STS", "status": "inactive", "isUserDisabled": true, "creationStatus": true, "activeTokens": 0, "clientId": "c3ludGhldGljLWNsaWVudDI=", "clientScope": "CLOUD" },
-    { "userId": "33333333-3333-4333-8333-333333333333", "username": "Synthetic_Export", "type": "BI", "status": "active", "isUserDisabled": false, "creationStatus": true, "activeTokens": 12, "lastSignIn": "2026-01-30T23:59:59", "clientId": "c3ludGhldGljLWNsaWVudDM=", "clientScopes": ["7002", "7009", "7010"], "orgLevelId": 70001, "locationIdList": [70001] }
+    { "userId": "22222222-2222-4222-8222-222222222222", "username": "Synthetic_Kiosk", "type": "STS", "status": "inactive", "isUserDisabled": true, "creationStatus": true, "activeTokens": 0, "clientId": "c3ludGhldGljLWNsaWVudDI=", "clientScope": "CLOUD" }
   ]
 }
+```
+
+A `bi` account in the list:
+
+```json
+{ "userId": "33333333-3333-4333-8333-333333333333", "username": "Synthetic_Export", "type": "BI", "status": "active", "isUserDisabled": false, "creationStatus": true, "activeTokens": 12, "lastSignIn": "2026-01-30T23:59:59", "clientId": "c3ludGhldGljLWNsaWVudDM=", "clientScopes": ["7002", "7009", "7010"], "orgLevelId": 70001, "locationIdList": [70001] }
 ```
 
 One account per line, in the order Oracle gives them. The fields carry Oracle's names,
@@ -107,20 +135,20 @@ except `status`:
 | `status` | `active`, `inactive` or `failed`. Not sent by Oracle: see below. |
 | `isUserDisabled` | `true` when the account has been disabled. |
 | `creationStatus` | `false` when Oracle could not finish creating the account. |
-| `isClientDisabled` | `CNC` only. What it stands for beside `isUserDisabled` is not known. |
+| `isClientDisabled` | `cc` only. What it stands for beside `isUserDisabled` is not known. |
 | `activeTokens` | How many of the account's tokens are valid at the moment. A count, never a token. |
 | `lastSignIn` | When the account last signed in. Absent when it never did. Oracle gives no time zone. |
 | `clientId` | The client ID the integration signs in with. |
-| `clientScope` | `STS` only: `BOTH`, `LOCAL` or `CLOUD`. See "What Oracle offers". |
-| `clientScopes` | `BI` only: the IDs of the account's data access permissions. |
-| `orgLevelId`, `locationIdList` | `BI` only: the ID of the level or location the account is limited to. In the list both held the same single ID; `show` says which kind it is. |
+| `clientScope` | `sts` only: `BOTH`, `LOCAL` or `CLOUD`. See "What Oracle offers". |
+| `clientScopes` | `bi` only: the IDs of the account's data access permissions. |
+| `orgLevelId`, `locationIdList` | `bi` only: the ID of the level or location the account is limited to. In the list both held the same single ID; `show` says which kind it is. |
 
 **`status` is worked out the way the portal's page does it**, from two of Oracle's
 fields: `creationStatus` true and `isUserDisabled` false is `active`; `creationStatus`
 true and `isUserDisabled` true is `inactive`; anything else is `failed`. The page shows
 the same three words in its Status column.
 
-The list does not say which locations an `STS` account may reach, and holds no email
+The list does not say which locations an `sts` account may reach, and holds no email
 address: `show` does.
 
 There is no search. Oracle's page searches account names in the browser, in a list it
@@ -131,13 +159,13 @@ minute; the commands wait up to 120 seconds by default. If a command ends with e
 ## One account
 
 ```sh
-ra api-accounts show Synthetic_Till --type STS
-ra api-accounts show 33333333-3333-4333-8333-333333333333 --type BI
+ra api-accounts sts show Synthetic_Till
+ra api-accounts bi show 33333333-3333-4333-8333-333333333333
 ```
 
 `<account>` is the account's `userId` or its whole `username`, as `list` prints them.
-Upper and lower case are treated alike. `--type` is required, because Oracle keeps each
-type apart; `list` gives every account's type.
+Upper and lower case are treated alike. The type must be the account's own: Oracle keeps
+each type apart, and a `bi` account is not found under `sts`.
 
 - A part of a name is refused. The error says how many accounts contain the text and
   names up to five of them: give the whole name.
@@ -186,23 +214,23 @@ type apart; `list` gives every account's type.
 | `clientName` | Oracle's name for the client: the enterprise short name, an underscore and the account name. |
 | `orgShortName` | The enterprise short name the integration signs in under. |
 | `authenticationServer` | The address of the sign-in server the integration uses. |
-| `applicationServer` | The address of the API itself. Absent for `STS`: Oracle gives none there. |
+| `applicationServer` | The address of the API itself. Absent for `sts`: Oracle gives none there. |
 | `redirectURLs` | The account's redirect URLs. Empty on every account that was read. |
-| `isOrgAccessAllowed` | `STS`: `true` means every location. Do not read it on a `BI` account: it was `false` on all of them, whatever they were limited to. |
+| `isOrgAccessAllowed` | `sts`: `true` means every location. Do not read it on a `bi` account: it was `false` on all of them, whatever they were limited to. |
 | `locationIdList` | The IDs of the locations the account is limited to. |
-| `locationRefList` | `BI` only: the location reference of each of those locations, or of the level. |
-| `islocationLevel` | `BI` only: `true` when the account is limited to a level, `false` when to locations. |
-| `orgLevelId` | `BI` only: the ID of that level. |
-| `roles` | `CNC` only: `objectNum` is a Simphony role, `hierUnitId` the unit of the hierarchy it is given at. |
+| `locationRefList` | `bi` only: the location reference of each of those locations, or of the level. |
+| `islocationLevel` | `bi` only: `true` when the account is limited to a level, `false` when to locations. |
+| `orgLevelId` | `bi` only: the ID of that level. |
+| `roles` | `cc` only: `objectNum` is a Simphony role, `hierUnitId` the unit of the hierarchy it is given at. |
 
 `access` says the same in words. It is `ra`'s reading of the fields above, with the
 names Oracle's own lists give those IDs:
 
 | Type | `access` holds |
 | --- | --- |
-| `STS` | `locationScope`: `all` or `selected`. With `selected`, `locations`: each with `id`, `locationName`, `locRef` and its parent level. |
-| `BI` | `locationScope`: `level` or `locations`. With `level`, `level`: its `id`, `locationName`, `locRef` and `numTotalLocations`, the number of locations under it. With `locations`, `locations` as for `STS`. Then `dataAccess`: `totalsAndDefinitions` or `definitionsOnly`, and `permissions`: each with `id`, `title` and `group`. |
-| `CNC` | `roles`: for each role its `objectNum` and `role` (the name), and the unit's `hierUnitId`, `hierType` and `unit` (the name). |
+| `sts` | `locationScope`: `all` or `selected`. With `selected`, `locations`: each with `id`, `locationName`, `locRef` and its parent level. |
+| `bi` | `locationScope`: `level` or `locations`. With `level`, `level`: its `id`, `locationName`, `locRef` and `numTotalLocations`, the number of locations under it. With `locations`, `locations` as for `sts`. Then `dataAccess`: `totalsAndDefinitions` or `definitionsOnly`, and `permissions`: each with `id`, `title` and `group`. |
+| `cc` | `roles`: for each role its `objectNum` and `role` (the name), and the unit's `hierUnitId`, `hierType` and `unit` (the name). |
 
 An ID that Oracle's lists do not hold is shown as `{ "id": ..., "listed": false }`.
 
@@ -213,16 +241,16 @@ permissions: the page adds them by itself.
 
 The command asks Oracle whether the company has the type, reads the type's list to find
 the account, reads the account, and then reads the lists that name its IDs: four
-requests for `STS` (three when the account may reach every location), five for `BI` and
-`CNC`. `lastSignIn` comes from the list; the account itself does not carry it.
+requests for `sts` (three when the account may reach every location), five for `bi` and
+`cc`. `lastSignIn` comes from the list; the account itself does not carry it.
 
 ## What Oracle offers
 
 ```sh
-ra api-accounts options --type STS
-ra api-accounts options --type BI
-ra api-accounts options --type CNC
-ra api-accounts options --type BI --name harbour
+ra api-accounts sts options
+ra api-accounts bi options
+ra api-accounts cc options
+ra api-accounts bi options --name harbour
 ```
 
 What an account of the type can be given, with Oracle's own IDs and values. These are
@@ -234,9 +262,9 @@ Every type has `connection`: the values an integration needs beside the account.
 | --- | --- |
 | `enterpriseShortName` | The enterprise short name. |
 | `authenticationServer` | The address of the sign-in server. |
-| `applicationServer` | The address of the API. Empty for `STS`: Oracle gives none, and the portal shows "Automatically". |
+| `applicationServer` | The address of the API. Empty for `sts`: Oracle gives none, and the portal shows "Automatically". |
 
-### STS
+### sts (Oracle: STS)
 
 ```json
 {
@@ -256,7 +284,7 @@ Every type has `connection`: the values an integration needs beside the account.
 - `locations`: the locations an account can be limited to. An account may reach all
   locations, or the selected ones.
 
-### BI
+### bi (Oracle: BI)
 
 - `permissions`: the data access permissions, in two groups. `groups` gives the two
   groups with their IDs; `items` gives each permission with its `id`, its `title` and
@@ -286,7 +314,7 @@ labels the portal shows where they are known:
 Read the list from Oracle rather than rely on this table: it can differ between
 versions and companies.
 
-### CNC
+### cc (Oracle: CNC)
 
 - `roles`: the Simphony roles an account can be given, each with `objectNum` and `name`.
   They are the customer's own roles.
@@ -320,7 +348,7 @@ So this list is where `ra` translates a location reference into a name, and a na
 into a reference:
 
 ```sh
-ra api-accounts options --type STS --name harbour
+ra api-accounts sts options --name harbour
 ```
 
 **The `id` here is not the location ID that `ra reports`, `ra subjects` and `ra checks`
@@ -329,7 +357,7 @@ reference. Use this `id` with API accounts and nowhere else.
 
 To get from a location reference to the ID the other nouns take, go by the name:
 
-1. Find the reference under `locRef` in `ra api-accounts options --type STS` and read
+1. Find the reference under `locRef` in `ra api-accounts sts options` and read
    its `locationName`.
 2. Find that name in `ra checks options` or `ra subjects lookup locations` and read
    the ID there.
@@ -338,16 +366,16 @@ On the one company where the two lists were compared, all 183 locations had the 
 name in both, and each name occurred once. Nothing makes names unique in general: if a
 name occurs twice, ask the user which location is meant.
 
-The `BI` list held a few locations more than the `STS` list. The references of levels
+The `bi` list held a few locations more than the `sts` list. The references of levels
 are texts of the customer's, not location references.
 
 ## Changing accounts
 
 ```sh
-ra api-accounts create --type BI --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
-ra api-accounts update <account> --type BI [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
-ra api-accounts send-details <account> --type BI
-ra api-accounts reset-password <account> --type <type>
+ra api-accounts bi create --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
+ra api-accounts bi update <account> [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
+ra api-accounts bi send-details <account>
+ra api-accounts <type> reset-password <account>
 ```
 
 **Each of these changes an account at Oracle or makes Oracle send a mail to a real
@@ -362,7 +390,7 @@ printed as Oracle now holds it.
 
 - **Never send a request twice.** If a command ends with exit code 10 and says no
   answer came back, whether Oracle carried the request out is not known. Read the
-  account (`ra api-accounts show`, or for a create, `ra api-accounts list --type BI`)
+  account (`ra api-accounts bi show`, or for a create, `ra api-accounts bi list`)
   and decide from what you find. Sending again can make a second account or a second
   mail.
 - If Oracle refuses a request, its answer is printed unchanged and the command ends
@@ -371,15 +399,15 @@ printed as Oracle now holds it.
   output says `"sent": true` with `readBack` saying why, and the exit code is 11. The
   change was made: read the account, do not send it again.
 - Every ID is checked against Oracle's own lists first; an ID Oracle does not list is
-  refused and nothing is sent. Get the IDs from `ra api-accounts options --type BI`.
+  refused and nothing is sent. Get the IDs from `ra api-accounts bi options`.
 - A disabled account (status `inactive`) and one whose creation failed are refused.
   The portal does not change them either; enabling an account is not possible yet.
 
 ### Creating a BI account
 
 ```sh
-ra api-accounts create --type BI --name Synthetic_Export --email integration@example.invalid --level 7001 --permissions 7002,7003
-ra api-accounts create --type BI --name Synthetic_Export --email integration@example.invalid --locations 70001,70002 --permissions 7009
+ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --level 7001 --permissions 7002,7003
+ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --locations 70001,70002 --permissions 7009
 ```
 
 | Option | What it takes |
@@ -402,9 +430,9 @@ its client ID (a new account has one at once), and `asAsked` and `differences` a
 ### Changing a BI account
 
 ```sh
-ra api-accounts update Synthetic_Export --type BI --email integration@example.invalid
-ra api-accounts update Synthetic_Export --type BI --locations 70001,70002
-ra api-accounts update Synthetic_Export --type BI --level 7001 --permissions 7002,7003
+ra api-accounts bi update Synthetic_Export --email integration@example.invalid
+ra api-accounts bi update Synthetic_Export --locations 70001,70002
+ra api-accounts bi update Synthetic_Export --level 7001 --permissions 7002,7003
 ```
 
 Give at least one of `--email`, `--level`, `--locations` and `--permissions`; what is
@@ -457,8 +485,8 @@ under `duplicatesRemoved`.
 ### Sending an account its details
 
 ```sh
-ra api-accounts send-details Synthetic_Export --type BI
-ra api-accounts send-details Synthetic_Export --type BI --confirm
+ra api-accounts bi send-details Synthetic_Export
+ra api-accounts bi send-details Synthetic_Export --confirm
 ```
 
 Oracle mails the account's connection details to the account's own email address: the
@@ -471,8 +499,8 @@ address under `mail.to`. The address cannot be chosen; change it with `update` f
 ### Resetting a password
 
 ```sh
-ra api-accounts reset-password Synthetic_Export --type BI
-ra api-accounts reset-password Synthetic_Export --type BI --confirm
+ra api-accounts bi reset-password Synthetic_Export
+ra api-accounts bi reset-password Synthetic_Export --confirm
 ```
 
 This is the "forgot password" of Oracle's login page, asked for an API account. Oracle
@@ -486,13 +514,14 @@ names only the account and the enterprise short name. Oracle's answer (`"accepte
 true`) says that it took the request, **not that a mail was delivered**: if the user
 receives nothing, check the address with `show` before asking again.
 
-It was tried for a BI account only. The request names no type, so it is accepted for
-`STS` and `CNC` accounts too; nobody has tried one. A disabled account is refused.
+It was tried for a `bi` account only. The request names no type, so it is there for
+`sts` and `cc` accounts too (`ra api-accounts sts reset-password <account>`); nobody
+has tried one. A disabled account is refused.
 
-### Only BI
+### Only bi
 
-`create`, `update` and `send-details` are built for BI accounts and refuse the other
-types: nothing has been watched for them.
+`create`, `update` and `send-details` exist for `bi` accounts only: nothing has been
+watched for the other types. Under `sts` and `cc` they are unknown commands.
 
 ## When something goes wrong
 
@@ -503,7 +532,7 @@ refusal, and nothing is retried.
 
 | What you see | What it means |
 | --- | --- |
-| Exit 6, "--type takes one of" | The type is not `STS`, `BI` or `CNC`. |
+| Exit 6, "Invalid command or arguments" | The type is not `bi`, `sts` or `cc`, the verb does not exist for that type, or an option is unknown. `ra api-accounts <type> --help` lists the verbs. |
 | Exit 6, "Oracle does not offer ... accounts" | The company does not have that API. `ra api-accounts types` shows which it has. |
 | Exit 6, "No ... account has the name or userId" | Not in Oracle's list for that type. Check the spelling and the type. |
 | Exit 6, "... accounts are named" | Several accounts share the name: give the `userId` from the error. |
@@ -511,7 +540,6 @@ refusal, and nothing is retried.
 | Exit 10, "did not deliver" | No answer to a read within `--timeout`, or no connection. Lists can be slow: raise `--timeout`. Nothing was changed. |
 | Exit 10, "was sent and no answer came back" | A change was sent and its outcome is not known. Read the account before anything else; never send it again blindly. |
 | Exit 11, "does not say with certainty whether the account is limited to a level or to locations" | `update` could not tell the account's present limits from Oracle's answer, so it sent nothing. Make the change in the portal, and report it. |
-| Exit 6, "is built for BI accounts only" | `create`, `update` and `send-details` work for BI accounts only. |
 | HTTP 400, `VALIDATION_ERRORS`, on an account | Oracle does not know that `userId` under that type. It can only happen when the account was deleted while the command ran. |
 | Exit 11, "unexpected shape" | Oracle answered something this version cannot read. Nothing of it is printed. |
 
@@ -522,7 +550,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, per r
 ## What is not possible yet
 
 - **Disabling, enabling and deleting** an account.
-- **Creating or changing an `STS` or `CNC` account**, and sending one its details.
+- **Creating or changing an `sts` or `cc` account**, and sending one its details:
+  Oracle's portal has not been watched doing them for those types.
 - **Changing a BI account's name, redirect URLs or status.**
 - **Changing a disabled account.**
 - **Trying again to create an account whose status is `failed`.**
@@ -540,7 +569,7 @@ Also not possible:
   these commands read.
 - **Searching accounts** by a part of a name, by location or by email address. Read the
   list.
-- **All types in one `show` or `options`.** One type per command.
+- **All types in one `list`, `show` or `options`.** One type per command.
 - **Other kinds of account.** Portal users are not API accounts and are not here.
 
 ## What is not known
@@ -549,7 +578,7 @@ Also not possible:
 - What `isClientDisabled` stands for, and the time zone of `lastSignIn`.
 - What a `failed` account looks like in full: none existed. An account read in the
   portal once answered HTTP 500; whether that was a failed one is not known.
-- An `STS` account limited to several locations, and a `BI` account limited to several:
+- An `sts` account limited to several locations, and a `bi` account limited to several:
   every limited account that was read had one location or one level.
 - A redirect URL on an account: every account read had none.
 - How Oracle answers when the company does not have a type, or when the login may not

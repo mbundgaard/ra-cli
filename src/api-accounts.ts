@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { StateStore, type State } from './state.js';
 import { apiRequest, openSession, pinCompany, readJson, type Options, type Session } from './execute.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
+import { GUIDE_HINT } from './docs.js';
 import type { HttpRequest } from './transport.js';
 
 // API accounts: the accounts integrations use to call the customer's Simphony APIs. In
@@ -13,22 +14,15 @@ import type { HttpRequest } from './transport.js';
 
 // The account types. Oracle has no list of them: its page holds these three, each with
 // its own family of paths and its own flag that says whether the company has that API.
-export interface AccountType { type: 'STS' | 'BI' | 'CNC'; api: string; family: string; flag: string; list: string; detail(userId: string): string }
+// `word` is the type on the command line (owner decision, 2026-12-05): the noun reads
+// `ra api-accounts <type> <verb>`. `type` is Oracle's own value, kept in the output.
+export interface AccountType { type: 'STS' | 'BI' | 'CNC'; word: 'sts' | 'bi' | 'cc'; api: string; family: string; flag: string; list: string; detail(userId: string): string }
 export const TYPES: readonly AccountType[] = [
-  { type: 'STS', api: 'Simphony Transaction Services', family: 'apiaccounts', flag: 'simphonyEnabled', list: 'apiaccounts?type=STS', detail: id => `apiaccounts/${id}?type=STS` },
-  { type: 'BI', api: 'Business Intelligence API', family: 'biapiaccounts', flag: 'biApiEnabled', list: 'biapiaccounts?type=BI', detail: id => `biapiaccounts/${id}?type=BI` },
-  { type: 'CNC', api: 'Configuration and Content API', family: 'cncapiaccounts', flag: 'cncapiEnabled', list: 'cncapiaccounts', detail: id => `cncapiaccounts/${id}` },
+  { type: 'STS', word: 'sts', api: 'Simphony Transaction Services', family: 'apiaccounts', flag: 'simphonyEnabled', list: 'apiaccounts?type=STS', detail: id => `apiaccounts/${id}?type=STS` },
+  { type: 'BI', word: 'bi', api: 'Business Intelligence API', family: 'biapiaccounts', flag: 'biApiEnabled', list: 'biapiaccounts?type=BI', detail: id => `biapiaccounts/${id}?type=BI` },
+  { type: 'CNC', word: 'cc', api: 'Configuration and Content API', family: 'cncapiaccounts', flag: 'cncapiEnabled', list: 'cncapiaccounts', detail: id => `cncapiaccounts/${id}` },
 ];
-const TYPE_VALUES = TYPES.map(type => type.type).join(', ');
-export function accountType(value: string | undefined, required = true): AccountType | undefined {
-  if (value === undefined) {
-    if (required) throw new CliError(Exit.usage, `--type is required: one of ${TYPE_VALUES}`, 'ra api-accounts types says which of them Oracle offers for the company.');
-    return undefined;
-  }
-  const found = TYPES.find(type => type.type === value.trim().toUpperCase());
-  if (!found) throw new CliError(Exit.usage, `--type takes one of: ${TYPE_VALUES}`, 'ra api-accounts types says which of them Oracle offers for the company.');
-  return found;
-}
+export const typeCommand = (type: AccountType): string => `ra api-accounts ${type.word}`;
 
 export function root(state: State): string {
   if (!state.auth.orgName || !/^[A-Za-z0-9_-]+$/.test(state.auth.orgName)) throw new CliError(Exit.usage, 'Enterprise shortname must contain only letters, numbers, underscores or hyphens');
@@ -111,10 +105,10 @@ export function findAccount(accounts: readonly Account[], given: string, type: A
   if (named.length > 1) throw new CliError(Exit.usage, `${named.length} ${type.type} accounts are named ${JSON.stringify(given)}; nothing more was read`, `Give the userId instead: ${named.map(entry => entry.userId).join(', ')}.`);
   const partial = accounts.filter(entry => entry.username.toLowerCase().includes(lower));
   throw new CliError(Exit.usage, `No ${type.type} account has the name or userId ${JSON.stringify(given)}; nothing more was read`,
-    `${partial.length ? `${partial.length} of the ${accounts.length} ${type.type} accounts have it in their name${partial.length > 5 ? ', among them' : ''}: ${partial.slice(0, 5).map(entry => entry.username).join(', ')}. Give the whole name.` : `Oracle lists ${accounts.length} ${type.type} accounts: ra api-accounts list --type ${type.type}.`} An account belongs to one type; the others are ${TYPES.filter(other => other !== type).map(other => other.type).join(' and ')}.`);
+    `${partial.length ? `${partial.length} of the ${accounts.length} ${type.type} accounts have it in their name${partial.length > 5 ? ', among them' : ''}: ${partial.slice(0, 5).map(entry => entry.username).join(', ')}. Give the whole name.` : `Oracle lists ${accounts.length} ${type.type} accounts: ${typeCommand(type)} list.`} An account belongs to one type; the others are listed by ${TYPES.filter(other => other !== type).map(other => `${typeCommand(other)} list`).join(' and ')}.`);
 }
 export function accountName(value: string): string {
-  if (!value.trim() || value.length > 100 || /[\u0000-\u001f\u007f]/.test(value)) throw new CliError(Exit.usage, 'The account is its userId or its whole account name, as printed by ra api-accounts list');
+  if (!value.trim() || value.length > 100 || /[\u0000-\u001f\u007f]/.test(value)) throw new CliError(Exit.usage, 'The account is its userId or its whole account name, as printed by the list of its type, such as ra api-accounts bi list');
   return value.trim();
 }
 
@@ -260,30 +254,123 @@ export function cncAccess(detail: Account, roles: readonly SimphonyRole[], units
 const HELP = `
 An API account is what an integration signs in with to call one of the customer's
 Simphony APIs. The portal shows them under Administration, API Accounts. An account
-belongs to one type, and each type is one API:
+belongs to one type, and each type is one API. The type is the word after the noun,
+and the verb comes after the type:
 
-  STS   Simphony Transaction Services
-  BI    Business Intelligence API
-  CNC   Configuration and Content API
+  ra api-accounts types        which of the three types Oracle offers for the company
+  ra api-accounts bi <verb>    Business Intelligence API accounts
+  ra api-accounts sts <verb>   Simphony Transaction Services accounts
+  ra api-accounts cc <verb>    Configuration and Content API accounts (Oracle's type CNC)
 
-  ra api-accounts types                          which of the types Oracle offers for the company
-  ra api-accounts list [--type <type>]           the accounts, of one type or of every type offered
-  ra api-accounts show <account> --type <type>   one account: status, client ID, email, what it may reach
-  ra api-accounts options --type <type>          what Oracle offers for that type: permissions, locations
-
-Those four only read. These change something, and send nothing without --confirm:
-
-  ra api-accounts create --type BI ...               a new Business Intelligence account
-  ra api-accounts update <account> --type BI ...     its email address, level or locations, permissions
-  ra api-accounts send-details <account> --type BI   Oracle mails the account's connection details
-  ra api-accounts reset-password <account> --type <type>   Oracle mails a link to reset the password
-
-Without --confirm each of them reads, checks and prints the request it would send.
-Creating and changing work for BI accounts only. Disabling, enabling and deleting an
-account are not possible yet.
+Every type has list, show, options and reset-password; bi also has create, update and
+send-details. ra api-accounts <type> --help says what each does for that type.
+The verbs that change something or make Oracle send a mail send nothing without
+--confirm, and never send anything twice. Disabling, enabling and deleting an account
+are not possible yet.
 An account's output holds its client ID and email address, never a password or a
 secret: Oracle does not send one, and mails every password link itself.
 `;
+const TYPE_HELP: Record<AccountType['word'], string> = {
+  bi: `
+A Business Intelligence API account is what an integration signs in with to call
+Oracle's Business Intelligence API for the customer. Oracle's type value: BI. An account
+is limited to one level of the hierarchy or to selected locations, and has data access
+permissions.
+
+  ra api-accounts bi list                     the accounts, with status and client ID
+  ra api-accounts bi show <account>           one account: email, client ID, what it may reach
+  ra api-accounts bi options                  the levels, locations and permissions Oracle offers
+  ra api-accounts bi create --name <name> --email <address> (--level <id> | --locations <ids>) --permissions <ids>
+  ra api-accounts bi update <account> [--email <address>] [--level <id> | --locations <ids>] [--permissions <ids>]
+  ra api-accounts bi send-details <account>   Oracle mails the account its connection details
+  ra api-accounts bi reset-password <account> Oracle mails a link to reset the password
+
+list, show and options only read. The others change an account or make Oracle send a
+mail: without --confirm they read, check and print the request they would send; with
+it they send it once and read the account back. Disabling, enabling and deleting an
+account, and changing its name or redirect URLs, are not possible yet.
+`,
+  sts: `
+A Simphony Transaction Services account is what an integration (a till, an ordering or
+a payment system) signs in with to call the Transaction Services API. Oracle's type
+value: STS. An account may reach every location or selected ones, and has a client
+scope (BOTH, LOCAL or CLOUD).
+
+  ra api-accounts sts list                     the accounts, with status and client ID
+  ra api-accounts sts show <account>           one account: email, client ID, what it may reach
+  ra api-accounts sts options                  the locations and client scope values Oracle offers
+  ra api-accounts sts reset-password <account> Oracle mails a link to reset the password
+
+options lists every location with its name and its location reference: that is where
+a reference from ra api-activity is translated into a name.
+Creating and changing these accounts and sending their details are not possible yet:
+Oracle's portal has not been watched doing them for this type. reset-password was tried
+for a BI account only; the request it sends names no type. It sends nothing without
+--confirm.
+`,
+  cc: `
+A Configuration and Content API account is what a tool signs in with to read or change
+the customer's Simphony configuration through Oracle's Configuration and Content API.
+Oracle's own value for this type is CNC, and the output says "CNC". An account has one
+Simphony role at one unit of the hierarchy (the enterprise, a zone, a location or a
+revenue centre).
+
+  ra api-accounts cc list                      the accounts, with status and client ID
+  ra api-accounts cc show <account>            one account: email, client ID, its role and unit
+  ra api-accounts cc options                   the roles and the units of the hierarchy Oracle offers
+  ra api-accounts cc reset-password <account>  Oracle mails a link to reset the password
+
+Creating and changing these accounts and sending their details are not possible yet:
+Oracle's portal has not been watched doing them for this type. reset-password was tried
+for a BI account only; the request it sends names no type. It sends nothing without
+--confirm.
+`,
+};
+// The type commands, for the verbs that are registered elsewhere.
+export function typeCommands(root_: Command): Map<AccountType, Command> {
+  const noun = root_.commands.find(command => command.name() === 'api-accounts');
+  if (!noun) throw new Error('The api-accounts noun is not registered');
+  return new Map(TYPES.map(type => [type, noun.commands.find(command => command.name() === type.word)!]));
+}
+// What list, show and options print, per type.
+const LIST_FIELDS_HELP: Record<AccountType['word'], string> = {
+  bi: `  clientScopes    the IDs of its data access permissions
+  orgLevelId, locationIdList   the ID of the level or location it is limited to; show says which`,
+  sts: '  clientScope     BOTH, LOCAL or CLOUD',
+  cc: '  isClientDisabled   what it stands for beside isUserDisabled is not known',
+};
+const SHOW_HELP: Record<AccountType['word'], string> = {
+  bi: `and what limits it: clientScopes (permission IDs); islocationLevel, orgLevelId,
+locationIdList, locationRefList (the location reference of each).
+"access" says the same in words, with the names Oracle's own lists give those IDs:
+  locationScope   "level" or "locations"
+  level           the level of the hierarchy, with the number of locations under it
+  locations       each with id, locationName and locRef (the location reference)
+  dataAccess      "totalsAndDefinitions" or "definitionsOnly"
+  permissions     each permission's id, title and group`,
+  sts: `and what limits it: clientScope; isOrgAccessAllowed (true: every location) and
+locationIdList.
+"access" says the same in words, with the names Oracle's own lists give those IDs:
+  locationScope   "all" or "selected"
+  locations       each with id, locationName and locRef (the location reference)`,
+  cc: `isClientDisabled, and what limits it: roles, a Simphony role (objectNum) at a unit of
+the hierarchy (hierUnitId).
+"access" says the same in words: the role's name, and the unit's type and name.`,
+};
+const OPTIONS_HELP: Record<AccountType['word'], string> = {
+  bi: `  permissions  the data access permissions, each with id, title and group
+  levels       the levels of the hierarchy an account can be limited to, each with
+               id, locationName, locRef and numTotalLocations
+  locations    the locations an account can be limited to, each with id,
+               locationName, locRef (the location reference) and its parent level`,
+  sts: `  clientScope  the client scope values
+  locations    the locations an account can be limited to, each with id,
+               locationName, locRef (the location reference) and its parent level`,
+  cc: `  roles        the Simphony roles, each with objectNum and name
+  units        the enterprise, zones and locations a role can be given at, each with
+               hierUnitId, hierType, name, hierUnitObjNum and the units it sits under.
+               Revenue centres are counted, and listed with --revenue-centers.`,
+};
 
 // The reading steps every command of the noun shares, the write verbs included.
 export type AccountReader = ReturnType<typeof accountReader>;
@@ -332,15 +419,16 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
   const { dry, get, begin, listOf } = accountReader(store, setExit);
   // Oracle's flag for every type. A family that refuses the question is reported as not
   // offered, with the status, the way the portal's page hides such a type.
-  interface Offered { type: string; api: string; flag: string; enabled: boolean; http?: number }
+  interface Offered { type: string; command: string; api: string; flag: string; enabled: boolean; http?: number }
   const offered = async (session: Session, operation: string, opts: Options): Promise<{ types: Offered[]; unknown: string[] }> => {
     const types: Offered[] = [], unknown = new Set<string>();
     for (const type of TYPES) {
-      const answer = await readJson(session.authorize(read(session.state, features(type), opts.timeout)), `${operation} ${type.type} features`, opts.quiet, false);
+      const answer = await readJson(session.authorize(read(session.state, features(type), opts.timeout)), `${operation} ${type.word} features`, opts.quiet, false);
       if (answer.exit === Exit.auth) throw new CliError(Exit.auth, 'Oracle no longer accepts the saved login; nothing else was sent', 'Run ra auth login.');
-      if (answer.value === undefined) { types.push({ type: type.type, api: type.api, flag: type.flag, enabled: false, http: answer.status ?? 0 }); continue; }
+      const head = { type: type.type, command: typeCommand(type), api: type.api, flag: type.flag };
+      if (answer.value === undefined) { types.push({ ...head, enabled: false, http: answer.status ?? 0 }); continue; }
       const read_ = readFeatures(answer.value, type);
-      types.push({ type: type.type, api: type.api, flag: type.flag, enabled: read_.enabled });
+      types.push({ ...head, enabled: read_.enabled });
       for (const flag of read_.unknown) unknown.add(flag);
     }
     return { types, unknown: [...unknown] };
@@ -352,9 +440,10 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
 
   accountOptions(noun.command('types').description('[read-only][network] The account types, and which of them Oracle offers for the company'))
     .addHelpText('after', `
-One line per type: the value --type takes, the API it gives access to, and "enabled":
-whether Oracle offers accounts of that type for the active company. "flag" is the name
-of Oracle's own field behind it. Three requests, one per type.
+One line per type: Oracle's value for it, the command for its accounts, the API it gives
+access to, and "enabled": whether Oracle offers accounts of that type for the active
+company. "flag" is the name of Oracle's own field behind it. Three requests, one per
+type. The accounts are listed per type: ra api-accounts bi list, sts list, cc list.
 `)
     .action(async (opts: Options) => {
       let state: State | undefined;
@@ -365,177 +454,137 @@ of Oracle's own field behind it. Three requests, one per type.
       setExit(Exit.ok);
     });
 
-  accountOptions(noun.command('list').description('[read-only][network] List the API accounts of one type, or of every type Oracle offers for the company'))
-    .option('--type <type>', `Only accounts of this type: ${TYPE_VALUES}`)
-    .addHelpText('after', `
-Examples:
-  ra api-accounts list
-  ra api-accounts list --type BI
+  // In the order the owner names them: bi, sts, cc.
+  for (const type of [TYPES[1]!, TYPES[0]!, TYPES[2]!]) {
+    const sub = noun.command(type.word).description(`${type.api} accounts (${type.type}): ${type.type === 'BI' ? 'list, show, options, create, update, send-details, reset-password' : 'list, show, options, reset-password'}`);
+    sub.addHelpText('after', `${TYPE_HELP[type.word]}\n${GUIDE_HINT('api-accounts')}\n`);
+    const command = typeCommand(type), prefix = `api-accounts ${type.word}`;
+
+    accountOptions(sub.command('list').description(`[read-only][network] List the ${type.type} accounts`))
+      .addHelpText('after', `
+Example:
+  ${command} list
 
 One account per line, under Oracle's names:
-  userId          the account's ID. ra api-accounts show takes it, or the username.
+  userId          the account's ID. ${command} show takes it, or the username.
   username        the account name
-  type            STS, BI or CNC
+  type            ${type.type}, Oracle's value for this type
   status          active, inactive (disabled) or failed (Oracle could not finish creating it).
                   Worked out from creationStatus and isUserDisabled, as the portal does.
   activeTokens    how many tokens of the account are valid now
   lastSignIn      when the account last signed in; absent when it never did
   clientId        the client ID the integration signs in with. Not a secret.
-  clientScope     STS only: BOTH, LOCAL or CLOUD
-  clientScopes    BI only: the IDs of its data access permissions
-  orgLevelId, locationIdList   BI only: the ID of the level or location it is limited to
-Without --type the command first asks Oracle which types the company has (three
-requests) and then reads the list of each; "notOffered" names the others. A list can
-take Oracle ten to twenty seconds. Names are not searched at Oracle: read the list.
-No password or secret is in the list; Oracle does not send one.
+${LIST_FIELDS_HELP[type.word]}
+A list can take Oracle more than half a minute. Names are not searched at Oracle: read
+the list. No password or secret is in the list; Oracle does not send one.
 `)
-    .action(async (opts: Options & { type?: string }) => {
-      const type = accountType(opts.type, false);
-      if (type) {
-        const started = await begin('api-accounts list', type, opts, [{ relative: type.list, note: `the ${type.type} accounts` }]);
+      .action(async (opts: Options) => {
+        const operation = `${prefix} list`;
+        const started = await begin(operation, type, opts, [{ relative: type.list, note: `the ${type.type} accounts` }]);
         if (!started) return;
-        const accounts = await listOf(started.session, type, 'api-accounts list', opts);
+        const accounts = await listOf(started.session, type, operation, opts);
         if (!accounts) return;
-        tableResult('api-accounts list', { company: started.key, type: type.type, count: accounts.length, accounts });
-        setExit(Exit.ok); return;
-      }
-      let state: State | undefined;
-      const { key } = await pinCompany(store, pinned => { state = pinned; return read(pinned, featurePlan[0]!.relative, opts.timeout); });
-      if (opts.dryRun) { dry('api-accounts list', key, state!, opts, [...featurePlan, ...TYPES.map(each => ({ relative: each.list, note: `the ${each.type} accounts, sent only when Oracle offers the type` }))]); return; }
-      const session = await openSession(store, key, opts);
-      const found = await offered(session, 'api-accounts list', opts), remarks = notes(found), accounts: Account[] = [];
-      const enabled = TYPES.filter(each => found.types.find(entry => entry.type === each.type)?.enabled);
-      for (const each of enabled) {
-        const part = await listOf(session, each, `api-accounts list ${each.type}`, opts);
-        if (!part) return;
-        accounts.push(...part);
-      }
-      tableResult('api-accounts list', { company: key, types: enabled.map(each => each.type), notOffered: TYPES.filter(each => !enabled.includes(each)).map(each => each.type), ...(remarks.length ? { notes: remarks } : {}),
-        count: accounts.length, accounts });
-      setExit(Exit.ok);
-    });
+        tableResult(operation, { company: started.key, type: type.type, count: accounts.length, accounts });
+        setExit(Exit.ok);
+      });
 
-  accountOptions(noun.command('show <account>').description('[read-only][network] Show one API account: status, client ID, email, and what it may reach'))
-    .option('--type <type>', `Required. The account's type: ${TYPE_VALUES}`)
-    .addHelpText('after', `
+    accountOptions(sub.command('show <account>').description(`[read-only][network] Show one ${type.type} account: status, client ID, email, and what it may reach`))
+      .addHelpText('after', `
 Examples:
-  ra api-accounts show Synthetic_Account --type STS
-  ra api-accounts show 11111111-1111-4111-8111-111111111111 --type BI
+  ${command} show Synthetic_Account
+  ${command} show 11111111-1111-4111-8111-111111111111
 
-<account> is the account's userId or its whole username, as printed by ra api-accounts
-list; upper and lower case are treated alike. A part of a name is refused, and so is a
-name that two accounts share: give the userId then. The type is required because Oracle
-keeps each type apart; the list gives every account's type.
+<account> is the account's userId or its whole username, as printed by ${command} list;
+upper and lower case are treated alike. A part of a name is refused, and so is a name
+that two accounts share: give the userId then.
 
 "account" holds Oracle's fields: userId, username, type, status (as in the list),
 email, clientId, clientName, activeTokens, lastSignIn, orgShortName (the enterprise
-short name), authenticationServer, applicationServer, redirectURLs, and what limits it:
-  STS   clientScope; isOrgAccessAllowed (true: every location) and locationIdList
-  BI    clientScopes (permission IDs); islocationLevel, orgLevelId, locationIdList,
-        locationRefList
-  CNC   roles: a Simphony role (objectNum) at a unit of the hierarchy (hierUnitId)
-"access" says the same in words, with the names Oracle's own lists give those IDs:
-  locationScope   STS: "all" or "selected".  BI: "level" or "locations".
-  locations       each with id, locationName and locRef (the location reference)
-  level           BI: the level of the hierarchy, with the number of locations under it
-  dataAccess      BI: "totalsAndDefinitions" or "definitionsOnly"
-  permissions     BI: each permission's id, title and group
-  roles           CNC: the role's name, and the unit's type and name
+short name), authenticationServer, applicationServer, redirectURLs, ${SHOW_HELP[type.word]}
 An ID that Oracle's lists do not hold is shown with "listed": false.
-The command asks whether the company has the type, reads the type's list of accounts
-to find the account, then the account, then the lists that name its IDs: three to
-five requests in all.
-No password or secret is shown: Oracle does not send one.
+The command asks whether the company has the type, reads the list of accounts to find
+the account, then the account, then the lists that name its IDs: three to five
+requests in all. No password or secret is shown: Oracle does not send one.
 `)
-    .action(async (value: string, opts: Options & { type?: string }) => {
-      const type = accountType(opts.type)!, given = accountName(value);
-      const names: Planned[] = type.type === 'STS' ? [{ relative: PLACES.STS, note: 'the locations, sent only when the account is limited to selected locations' }]
-        : type.type === 'BI' ? [{ relative: PLACES.BI, note: 'the locations and levels' }, { relative: SCOPES.BI, note: 'the permissions' }]
-          : [{ relative: ROLES, note: 'the Simphony roles' }, { relative: UNITS, note: 'the hierarchy' }];
-      const started = await begin('api-accounts show', type, opts, [{ relative: type.list, note: `the ${type.type} accounts, to find the account` }, { relative: type.detail('{userId}'), note: 'the account' }, ...names],
-        'The account is looked up in Oracle\'s list on a real run. Nothing was sent now.');
-      if (!started) return;
-      const { key, session } = started, operation = 'api-accounts show';
-      const accounts = await listOf(session, type, `${operation} list`, opts);
-      if (!accounts) return;
-      const row = findAccount(accounts, given, type);
-      const answer = await get(session, type.detail(encodeURIComponent(row.userId)), `${operation} account`, 'the account', opts);
-      if (answer === undefined) return;
-      const detail = readAccount(answer, type, row.userId);
-      // Oracle gives the last sign-in in the list only.
-      if (detail.lastSignIn === undefined && row.lastSignIn !== undefined) detail.lastSignIn = row.lastSignIn;
-      let access: Record<string, unknown>;
-      if (type.type === 'STS') {
-        let places: Places | undefined;
-        if (detail.isOrgAccessAllowed === false) { const read_ = await get(session, PLACES.STS, `${operation} locations`, 'the locations', opts); if (read_ === undefined) return; places = readPlaces(read_); }
-        access = stsAccess(detail, places);
-      } else if (type.type === 'BI') {
-        const places = await get(session, PLACES.BI, `${operation} locations`, 'the locations and levels', opts); if (places === undefined) return;
-        const scopes = await get(session, SCOPES.BI, `${operation} permissions`, 'the permissions', opts); if (scopes === undefined) return;
-        access = biAccess(detail, readPlaces(places), readPermissions(scopes));
-      } else {
-        const roles = await get(session, ROLES, `${operation} roles`, 'the Simphony roles', opts); if (roles === undefined) return;
-        const units = await get(session, UNITS, `${operation} hierarchy`, 'the hierarchy', opts); if (units === undefined) return;
-        access = cncAccess(detail, readRoles(roles), readUnits(units));
-      }
-      tableResult(operation, { company: key, type: type.type, account: shown(detail), access });
-      setExit(Exit.ok);
-    });
+      .action(async (value: string, opts: Options) => {
+        const given = accountName(value), operation = `${prefix} show`;
+        const names: Planned[] = type.type === 'STS' ? [{ relative: PLACES.STS, note: 'the locations, sent only when the account is limited to selected locations' }]
+          : type.type === 'BI' ? [{ relative: PLACES.BI, note: 'the locations and levels' }, { relative: SCOPES.BI, note: 'the permissions' }]
+            : [{ relative: ROLES, note: 'the Simphony roles' }, { relative: UNITS, note: 'the hierarchy' }];
+        const started = await begin(operation, type, opts, [{ relative: type.list, note: `the ${type.type} accounts, to find the account` }, { relative: type.detail('{userId}'), note: 'the account' }, ...names],
+          'The account is looked up in Oracle\'s list on a real run. Nothing was sent now.');
+        if (!started) return;
+        const { key, session } = started;
+        const accounts = await listOf(session, type, `${operation} list`, opts);
+        if (!accounts) return;
+        const row = findAccount(accounts, given, type);
+        const answer = await get(session, type.detail(encodeURIComponent(row.userId)), `${operation} account`, 'the account', opts);
+        if (answer === undefined) return;
+        const detail = readAccount(answer, type, row.userId);
+        // Oracle gives the last sign-in in the list only.
+        if (detail.lastSignIn === undefined && row.lastSignIn !== undefined) detail.lastSignIn = row.lastSignIn;
+        let access: Record<string, unknown>;
+        if (type.type === 'STS') {
+          let places: Places | undefined;
+          if (detail.isOrgAccessAllowed === false) { const read_ = await get(session, PLACES.STS, `${operation} locations`, 'the locations', opts); if (read_ === undefined) return; places = readPlaces(read_); }
+          access = stsAccess(detail, places);
+        } else if (type.type === 'BI') {
+          const places = await get(session, PLACES.BI, `${operation} locations`, 'the locations and levels', opts); if (places === undefined) return;
+          const scopes = await get(session, SCOPES.BI, `${operation} permissions`, 'the permissions', opts); if (scopes === undefined) return;
+          access = biAccess(detail, readPlaces(places), readPermissions(scopes));
+        } else {
+          const roles = await get(session, ROLES, `${operation} roles`, 'the Simphony roles', opts); if (roles === undefined) return;
+          const units = await get(session, UNITS, `${operation} hierarchy`, 'the hierarchy', opts); if (units === undefined) return;
+          access = cncAccess(detail, readRoles(roles), readUnits(units));
+        }
+        tableResult(operation, { company: key, type: type.type, account: shown(detail), access });
+        setExit(Exit.ok);
+      });
 
-  accountOptions(noun.command('options').description('[read-only][network] What Oracle offers for accounts of one type: connection values, permissions, locations'))
-    .option('--type <type>', `Required. The account type: ${TYPE_VALUES}`)
-    .option('--name <text>', 'Only locations, levels and units whose name contains the text; case is ignored')
-    .option('--revenue-centers', 'CNC: list the revenue centres too')
-    .addHelpText('after', `
+    const options = accountOptions(sub.command('options').description(`[read-only][network] What Oracle offers for ${type.type} accounts: connection values, ${type.type === 'BI' ? 'permissions, levels, locations' : type.type === 'STS' ? 'client scope, locations' : 'roles, units of the hierarchy'}`))
+      .option('--name <text>', `Only ${type.type === 'BI' ? 'levels and locations' : type.type === 'STS' ? 'locations' : 'units'} whose name contains the text; case is ignored`);
+    if (type.type === 'CNC') options.option('--revenue-centers', 'List the revenue centres too');
+    options.addHelpText('after', `
 Examples:
-  ra api-accounts options --type STS
-  ra api-accounts options --type BI --name harbour
+  ${command} options
+  ${command} options --name harbour
 
 What an account of the type can be given, with Oracle's own IDs and values:
-  connection   every type: enterpriseShortName, authenticationServer and applicationServer,
-               the values an integration needs beside the account. An empty
+  connection   enterpriseShortName, authenticationServer and applicationServer, the
+               values an integration needs beside the account. An empty
                applicationServer means Oracle shows none for the type.
-  clientScope  STS: the client scope values
-  locations    STS and BI: the locations an account can be limited to, each with id,
-               locationName, locRef (the location reference) and its parent level
-  permissions  BI: the data access permissions, each with id, title and group
-  levels       BI: the levels of the hierarchy an account can be limited to, each with
-               id, locationName, locRef and numTotalLocations
-  roles        CNC: the Simphony roles, each with objectNum and name
-  units        CNC: the enterprise, zones and locations a role can be given at, each with
-               hierUnitId, hierType, name, hierUnitObjNum and the units it sits under.
-               Revenue centres are counted, and listed with --revenue-centers.
-The IDs here are the ones an account holds: ra api-accounts show uses the same lists.
+${OPTIONS_HELP[type.word]}
+The IDs here are the ones an account holds: ${command} show uses the same lists.${type.type === 'CNC' ? '' : `
 A location's id here is not the location ID that ra reports, ra subjects and ra checks
-take; the name is the same in both.
+take; the name is the same in both.`}
 `)
-    .action(async (opts: Options & { type?: string; name?: string; revenueCenters?: boolean }) => {
-      const type = accountType(opts.type)!, wanted = opts.name?.trim().toLowerCase();
-      if (opts.name !== undefined && !wanted) throw new CliError(Exit.usage, '--name needs a text');
-      if (opts.revenueCenters && type.type !== 'CNC') throw new CliError(Exit.usage, '--revenue-centers goes with --type CNC');
-      const operation = 'api-accounts options';
-      const plan: Planned[] = [{ relative: connection(type), note: 'the connection values', label: 'connection' },
-        ...(type.type === 'STS' ? [{ relative: SCOPES.STS, note: 'the client scope values', label: 'scope' }, { relative: PLACES.STS, note: 'the locations', label: 'locations' }]
-          : type.type === 'BI' ? [{ relative: SCOPES.BI, note: 'the permissions', label: 'permissions' }, { relative: PLACES.BI, note: 'the locations and levels', label: 'locations' }]
-            : [{ relative: ROLES, note: 'the Simphony roles', label: 'roles' }, { relative: UNITS, note: 'the hierarchy', label: 'hierarchy' }])];
-      const started = await begin(operation, type, opts, plan);
-      if (!started) return;
-      const { key, session } = started, answers: unknown[] = [];
-      for (const request of plan) { const answer = await get(session, request.relative, `${operation} ${request.label}`, request.note, opts); if (answer === undefined) return; answers.push(answer); }
-      const match = (name: string): boolean => wanted === undefined || name.toLowerCase().includes(wanted);
-      const listed = <T>(items: T[]): { count: number; items: T[] } => ({ count: items.length, items });
-      const head = { company: key, type: type.type, api: type.api, ...(wanted === undefined ? {} : { name: opts.name!.trim() }), connection: readConnection(answers[0]) };
-      if (type.type === 'STS') {
-        const places = readPlaces(answers[2]);
-        tableResult(operation, { ...head, clientScope: readClientScope(answers[1]), locations: listed(places.locations.filter(place => match(place.locationName))) });
-      } else if (type.type === 'BI') {
-        const permissions = readPermissions(answers[1]), places = readPlaces(answers[2]);
-        tableResult(operation, { ...head, permissions: { groups: permissions.groups, ...listed(permissions.items) }, levels: listed(places.levels.filter(place => match(place.locationName))), locations: listed(places.locations.filter(place => match(place.locationName))) });
-      } else {
-        const units = readUnits(answers[2]).filter(unit => match(unit.name)), centers = units.filter(isRevenueCenter);
-        tableResult(operation, { ...head, roles: listed(readRoles(answers[1])), units: { ...listed(opts.revenueCenters ? units : units.filter(unit => !isRevenueCenter(unit))), revenueCenters: centers.length,
-          ...(centers.length && !opts.revenueCenters ? { note: 'Revenue centres are counted, not listed. Add --revenue-centers to list them.' } : {}) } });
-      }
-      setExit(Exit.ok);
-    });
+      .action(async (opts: Options & { name?: string; revenueCenters?: boolean }) => {
+        const wanted = opts.name?.trim().toLowerCase();
+        if (opts.name !== undefined && !wanted) throw new CliError(Exit.usage, '--name needs a text');
+        const operation = `${prefix} options`;
+        const plan: Planned[] = [{ relative: connection(type), note: 'the connection values', label: 'connection' },
+          ...(type.type === 'STS' ? [{ relative: SCOPES.STS, note: 'the client scope values', label: 'scope' }, { relative: PLACES.STS, note: 'the locations', label: 'locations' }]
+            : type.type === 'BI' ? [{ relative: SCOPES.BI, note: 'the permissions', label: 'permissions' }, { relative: PLACES.BI, note: 'the locations and levels', label: 'locations' }]
+              : [{ relative: ROLES, note: 'the Simphony roles', label: 'roles' }, { relative: UNITS, note: 'the hierarchy', label: 'hierarchy' }])];
+        const started = await begin(operation, type, opts, plan);
+        if (!started) return;
+        const { key, session } = started, answers: unknown[] = [];
+        for (const request of plan) { const answer = await get(session, request.relative, `${operation} ${request.label}`, request.note, opts); if (answer === undefined) return; answers.push(answer); }
+        const match = (name: string): boolean => wanted === undefined || name.toLowerCase().includes(wanted);
+        const listed = <T>(items: T[]): { count: number; items: T[] } => ({ count: items.length, items });
+        const head = { company: key, type: type.type, api: type.api, ...(wanted === undefined ? {} : { name: opts.name!.trim() }), connection: readConnection(answers[0]) };
+        if (type.type === 'STS') {
+          const places = readPlaces(answers[2]);
+          tableResult(operation, { ...head, clientScope: readClientScope(answers[1]), locations: listed(places.locations.filter(place => match(place.locationName))) });
+        } else if (type.type === 'BI') {
+          const permissions = readPermissions(answers[1]), places = readPlaces(answers[2]);
+          tableResult(operation, { ...head, permissions: { groups: permissions.groups, ...listed(permissions.items) }, levels: listed(places.levels.filter(place => match(place.locationName))), locations: listed(places.locations.filter(place => match(place.locationName))) });
+        } else {
+          const units = readUnits(answers[2]).filter(unit => match(unit.name)), centers = units.filter(isRevenueCenter);
+          tableResult(operation, { ...head, roles: listed(readRoles(answers[1])), units: { ...listed(opts.revenueCenters ? units : units.filter(unit => !isRevenueCenter(unit))), revenueCenters: centers.length,
+            ...(centers.length && !opts.revenueCenters ? { note: 'Revenue centres are counted, not listed. Add --revenue-centers to list them.' } : {}) } });
+        }
+        setExit(Exit.ok);
+      });
+  }
 }
