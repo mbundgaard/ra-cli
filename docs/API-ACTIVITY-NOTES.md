@@ -292,6 +292,41 @@ empty response. The commands therefore recognise the text (`NOTHING_STORED`), sa
 `stored: false` with a note naming both causes, and write no `--out` file. If Oracle
 changes the wording, the text is delivered as any other non-JSON payload.
 
+### Locations across the nouns
+
+On 2026-12-05, after the noun was ready, the coordinator compared how a location is
+identified in `reports`, `subjects`, `checks` and this noun, on the first company (183
+locations), with about 22 read-only requests. The author did not send them; the findings
+were reported to him:
+
+1. **One ID and one name across three nouns.** `reports options`, `subjects lookup
+   locations` and `checks options` give the same ID and the same name for every
+   location. All 182 locations in the reports list matched the other two; the other two
+   list one location more. Oracle's answers behind all three hold ID and name only.
+2. **`biapi` logs the name.** 17 of 17 distinct `locationName` values in the BI log were
+   names in those lists.
+3. **`stsg2` logs the location reference.** 145 distinct `locationName` values in three
+   minutes of the Transaction Services log, all three digits, none equal to any ID or
+   name in the lists.
+4. **The reference is the customer's own.** It is a value the customer sets for each
+   property. It is not the location number (`locNum`, a column in 39 subjects) and not
+   the ID; the owner confirmed this. On this company 144 of the 145 references were a
+   `locNum` in a one-day query of a daily-total subject, because this customer set them
+   alike. That is a choice, not a rule, so translating a reference through `locNum` is
+   wrong in general. The guide says so.
+5. **The reference lives in Simphony's configuration.** Oracle's Configuration and
+   Content API, operation `hierarchy/getHierarchy`, answers with `locRef` and
+   `parentLocRef`. The October research's "locations" requests
+   (`research/locations/`) were that API, called by the portal behind the scenes. Sent to
+   the Reporting and Analytics server with RaCli's login it is not served: of two
+   attempts, the second was answered with the server's default page and HTTP 405; the
+   first failed too, its status not recorded. The sibling tool for that API is `cc`
+   (`cc hierarchy list`). RaCli does not depend on it; the guide points to it as where
+   the reference is kept.
+
+What this means for the noun: `--location` takes a name (`biapi`) or a reference
+(`stsg2`), never the ID the other nouns take, and `ra` cannot translate between them.
+
 ## Where this departs from the brief, and why
 
 1. **A fourth verb, `apis`.** The brief asked for one only if an agent had no other way
@@ -341,6 +376,11 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
   rest on one company and one environment.
 - Any third company or environment.
 - What Oracle answers on the list route for an API it does not list for the company.
+- Locations, on a second company: that the three nouns share IDs and names, that
+  `biapi` logs the name and `stsg2` the reference. All of it was seen on the first
+  company only.
+- Translating a location reference through the Configuration and Content API (`cc
+  hierarchy list`): it is where the reference is kept, but nobody has used it for this.
 - The `columns` GET, the column preference POST and the `debug` route: deliberately
   never sent.
 

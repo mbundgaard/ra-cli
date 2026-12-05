@@ -212,6 +212,8 @@ Lists: `locations`, `revenuecenters`, `menuitems`, `familygroups`, `majorgroups`
 {"items":[{"id":12,"name":"Example location"}],"count":1}
 ```
 
+A location has the same ID in `reports`, `subjects` and `checks` (seen on one company).
+
 The lists are flat: a revenue centre does not say which location it belongs to. To see
 the pairs, query a subject that has both, for example
 `--columns locName,rvc,rvcNum` on Operations Daily Total.

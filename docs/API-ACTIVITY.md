@@ -125,7 +125,7 @@ One call per line, newest first. The fields carry Oracle's names:
 | `httpMethod`, `statusCode` | The call's HTTP method, and the status it was answered with. |
 | `errorMessage` | Oracle's error text. Present on failed calls only. |
 | `executionTime` | How long the call took. The figures read as milliseconds; Oracle does not say. |
-| `locationName` | The location the call concerned. For `stsg2` it is the location's reference, for `biapi` its name. `cncapi` calls have none. |
+| `locationName` | The location the call concerned, in a different form per API: for `biapi` the location's name, for `stsg2` the customer's own location reference, which is neither the name nor the ID the other nouns take. `cncapi` calls have none. See "Locations" below. |
 | `userName` | The API account that made the call. On `cncapi` it is an ID, not a name. |
 | `sourceIP` | The address the call came from. Seen on `biapi` only. |
 | `url` | The address that was called. |
@@ -147,12 +147,38 @@ filtered on.
 | `--at <time>` | Calls logged in that one second, whatever the fraction. Written `yyyy-MM-ddTHH:mm:ss`, in UTC. | `--at 2026-01-31T18:31:07` |
 
 - Because `--location` matches a part, `--location 10` also finds locations 101 and 210.
-  Check `locationName` in the result. For `stsg2` give the location's reference, for
-  `biapi` a part of its name.
+  Check `locationName` in the result. For `stsg2` give the location reference, for
+  `biapi` a part of its name: see "Locations" below.
+- A location's ID, as `ra reports`, `ra subjects` and `ra checks` take it, does not work
+  here: no log holds it.
 - To find failed calls, ask for the status codes one at a time (`--status 400`, then
   401, 403, 404, 500); there is no "all errors" filter.
 - `--at` narrows inside the window; the window is still required and must contain that
   second.
+
+### Locations
+
+`locationName` does not hold the same thing in every log:
+
+| `--api` | `locationName` holds |
+| --- | --- |
+| `biapi` | The location's name: the same name `ra reports options`, `ra subjects lookup locations` and `ra checks options` list for it. |
+| `stsg2` | The location reference: a short code the customer sets for each property in Simphony's configuration. It is not the location's name, not the ID the other nouns take, and not the location number (`locNum` in subjects). |
+| `cncapi` | Nothing. Its calls carry no location. |
+
+`ra` cannot translate a location reference into a name or an ID: no list it reads holds
+the reference. The reference is kept in Simphony's configuration, which Reporting and
+Analytics does not serve. Oracle's Configuration and Content API has it, as `locRef` in
+the location hierarchy, and the sibling tool for that API lists the hierarchy with
+`cc hierarchy list`. So when the user names a location by name, ask them for its
+reference, or look it up there.
+
+**Do not take a location reference for a location number**, even when it looks like
+one. Many customers set the reference equal to the location number, and on one company
+nearly every reference in the log was also a `locNum`. That is the customer's choice,
+not a rule: where a customer has set them differently, a reference that matches some
+location number points at the wrong location. Do not translate a reference through
+`locNum`.
 
 ### Paging
 
@@ -280,8 +306,8 @@ Start with what the user knows and narrow:
 
 1. **When.** Convert the time to UTC and take a few minutes around it:
    `--from 2026-01-31T18:25 --to 2026-01-31T18:35`.
-2. **Where.** Add `--location` with the location's reference (`stsg2`) or part of its
-   name (`biapi`).
+2. **Where.** Add `--location` with the location reference (`stsg2`) or part of the
+   location's name (`biapi`). The reference is the customer's own code; see "Locations".
 3. **What kind.** Add `--method POST` to leave out the polling GETs, or `--status 400`
    for a failure.
 4. Look at `totalRecords`. If it is still large, narrow the window further rather than
@@ -313,6 +339,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 - **Other filters.** Only method, status, location and the exact second. Not the
   operation, the account, the address, the URL, a text in a payload, or a range of
   status codes. Narrow the window and read the list instead.
+- **Translating a location reference** into a name or an ID, or filtering a log by a
+  location's ID. See "Locations".
 - **Searching inside payloads.** A payload is read one call at a time, by ID.
 - **All pages in one command**, or all payloads of a list.
 - **A payload over 16 MiB.** The command stops with exit code 11 and delivers nothing;
@@ -333,6 +361,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 - How many calls a window may hold before Oracle takes longer than `--timeout` allows.
   It lies somewhere above 650,000 on the one busy log that was tried.
 - How Oracle answers a `requestId` that belongs to another API.
+- Whether `locationName` holds the name (`biapi`) and the reference (`stsg2`) on other
+  companies too. It was compared with the location lists on one company only.
 - Whether the rest holds elsewhere. The filters, the edges of the window, the seven days
   and the payloads were seen on one company. On the second, in another environment,
   only `apis`, the refusal of an `--api` Oracle does not list there, and one whole-day

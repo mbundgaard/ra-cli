@@ -39,7 +39,8 @@ ra checks options
 ```
 
 `monthsBack` is how far back this company keeps checks, in months. Add `--name <text>`
-to list only locations whose name contains the text.
+to list only locations whose name contains the text. A location has the same ID in
+`reports`, `subjects` and `checks` (seen on one company).
 
 ## A location's choices
 

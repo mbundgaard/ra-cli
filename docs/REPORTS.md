@@ -179,7 +179,8 @@ Left out, each means "all". Give only one of the three menu item options. Revenu
 centres and order channels are listed within the locations you chose, so an ID that
 belongs to another location is refused. Every ID is
 checked against Oracle's list for that report before anything is run, because Oracle
-itself answers an unknown ID as if nothing had been chosen.
+itself answers an unknown ID as if nothing had been chosen. A location has the same ID
+in `reports`, `subjects` and `checks` (seen on one company).
 
 **Day parts are each customer's own.** One customer has Breakfast, Lunch and Dinner,
 another only "All Day". `ra reports options <id>` shows what this customer has

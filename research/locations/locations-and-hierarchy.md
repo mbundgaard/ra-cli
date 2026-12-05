@@ -3,6 +3,8 @@
 > Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > The numbers in the example are invented.
+>
+> Kept as the first record. The area is closed for RaCli (2026-12-05): these requests are Oracle's Configuration and Content API, which the R&A server does not serve to RaCli's login, and the location lists RaCli needs exist already. What is known about locations across the nouns, and where the location reference is kept, is in "Locations across the nouns" in `docs/API-ACTIVITY-NOTES.md`. Where the two differ, the notes are right.
 
 The user opened/fetched locations after inspecting People. The captured navigation included:
 
