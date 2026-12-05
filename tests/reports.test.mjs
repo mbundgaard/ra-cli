@@ -78,7 +78,7 @@ test('reports show describes one report and gives the command that runs it', asy
   assert.equal(show.code, 0, show.stderr);
   assert.deepEqual(data(show).report, { id: 7, title: 'Synthetic Daily Report', runnable: true, parts: ['Synthetic Totals', 'Synthetic Share', 'Synthetic Hours'],
     parameters: [{ name: 'Business Dates', kind: 'businessDate', option: '--date', required: true }, { name: 'Locations', kind: 'locations', option: '--location', default: 'all' },
-      { name: 'Revenue Centers', kind: 'revenueCenters', option: '--revenue-center', default: 'all' }, { name: 'Day Parts', kind: 'dayParts', default: 'all' }] });
+      { name: 'Revenue Centers', kind: 'revenueCenters', option: '--revenue-center', default: 'all' }, { name: 'Day Parts', kind: 'dayParts', option: '--day-part', default: 'all' }] });
   assert.equal(data(show).run, 'ra reports run 7 --date <yyyy-MM-dd>');
   assert.ok(show.stdout.split('\n').includes('        { "name": "Locations", "kind": "locations", "option": "--location", "default": "all" },'));
   assert.doesNotMatch(show.stdout, /90[1-3]/); // part IDs are Oracle's business, not the caller's
@@ -100,7 +100,8 @@ test('reports options lists the choices Oracle offers for each option', async t 
   const result = await s.run(['reports', 'options', '7']);
   assert.equal(result.code, 0, result.stderr);
   const options = Object.fromEntries(data(result).options.map(option => [option.option, option]));
-  assert.deepEqual(Object.keys(options), ['--date', '--location', '--revenue-center', '--order-type', '--major-group', '--family-group', '--menu-item']);
+  assert.deepEqual(Object.keys(options), ['--date', '--location', '--revenue-center', '--day-part', '--order-type', '--major-group', '--family-group', '--menu-item']);
+  assert.deepEqual(options['--day-part'].choices, [{ name: 'Synthetic Lunch', start: '11:00 AM', end: '2:59 PM', days: ['Monday', 'Tuesday'] }, { name: 'Synthetic Dinner Æ' }]);
   assert.deepEqual(options['--date'].presets, [{ name: 'Yesterday', title: 'Yesterday', from: '2026-01-30' }, { name: 'LastMonth', title: 'Last Month', from: '2025-12-01', to: '2025-12-31' }]);
   assert.deepEqual(options['--location'].choices, [{ id: '11', name: 'Synthetic North' }, { id: '12', name: 'Synthetic South' }]);
   assert.deepEqual(options['--revenue-center'].choices, [{ id: '21', name: 'Synthetic Bar' }, { id: '22', name: 'Synthetic Æ Café' }]);
@@ -141,12 +142,12 @@ test('reports run asks for every part once, saves a PDF and prints only a receip
 
 test('reports run with choices: the lists are read, the IDs checked, and the names shown', async t => {
   const s = await server(t), out = path.join(s.directory, 'chosen.pdf');
-  const result = await s.run(['reports', 'run', '7', '--date', 'last-month', '--location', '12', '--revenue-center', '22,21', '--out', out, '--quiet']);
+  const result = await s.run(['reports', 'run', '7', '--date', 'last-month', '--location', '12', '--revenue-center', '22,21', '--day-part', 'synthetic LUNCH', '--out', out, '--quiet']);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(s.calls.map(short).slice(0, 4), ['7', 'filters/myreports/7', 'locOrgHierarchy/7', 'rvcHierarchy/7']);
   const body = JSON.parse(s.bodies[0]);
   assert.deepEqual(body.businessDateSelection.selectionSystemTypes, ['LastMonth']); assert.deepEqual(body.businessDateSelection.selectionValueTypes, [3]);
-  assert.deepEqual(body.locationSelection, { locationHid: 6, locationIdList: [[12]] }); assert.deepEqual(body.rvcSelection.revCenterIdList, [['22', '21']]);
+  assert.deepEqual(body.locationSelection, { locationHid: 6, locationIdList: [[12]] }); assert.deepEqual(body.rvcSelection.revCenterIdList, [['22', '21']]); assert.deepEqual(body.dayPartSelection.dayPartsIdList, [['synthetic lunch']]);
   assert.deepEqual(data(result).parameters.slice(0, 3), [{ name: 'Business Dates', value: 'Last Month (2025-12-01 - 2025-12-31)' }, { name: 'Locations', value: 'Synthetic South' }, { name: 'Revenue Centers', value: 'Synthetic Æ Café, Synthetic Bar' }]);
   // An ID Oracle does not list, or an option the report does not take, stops before anything is run.
   const sent = s.bodies.length;

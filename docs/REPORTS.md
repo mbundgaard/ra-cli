@@ -6,7 +6,7 @@ the report in the portal. This guide is written for an agent using the `ra` comm
 it works inside is in REPORTS-NOTES.md in the source repository.
 
 **This noun is in progress.** Every command and option described here has been run
-against a live system, on one company. A few kinds of choice are not supported yet; see
+against a live system, on one company. A few things are not supported yet; see
 "What is not possible yet".
 
 ## A report is not data
@@ -89,7 +89,7 @@ ra reports show 3
       { "name": "Business Dates", "kind": "businessDate", "option": "--date", "required": true },
       { "name": "Locations", "kind": "locations", "option": "--location", "default": "all" },
       { "name": "Revenue Centers", "kind": "revenueCenters", "option": "--revenue-center", "default": "all" },
-      { "name": "Day Parts", "kind": "dayParts", "default": "all" }
+      { "name": "Day Parts", "kind": "dayParts", "option": "--day-part", "default": "all" }
     ],
     "runnable": true,
     "parts": [ "Sales and Margin", "Costs", "Sales Metrics" ]
@@ -131,11 +131,13 @@ lists, for each option the report takes, what Oracle offers:
     "presets": [ { "name": "Yesterday", "title": "Yesterday", "from": "2026-01-30" },
                  { "name": "LastMonth", "title": "Last Month", "from": "2025-12-01", "to": "2025-12-31" } ] },
   { "option": "--location", "name": "Locations", "choices": [ { "id": "11", "name": "North" }, { "id": "12", "name": "South" } ] },
-  { "option": "--revenue-center", "name": "Revenue Centers", "choices": [ { "id": "21", "name": "Bar" } ] }
+  { "option": "--revenue-center", "name": "Revenue Centers", "choices": [ { "id": "21", "name": "Bar" } ] },
+  { "option": "--day-part", "name": "Day Parts", "takes": "names, not IDs",
+    "choices": [ { "name": "Lunch", "start": "11:00 AM", "end": "2:59 PM", "days": [ "Monday", "Tuesday" ] } ] }
 ] }
 ```
 
-You pass the `id`. The lists are read from Oracle each time and are never saved. Menu
+You pass the `id`, or for day parts the `name`. The lists are read from Oracle each time and are never saved. Menu
 items can be thousands, so they are listed only with `--menu-items`; major groups and
 family groups are always listed. Nothing is run.
 
@@ -158,7 +160,7 @@ ra reports run 3 --date last-month --location 12 --out north.pdf
 
 A report marked `single` takes one day. A report with `maxDays` refuses a longer range.
 
-### Choosing locations, revenue centres, order types and menu items
+### Choosing locations, revenue centres, order types, menu items and day parts
 
 | Option | Takes |
 | --- | --- |
@@ -168,10 +170,17 @@ A report marked `single` takes one day. A report with `maxDays` refuses a longer
 | `--major-group <ids>` | Menu items, by major group. |
 | `--family-group <ids>` | Menu items, by family group. |
 | `--menu-item <ids>` | Menu items, by their own IDs. |
+| `--day-part <names>` | Day parts, by name. |
 
 Left out, each means "all". Give only one of the three menu item options. Every ID is
 checked against Oracle's list for that report before anything is run, because Oracle
 itself answers an unknown ID as if nothing had been chosen.
+
+**Day parts are each customer's own.** One customer has Breakfast, Lunch and Dinner,
+another only "All Day". `ra reports options <id>` shows what this customer has
+configured, with the hours and weekdays of each. A day part is given by its name, in
+quotes when it has a space (`--day-part "late night"`); upper and lower case do not
+matter. With a single day part, choosing it gives the same report as leaving it out.
 
 Some reports require a choice (`required` in `show`). If Oracle offers exactly one, `ra`
 chooses it, as the portal does; otherwise it says which option is needed.
@@ -267,7 +276,7 @@ default it lands in the current folder, so check where you are, or give `--out`.
 | `Report N (...) cannot be run: ...` (exit 6) | The report needs a kind of choice `ra` does not support yet. Nothing was run. | Tell the user why. Look for another variant, or use a subject for the figures. |
 | `it needs --date`, `it needs --location` ... (exit 6) | A required option was left out. | Run `show` for what is required and `options` for the IDs. |
 | `it does not take --order-type` ... (exit 6) | The report has no such parameter. | Leave the option out. |
-| `--location 99 is not one of the locations this report offers` (exit 6) | The ID is not in Oracle's list for this report. | Run `ra reports options <id>`. |
+| `--location 99 is not one of the locations this report offers` (exit 6) | The ID, or the day part's name, is not in Oracle's list for this report. | Run `ra reports options <id>`. |
 | `it compares 2 date selections: give --date 2 times` (exit 6) | A comparison report. | Give the option once per selection. |
 | `it takes one date, not a range or a list` (exit 6) | A `single` report. | Give one day. |
 | `<file> exists; nothing was run` (exit 6) | The file is there already. | Give another `--out`, or `--force` if the user wants it replaced. |
@@ -282,8 +291,7 @@ Oracle.
 
 ## What is not possible yet
 
-- Choosing day parts or a pay period. Day parts are always "all"; the one report that
-  takes a pay period is refused.
+- Choosing a pay period. The one report that takes one is refused.
 - Choosing menu items by a menu item hierarchy other than major and family group.
 - Charts with two value axes, and charts with too many bars to read, are shown as a
   table of their values.

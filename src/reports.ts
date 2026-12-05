@@ -75,7 +75,7 @@ function optionSource(session: Session, id: number, opts: Options): OptionSource
     return read.value;
   };
   const once = <T>(load: () => Promise<T>): (() => Promise<T>) => { let known: Promise<T> | undefined; return () => known ??= load(); };
-  const filters = once(async () => parseFilters(await fetch('date presets and order types', `filters/myreports/${id}`)));
+  const filters = once(async () => parseFilters(await fetch('date presets, order types and day parts', `filters/myreports/${id}`)));
   const locations = once(async () => parseLocations(await fetch('locations', `locOrgHierarchy/${id}`)));
   const revenueCenters = new Map<string, ReturnType<OptionSource['revenueCenters']>>(), groups = new Map<GroupKind, Promise<Choice[]>>();
   return {
@@ -233,6 +233,9 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
           else if (parameter.kind === 'locations') options.push({ option: '--location', name: parameter.name, choices: pick((await source.locations()).items) });
           else if (parameter.kind === 'revenueCenters') options.push({ option: '--revenue-center', name: parameter.name, choices: pick((await source.revenueCenters([])).items) });
           else if (parameter.kind === 'orderTypes') options.push({ option: '--order-type', name: parameter.name, choices: pick((await source.filters()).orderTypes) });
+          // Day parts are the customer's own and are chosen by name.
+          else if (parameter.kind === 'dayParts') options.push({ option: '--day-part', name: parameter.name, takes: 'names, not IDs',
+            choices: (await source.filters()).dayParts.map(part => ({ name: part.name, ...(part.start ? { start: part.start } : {}), ...(part.end ? { end: part.end } : {}), ...(part.days ? { days: part.days } : {}) })) });
           else if (parameter.kind === 'menuItems') {
             options.push({ option: '--major-group', name: 'Major Groups', choices: pick(await source.group('majorGroups')) }, { option: '--family-group', name: 'Family Groups', choices: pick(await source.group('familyGroups')) });
             options.push(opts.menuItems ? { option: '--menu-item', name: 'Menu Items', choices: pick(await source.group('menuItems')) } : { option: '--menu-item', name: 'Menu Items', choices: 'listed with --menu-items' });
@@ -253,6 +256,7 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
     .option('--major-group <ids>', 'Menu items by major group IDs; default all menu items', collect, [])
     .option('--family-group <ids>', 'Menu items by family group IDs', collect, [])
     .option('--menu-item <ids>', 'Menu items by their own IDs', collect, [])
+    .option('--day-part <names>', 'Day parts by name, separated by commas, as the customer has named them; default all', collect, [])
     .option('--set <name=value>', 'A report-specific field (see ra reports show); repeatable', collect, [])
     .option('--out <file>', 'Where to save the PDF; default: <report name>-<dates>.pdf in the current folder')
     .option('--force', 'Replace the file if it exists')
@@ -262,11 +266,11 @@ family groups are always listed. Nothing is run. The lists are read from Oracle 
 Examples:
   ra reports run 3 --date 2026-01-31
   ra reports run 3 --date 2026-01-01..2026-01-31 --revenue-center 4711 --locale da-DK
-  ra reports run 3 --date last-month --out daily-operations.pdf
+  ra reports run 3 --date last-month --day-part lunch --out daily-operations.pdf
   ra reports run 150 --date 2026-01-31 --date 2026-01-24      (a report that compares two dates)
 
 ra reports show <id> says which of these options a report takes and which it requires;
-ra reports options <id> lists the IDs and the date presets. An option the report does not
+ra reports options <id> lists the IDs, the date presets and the customer's day parts. An option the report does not
 take, or an ID Oracle does not list for it, is refused before anything is run. What is
 left out means "all", except where the report requires a choice.
 
@@ -279,10 +283,10 @@ data. The PDF holds the customer's figures: save it where it belongs and do not 
 figures out of it. Without --out it is saved in the current folder; an existing file is
 not replaced unless --force is given.
 `)
-    .action(async (value: string, opts: Options & { date: string[]; location: string[]; revenueCenter: string[]; orderType: string[]; majorGroup: string[]; familyGroup: string[]; menuItem: string[]; set: string[];
+    .action(async (value: string, opts: Options & { date: string[]; location: string[]; revenueCenter: string[]; orderType: string[]; majorGroup: string[]; familyGroup: string[]; menuItem: string[]; dayPart: string[]; set: string[];
       out?: string; force?: boolean; page: string; locale: string }) => {
       const id = reportId(value);
-      const input: RunInput = { ...noInput(), dates: opts.date, locations: opts.location, revenueCenters: opts.revenueCenter, orderTypes: opts.orderType, majorGroups: opts.majorGroup, familyGroups: opts.familyGroup, menuItems: opts.menuItem, set: opts.set };
+      const input: RunInput = { ...noInput(), dates: opts.date, locations: opts.location, revenueCenters: opts.revenueCenter, orderTypes: opts.orderType, majorGroups: opts.majorGroup, familyGroups: opts.familyGroup, menuItems: opts.menuItem, dayParts: opts.dayPart, set: opts.set };
       for (const selection of input.dates) parseDateSelection(selection); // what can be checked offline is checked first
       const page = opts.page.toLowerCase() === 'a4' ? 'A4' : opts.page.toLowerCase() === 'letter' ? 'Letter' : undefined;
       if (!page) throw new CliError(Exit.usage, '--page must be a4 or letter');

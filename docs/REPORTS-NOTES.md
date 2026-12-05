@@ -191,13 +191,14 @@ script and never printed.
 | Report-specific fields | `customizedParamSelection` is the declared `postData` with values filled in. Several choices are one string with commas; an array is rejected. Leaving the object empty equals the defaults. A required text field left empty gives QE019. |
 | A report with one choice only (`paramSelectionType` 1) on dates | A range or a list gives QE019; one date works. |
 | `maximumSelection` on dates | The page compares it with the days between first and last, so 7 allows 8 days. Oracle itself does not enforce it. |
+| Day parts by name | The page sends the day part's label in lower case in all three lists of `dayPartSelection`, never the `value` from `dayPartFilter`: that number is different on every call and gives no data when sent. "all day" and "All Day" both equal "all"; an unknown name gives QE020; a known and an unknown name together equal the known one. The page hides the filter when a customer has two day parts or fewer. |
 | A part the account may not view | HTTP 500 "User does not have permission". Such parts are skipped. |
 
 The option calls, as RaCli uses them:
 
 | Call | Returns |
 | --- | --- |
-| `GET reports/filters/myreports/{id}` | `businessDateFilter` (22 presets with `start`, `end`, `title`, dates as `MM/dd/yyyy`), `orderTypeFilter` (`id`, `title`) when the report takes order types, `dayPartFilter`. |
+| `GET reports/filters/myreports/{id}` | `businessDateFilter` (22 presets with `start`, `end`, `title`, dates as `MM/dd/yyyy`), `orderTypeFilter` (`id`, `title`) when the report takes order types, `dayPartFilter` (`label`, `value`, `fixedStart`, `fixedEnd`, `applicableDays`): the customer's own day parts. |
 | `GET reports/locOrgHierarchy/{id}` | Hierarchies with `rawData` of `id`, `locationName`. POST is refused here. |
 | `POST reports/rvcHierarchy/{id}` with `{"locationIdList":[...]}` | Hierarchies; the one whose items have an `id` is the flat list. |
 | `GET reports/majorGroups/{id}`, `familyGroups`, `menuItems` | `items` of `id`, `label`; paged, and `limit` and `offset` are required. |
@@ -205,8 +206,8 @@ The option calls, as RaCli uses them:
 
 Not verified, and why:
 
-- **Day parts by ID.** The company has only "All Day"; sending its value gave no data,
-  and the report's own rows show other numbers. Not understood, so not offered.
+- **A day part that narrows a report.** The company has only "All Day", so what could be
+  shown is that choosing it by name equals "all" and that an unknown name gives no data.
 - **Pay period.** The list is empty for this company.
 - **Order channels and events.** No report declares them.
 - **Menu item hierarchy** (`categoryGroupID`). The company has none.
@@ -261,7 +262,7 @@ kind it is, and each kind has its own object in the request body. From Oracle's 
 | 3 | Revenue centres | `rvcSelection` | `--revenue-center`, comparisons |
 | 4 | Order types | `orderTypeSelection` | `--order-type` |
 | 5 | Menu items | `menuItemSelection` | `--major-group`, `--family-group`, `--menu-item`, comparisons |
-| 6 | Day parts | `dayPartSelection` | always "all"; a report that demands a choice is refused |
+| 6 | Day parts | `dayPartSelection` | `--day-part`, by name |
 | 7 | Pay period | `payPeriodSelection` | refused (one report) |
 | 8 | Event | `eventSelection` | no report declares it |
 | 9 | Event type | `eventTypeSelection` | no report declares it |
@@ -360,7 +361,7 @@ the rest", rather than guess.
 
 ### To do on this track
 
-1. Day parts by ID, on a company that has several.
+1. Day parts on a company that has several: confirm that one narrows the report.
 2. Pay period, on a company that has pay periods.
 3. A company with several locations: comparisons of locations, revenue centres within
    chosen locations, a limit on how many may be chosen.

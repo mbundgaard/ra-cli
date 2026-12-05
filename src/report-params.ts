@@ -71,7 +71,7 @@ const OPTIONS: Record<string, { kind: ParameterKind; label: string; option?: str
   '3': { kind: 'revenueCenters', label: 'Revenue Centers', option: '--revenue-center' },
   '4': { kind: 'orderTypes', label: 'Order Types', option: '--order-type' },
   '5': { kind: 'menuItems', label: 'Menu Items', option: '--major-group, --family-group or --menu-item' },
-  '6': { kind: 'dayParts', label: 'Day Parts' },
+  '6': { kind: 'dayParts', label: 'Day Parts', option: '--day-part' },
   '7': { kind: 'payPeriod', label: 'Pay Period' },
   '11': { kind: 'custom', label: 'Other Filters', option: '--set' },
 };
@@ -150,12 +150,8 @@ function parse(definition: unknown, id: number): Parsed {
       declared.push({ searchId, mustChoose: true, parameter: { ...parameter, option: '--date', required: true, ...(selections > 1 ? { selections } : {}), ...(single ? { single: true as const } : {}), ...(limit && !single ? { maxDays: limit + 1 } : {}) } });
       continue;
     }
-    if (known.kind === 'dayParts') {
-      // Choosing day parts could not be verified: the company used has none of its own.
-      if (compares || single || limit || text(entry.isPreSelect) === 'true') { refuse('choosing day parts is not supported yet, and this report needs a choice'); continue; }
-      declared.push({ searchId, mustChoose: false, parameter: { ...parameter, default: 'all' } });
-      continue;
-    }
+    // Oracle's page has no form for comparing day parts.
+    if (known.kind === 'dayParts' && compares) { refuse('comparing day parts is not supported'); continue; }
     // The portal makes the user choose when the report preselects or limits the choice.
     const mustChoose = text(entry.isPreSelect) === 'true' || limit !== undefined;
     declared.push({ searchId, mustChoose, parameter: { ...parameter, option: known.option!, ...(mustChoose ? { required: true as const } : { default: 'all' as const }), ...(selections > 1 ? { selections } : {}), ...(single ? { single: true as const } : {}), ...(limit && limit > 1 ? { maxChoices: limit } : {}) } });
@@ -173,11 +169,14 @@ export function describeReport(definition: unknown, id: number): ReportSummary {
 /** `value` is the ID as Oracle gave it (text or number), sent back unchanged. */
 export interface Choice { id: string; name: string; value: string | number }
 export interface Preset { key: string; title: string; from: string; to?: string }
+/** A day part as the customer has configured it. It is chosen by its name; Oracle gives it no lasting ID. */
+export interface DayPart extends Choice { start?: string; end?: string; days?: string[] }
+export interface Filters { presets: Preset[]; orderTypes: Choice[]; dayParts: DayPart[] }
 export interface Hierarchy { hierarchy: string | number; items: Choice[] }
 export type GroupKind = 'majorGroups' | 'familyGroups' | 'menuItems';
 /** Where the lists come from. Each is asked for only when a run needs it. */
 export interface OptionSource {
-  filters(): Promise<{ presets: Preset[]; orderTypes: Choice[] }>;
+  filters(): Promise<Filters>;
   locations(): Promise<Hierarchy>;
   revenueCenters(locations: (string | number)[]): Promise<Hierarchy>;
   group(kind: GroupKind): Promise<Choice[]>;
@@ -188,8 +187,8 @@ const choice = (id: unknown, name: unknown): Choice | undefined => {
   return key !== undefined && key !== '' && (typeof id === 'string' || typeof id === 'number') ? { id: key, name: (text(name) ?? '').trim(), value: id } : undefined;
 };
 const usDate = (value: unknown): string | undefined => { const match = /^(\d{2})\/(\d{2})\/(\d{4})(?: |$)/.exec(text(value) ?? ''); return match ? `${match[3]}-${match[1]}-${match[2]}` : undefined; };
-/** The answer of `filters/myreports/<id>`: date presets and order types. */
-export function parseFilters(value: unknown): { presets: Preset[]; orderTypes: Choice[] } {
+/** The answer of `filters/myreports/<id>`: date presets, order types and day parts. */
+export function parseFilters(value: unknown): Filters {
   if (!isObject(value)) return listError('filter choices');
   const presets: Preset[] = [];
   for (const [key, entry] of Object.entries(isObject(value.businessDateFilter) ? value.businessDateFilter : {})) {
@@ -198,7 +197,15 @@ export function parseFilters(value: unknown): { presets: Preset[]; orderTypes: C
     presets.push({ key, title: (text(entry.title) ?? key).trim(), from, ...(to && to !== from ? { to } : {}) });
   }
   const orderTypes = (Array.isArray(value.orderTypeFilter) ? value.orderTypeFilter : []).map(entry => isObject(entry) ? choice(entry.id, entry.title) : undefined).filter((entry): entry is Choice => entry !== undefined);
-  return { presets, orderTypes };
+  // A day part is sent by its name in lower case, as Oracle's page does; the number Oracle lists with it changes from call to call.
+  const dayParts: DayPart[] = [];
+  for (const entry of Array.isArray(value.dayPartFilter) ? value.dayPartFilter : []) {
+    const name = isObject(entry) ? (text(entry.label) ?? '').trim() : '';
+    if (!isObject(entry) || !name || dayParts.some(known => known.id === name.toLowerCase())) continue;
+    const start = text(entry.fixedStart), end = text(entry.fixedEnd), days = Array.isArray(entry.applicableDays) ? entry.applicableDays.filter((day): day is string => typeof day === 'string') : undefined;
+    dayParts.push({ id: name.toLowerCase(), name, value: name.toLowerCase(), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(days?.length ? { days } : {}) });
+  }
+  return { presets, orderTypes, dayParts };
 }
 /** The answer of `locOrgHierarchy/<id>`: the locations of the first hierarchy the portal would use. */
 export function parseLocations(value: unknown): Hierarchy {
@@ -261,6 +268,13 @@ export function parseDateSelection(value: string): DateSelection {
   if (parts.length > 100) throw new CliError(Exit.usage, 'Too many dates in one --date');
   return { parts };
 }
+// Day parts are given by name. Upper and lower case are treated alike, as Oracle treats them.
+const nameList = (value: string, option: string): string[] => {
+  const names = value.split(',').map(part => part.trim().toLowerCase());
+  if (names.length > 100 || names.some(name => !name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name))) throw new CliError(Exit.usage, `${option} takes one or more names separated by commas`);
+  if (new Set(names).size !== names.length) throw new CliError(Exit.usage, `${option} names the same choice twice`);
+  return names;
+};
 const idList = (value: string, option: string): string[] => {
   const ids = value.split(',').map(part => part.trim());
   if (ids.length === 0 || ids.length > 500 || ids.some(id => !/^[A-Za-z0-9_-]{1,40}$/.test(id))) throw new CliError(Exit.usage, `${option} takes one or more IDs separated by commas`);
@@ -269,8 +283,8 @@ const idList = (value: string, option: string): string[] => {
 };
 
 /** What was given on the command line. Each entry of a list is one use of the option. */
-export interface RunInput { dates: string[]; locations: string[]; revenueCenters: string[]; orderTypes: string[]; majorGroups: string[]; familyGroups: string[]; menuItems: string[]; set: string[] }
-export const noInput = (): RunInput => ({ dates: [], locations: [], revenueCenters: [], orderTypes: [], majorGroups: [], familyGroups: [], menuItems: [], set: [] });
+export interface RunInput { dates: string[]; locations: string[]; revenueCenters: string[]; orderTypes: string[]; majorGroups: string[]; familyGroups: string[]; menuItems: string[]; dayParts: string[]; set: string[] }
+export const noInput = (): RunInput => ({ dates: [], locations: [], revenueCenters: [], orderTypes: [], majorGroups: [], familyGroups: [], menuItems: [], dayParts: [], set: [] });
 
 export interface RunPlan {
   title: string;
@@ -296,7 +310,7 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
   if (!summary.runnable) throw new CliError(Exit.usage, `Report ${id} (${summary.title}) cannot be run: ${summary.reasons!.join('; ')}`, hint);
   const has = (searchId: string) => declared.find(entry => entry.searchId === searchId);
   const given: [string, string, string[]][] = [['1', '--date', input.dates], ['2', '--location', input.locations], ['3', '--revenue-center', input.revenueCenters], ['4', '--order-type', input.orderTypes],
-    ['5', '--major-group', input.majorGroups], ['5', '--family-group', input.familyGroups], ['5', '--menu-item', input.menuItems], ['11', '--set', input.set]];
+    ['5', '--major-group', input.majorGroups], ['5', '--family-group', input.familyGroups], ['5', '--menu-item', input.menuItems], ['6', '--day-part', input.dayParts], ['11', '--set', input.set]];
   for (const [searchId, option, values] of given) if (values.length > 0 && !has(searchId)?.parameter.option) usage(`it does not take ${option}`);
   const menuKinds = [input.majorGroups, input.familyGroups, input.menuItems].filter(values => values.length > 0).length;
   if (menuKinds > 1) usage('give only one of --major-group, --family-group and --menu-item');
@@ -304,7 +318,7 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
   const native: Json = {}, shown: RunPlan['shown'] = [];
   let tag = '';
   // How many times an option must be given, and each use turned into IDs.
-  const selectionsOf = (entry: Declared, option: string, values: string[]): string[][] | undefined => {
+  const selectionsOf = (entry: Declared, option: string, values: string[], parse = idList): string[][] | undefined => {
     const wanted = entry.parameter.selections ?? 1;
     if (values.length === 0) {
       if (entry.mustChoose) return undefined;
@@ -312,7 +326,7 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
     }
     if (values.length !== wanted) usage(wanted > 1 ? `it compares ${wanted} selections: give ${option} ${wanted} times` : `give ${option} once; several IDs go in one ${option}, separated by commas`);
     return values.map(value => {
-      const ids = value.trim().toLowerCase() === 'all' ? [ALL] : idList(value, option);
+      const ids = value.trim().toLowerCase() === 'all' ? [ALL] : parse(value, option);
       if (ids[0] === ALL && entry.mustChoose) usage(`${option} must name a specific choice, not all`);
       if (entry.parameter.single && ids.length > 1) usage(`${option} takes one ID${wanted > 1 ? ' each time' : ''}`);
       if (entry.parameter.maxChoices && ids.length > entry.parameter.maxChoices) usage(`${option} takes at most ${entry.parameter.maxChoices} IDs`);
@@ -395,8 +409,13 @@ export async function planRun(definition: unknown, id: number, input: RunInput, 
         menuItemSelectionName: chosen.map(label), menuItemSelectionText: chosen.map(label), menuitemFilterType: filterType };
       shown.push({ name: parameter.name, value: chosen.map(selection => selection.length ? names([selection]) : ALL).join(' | ') });
     } else if (searchId === '6') {
-      native.dayPartSelection = { dayPartsIdList: [[ALL]], dayPartsSelectionName: [[ALL]], dayPartsSelectionText: [[ALL]] };
-      shown.push({ name: parameter.name, value: ALL });
+      let selections = selectionsOf(entry, '--day-part', input.dayParts, nameList), list: DayPart[] | undefined;
+      if (!selections) { list = (await options.filters()).dayParts; selections = list.length === 1 ? [[list[0]!.id]] : usage(`it needs --day-part${list.length === 0 ? ', and Oracle lists no day parts for it' : ''}`); }
+      const specific = selections[0]![0] !== ALL;
+      if (specific) list ??= (await options.filters()).dayParts;
+      const chosen = specific ? lookUp(selections[0]!, list!, '--day-part', 'day parts') : [], sent = chosen.length ? chosen.map(item => item.value) : [ALL];
+      native.dayPartSelection = { dayPartsIdList: [sent], dayPartsSelectionName: [sent], dayPartsSelectionText: [sent] };
+      shown.push({ name: parameter.name, value: chosen.length ? chosen.map(item => item.name).join(', ') : ALL });
     } else if (searchId === '11') {
       const post = { ...entry.fieldsRaw!.postData }, fields = parameter.fields ?? [];
       for (const pair of input.set) {

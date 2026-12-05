@@ -17,7 +17,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `auth` | ready | Set up a login, check it, renew it | [docs/AUTH.md](docs/AUTH.md) |
 | `company` | ready | Saved logins: list, select, delete | [docs/COMPANY.md](docs/COMPANY.md) |
 | `subjects` | ready | Query iQuery subjects with columns, aggregates, filters and sort | [docs/SUBJECTS.md](docs/SUBJECTS.md) |
-| `reports` | in-progress | RA portal reports as PDF, with dates, choices and comparisons; day parts and pay periods to come | [docs/REPORTS.md](docs/REPORTS.md) |
+| `reports` | in-progress | RA portal reports as PDF, with dates, choices and comparisons; pay periods to come | [docs/REPORTS.md](docs/REPORTS.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
@@ -113,15 +113,16 @@ JSON is never printed. For figures, use subjects.
 - `show` gives a report's parts, the options it takes and requires, and whether it can
   be run.
 - `options` lists what Oracle offers for those options: date presets, and the IDs and
-  names of locations, revenue centres, order types and menu item groups.
+  names of locations, revenue centres, order types and menu item groups, and the day
+  parts the customer has configured.
 - `run` runs the report and saves the PDF in the current folder or at `--out`. It prints
   a receipt, not the report. `--date` takes a date, a range, a list or a preset, and is
   repeated for a report that compares. `--location`, `--revenue-center`, `--order-type`,
-  `--major-group`, `--family-group` and `--menu-item` choose by ID; `--set` sets a field
-  of one report. `--locale` and `--page` choose number format and paper size.
+  `--major-group`, `--family-group` and `--menu-item` choose by ID, `--day-part` by the
+  customer's own names; `--set` sets a field of one report. `--locale` and `--page` choose number format and paper size.
 
 Every form of request was sent to Oracle and checked before it was built, and every
-report the test account may view was run. Day parts and pay periods cannot be chosen yet.
+report the test account may view was run. A pay period cannot be chosen yet.
 The guide is [docs/REPORTS.md](docs/REPORTS.md); the design and what has been verified
 are in [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
 

@@ -12,7 +12,9 @@ export const filtersAnswer = { businessDateFilter: {
   Yesterday: { start: '01/30/2026 00:00:00', title: 'Yesterday' },
   LastMonth: { start: '12/01/2025 00:00:00', end: '12/31/2025 00:00:00', title: 'Last Month' },
   Broken: { start: 'soon', title: 'Ignored' } },
-  orderTypeFilter: [{ title: 'Synthetic Dine In', id: 41 }, { title: 'Synthetic Take Out', id: 42 }], dayPartFilter: [], locationFilter: [], rvcFilter: [] };
+  orderTypeFilter: [{ title: 'Synthetic Dine In', id: 41 }, { title: 'Synthetic Take Out', id: 42 }], locationFilter: [], rvcFilter: [],
+  // The number Oracle lists with a day part changes from call to call; the name is what is sent.
+  dayPartFilter: [{ label: 'Synthetic Lunch', value: 123456789, fixedStart: '11:00 AM', fixedEnd: '2:59 PM', applicableDays: ['Monday', 'Tuesday'] }, { label: 'Synthetic Dinner Æ', value: 987654321 }] };
 export const locationsAnswer = [
   { reportingHierarchyId: 5, reportingHierarchyLabel: 'Synthetic Other', type: 1, rawData: [{ id: '99', locationName: 'Skipped' }] },
   { reportingHierarchyId: 6, reportingHierarchyLabel: 'Synthetic Org', reportingHierarchyIsDefault: true, rawData: [{ id: '11', locationName: 'Synthetic North' }, { id: '12', locationName: 'Synthetic South' }] }];

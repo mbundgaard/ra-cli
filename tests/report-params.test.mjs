@@ -21,7 +21,7 @@ const ALL = [['All']];
 test('a report\'s parameters are described in terms of the options that supply them', () => {
   assert.deepEqual(describeReport(definitionOf(standard), 7), { id: 7, title: 'Synthetic Daily Report', runnable: true,
     parameters: [{ name: 'Business Dates', kind: 'businessDate', option: '--date', required: true }, { name: 'Locations', kind: 'locations', option: '--location', default: 'all' },
-      { name: 'Revenue Centers', kind: 'revenueCenters', option: '--revenue-center', default: 'all' }, { name: 'Day Parts', kind: 'dayParts', default: 'all' }],
+      { name: 'Revenue Centers', kind: 'revenueCenters', option: '--revenue-center', default: 'all' }, { name: 'Day Parts', kind: 'dayParts', option: '--day-part', default: 'all' }],
     components: [{ id: 901, title: 'Synthetic Totals', width: 4 }] });
   const shaped = describeReport(definitionOf([dates({ isCompareEnabled: '1', defaultParams: ['Yesterday', 'SameDayLastWeek'] }), parameter('2', 'Locations', { paramSelectionType: 1, isPreSelect: 'true' }),
     parameter('3', 'Revenue Centers', { maximumSelection: 5 }), parameter('4', 'Order Types'), parameter('5', 'Menu Items', { isCompareEnabled: '1', defaultParams: ['All', 'All'], isPreSelect: 'true' })]), 7).parameters;
@@ -54,7 +54,7 @@ test('report-specific fields, parts that may not be viewed, and what cannot be r
   assert.deepEqual(describeReport(definitionOf(standard, []), 7).reasons, ['the signed-in account may not view this report, or it has no parts']);
 
   for (const [params, reason] of [[[parameter('7', 'Pay Period')], /Pay Period: choosing a pay period is not supported yet/], [[parameter('13', 'Order Channels')], /not known to the CLI/],
-    [[parameter('6', 'Day Parts', { isPreSelect: 'true' })], /choosing day parts is not supported yet/], [[dates({ isCompareEnabled: '1' })], /compares a number of selections/],
+    [[parameter('6', 'Day Parts', { isCompareEnabled: '1', defaultParams: ['All', 'All'] })], /comparing day parts is not supported/], [[dates({ isCompareEnabled: '1' })], /compares a number of selections/],
     [[parameter('2', 'Locations', { paramSelectionType: 3 })], /selection rules are not understood/], [[{ searchId: '11', defaultParams: [] }], /fields are not in a form/]]) {
     const summary = describeReport(definitionOf(params), 7);
     assert.equal(summary.runnable, false); assert.match(summary.reasons.join('; '), reason); assert.equal(summary.parameters[0].supported, false);
@@ -65,7 +65,8 @@ test('report-specific fields, parts that may not be viewed, and what cannot be r
 
 test('Oracle\'s lists of choices are read as IDs and names', () => {
   assert.deepEqual(parseFilters(filtersAnswer), { presets: [{ key: 'Yesterday', title: 'Yesterday', from: '2026-01-30' }, { key: 'LastMonth', title: 'Last Month', from: '2025-12-01', to: '2025-12-31' }],
-    orderTypes: [{ id: '41', name: 'Synthetic Dine In', value: 41 }, { id: '42', name: 'Synthetic Take Out', value: 42 }] });
+    orderTypes: [{ id: '41', name: 'Synthetic Dine In', value: 41 }, { id: '42', name: 'Synthetic Take Out', value: 42 }],
+    dayParts: [{ id: 'synthetic lunch', name: 'Synthetic Lunch', value: 'synthetic lunch', start: '11:00 AM', end: '2:59 PM', days: ['Monday', 'Tuesday'] }, { id: 'synthetic dinner æ', name: 'Synthetic Dinner Æ', value: 'synthetic dinner æ' }] });
   // The default hierarchy that is not of type 1; a location's ID is sent as a number.
   assert.deepEqual(parseLocations(locationsAnswer), { hierarchy: 6, items: [{ id: '11', name: 'Synthetic North', value: 11 }, { id: '12', name: 'Synthetic South', value: 12 }] });
   assert.deepEqual(parseRevenueCenters(revenueCentersAnswer), { hierarchy: '-1', items: [{ id: '21', name: 'Synthetic Bar', value: '21' }, { id: '22', name: 'Synthetic Æ Café', value: '22' }] });
@@ -158,6 +159,23 @@ test('menu items by major group, family group or item; a whole group is sent as 
   assert.deepEqual(items.asked, ['menuItems']); assert.deepEqual(items.shown[1], { name: 'Menu Items', value: 'Synthetic Bread' });
   await refused(definition, { ...given, majorGroups: ['31'], menuItems: ['61'] }, /give only one of --major-group, --family-group and --menu-item/);
   await refused(definition, { ...given, familyGroups: ['31'] }, /--family-group 31 is not one of the family groups/);
+});
+
+test('day parts are the customer\'s own and are chosen by name, sent in lower case', async () => {
+  const definition = definitionOf(standard), given = { dates: ['2026-01-31'] };
+  const made = await plan(definition, { ...given, dayParts: ['SYNTHETIC dinner æ, Synthetic Lunch'] });
+  const sent = [['synthetic dinner æ', 'synthetic lunch']];
+  assert.deepEqual(made.body.dayPartSelection, { dayPartsIdList: sent, dayPartsSelectionName: sent, dayPartsSelectionText: sent });
+  assert.deepEqual(made.shown.at(-1), { name: 'Day Parts', value: 'Synthetic Dinner Æ, Synthetic Lunch' }); assert.deepEqual(made.asked, ['filters']);
+  assert.deepEqual((await plan(definition, { ...given, dayParts: ['All'] })).body.dayPartSelection, { dayPartsIdList: ALL, dayPartsSelectionName: ALL, dayPartsSelectionText: ALL });
+  // Oracle answers an unknown name with "no data", so it is refused here instead.
+  await refused(definition, { ...given, dayParts: ['Synthetic Brunch'] }, /--day-part synthetic brunch is not one of the day parts this report offers/);
+  await refused(definition, { ...given, dayParts: ['a,,b'] }, /--day-part takes one or more names/); await refused(definition, { ...given, dayParts: ['a', 'b'] }, /give --day-part once/);
+  // Where the report demands a choice and the customer has one day part, it is chosen.
+  const demanding = definitionOf([parameter('6', 'Day Parts', { isPreSelect: 'true' })]);
+  await refused(demanding, {}, /it needs --day-part/);
+  const one = source({ filters: { presets: [], orderTypes: [], dayParts: [{ id: 'synthetic all day', name: 'Synthetic All Day', value: 'synthetic all day' }] } });
+  assert.deepEqual((await plan(demanding, {}, one)).body.dayPartSelection.dayPartsIdList, [['synthetic all day']]);
 });
 
 test('comparisons take the option once per selection', async () => {
