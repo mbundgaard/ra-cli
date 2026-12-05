@@ -11,7 +11,7 @@ in a time window, narrow them down, and read what one call sent and what it got 
 This guide is written for an agent using the `ra` command. How it works inside is in
 API-ACTIVITY-NOTES.md in the source repository.
 
-The noun is in progress: the commands below were run against a live system on one
+The commands below were run against a live system on one
 company, and `apis` and `list` on a second company in another environment. What could
 not be checked is listed under "What is not known".
 

@@ -33,13 +33,13 @@ the request and its status; "read from code" means it comes from Oracle's page c
 | Area | In RaCli | Research | How far it goes |
 | --- | --- | --- | --- |
 | Login and the portal's structure | `auth`, `company`: ready | [portal/](portal/) | Background. Hosts, the families of API paths, the portal's own login, and the comparison with the earlier C# CLI. |
-| Reports | `reports`: in progress | [reports/](reports/) | The first records, and the page code behind the selections. Overtaken by `docs/REPORTS-NOTES.md`. |
+| Reports | `reports`: ready | [reports/](reports/) | The first records, and the page code behind the selections. Overtaken by `docs/REPORTS-NOTES.md`. |
 | Subjects (iQuery) | `subjects`: ready | [subjects/](subjects/) | Every request shape Oracle's Excel plugin can build. Covers what RaCli has not implemented: saved queries, `LIKE`, OR, a date-time range, further lookup lists. |
-| Guest checks | `checks`: in progress, search and one check built | [guest-checks/](guest-checks/) | Live through RaCli's own login on 2026-12-05: every request, every criterion, the result, and a check's details, journal and receipt. Overtaken by `docs/CHECKS-NOTES.md`. |
+| Guest checks | `checks`: ready | [guest-checks/](guest-checks/) | Live through RaCli's own login on 2026-12-05: every request, every criterion, the result, and a check's details, journal and receipt. Overtaken by `docs/CHECKS-NOTES.md`. |
 | Employees (People in the portal) | nothing | [employees/](employees/) | Seen. People search, one person's profile, roles and permissions, and the employee records behind the Point of Sale tab. |
 | Locations and hierarchy | nothing | [locations/](locations/) | Seen. The hierarchy and zones requests with their bodies. |
 | API accounts | nothing | [api-accounts/](api-accounts/), [enterprise-api/](enterprise-api/) | Live for reading; read from code for creating. Nothing was ever created or changed. |
-| API activity | `api-activity`: in progress | [api-activity/](api-activity/), [enterprise-api/](enterprise-api/) | The first records, from a browser and from the page code. Overtaken by `docs/API-ACTIVITY-NOTES.md`, which holds what RaCli itself verified. |
+| API activity | `api-activity`: ready | [api-activity/](api-activity/), [enterprise-api/](enterprise-api/) | The first records, from a browser and from the page code. Overtaken by `docs/API-ACTIVITY-NOTES.md`, which holds what RaCli itself verified. |
 
 `enterprise-api/` holds the two documents that cover API accounts and API activity
 together: what the page code does, and the live evidence with its three JSON files.

@@ -7,8 +7,8 @@ knows something about a check (its number, roughly when it was opened, what was 
 how it was paid) and wants to find it. This guide is written for an agent using the `ra`
 command. How it works inside is in CHECKS-NOTES.md in the source repository.
 
-This noun is **in progress**. Finding a check and opening it (its details, journal and
-receipt) work and have been run against a live system; see "What is not possible yet".
+Finding a check and opening it (its details, journal and receipt) have been run against
+a live system, on two companies; see "What is not possible yet".
 
 Unlike a report, what `ra checks` prints is data: read it and use it.
 
