@@ -24,7 +24,7 @@ No version has been released yet.
   not view; `show` gives a report's parts and the options it takes; `options` lists the
   choices Oracle offers for them; `run` runs the report and saves the PDF. `--date` takes
   a date, a range, a list or one of Oracle's presets, and is repeated for a report that
-  compares. Locations, revenue centres, order types and menu items can be chosen by ID,
+  compares. Locations, revenue centres, order types, order channels and menu items can be chosen by ID,
   day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar and scatter
   charts, receipts and journal tapes are drawn. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
   file) are removed. In progress.

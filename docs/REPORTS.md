@@ -162,19 +162,22 @@ ra reports run 3 --date last-month --location 12 --out north.pdf
 
 A report marked `single` takes one day. A report with `maxDays` refuses a longer range.
 
-### Choosing locations, revenue centres, order types, menu items and day parts
+### Choosing locations, revenue centres, order types, order channels, menu items and day parts
 
 | Option | Takes |
 | --- | --- |
 | `--location <ids>` | Location IDs, separated by commas. |
 | `--revenue-center <ids>` | Revenue centre IDs. |
 | `--order-type <ids>` | Order type IDs. |
+| `--order-channel <ids>` | Order channel IDs. Few reports take this. |
 | `--major-group <ids>` | Menu items, by major group. |
 | `--family-group <ids>` | Menu items, by family group. |
 | `--menu-item <ids>` | Menu items, by their own IDs. |
 | `--day-part <names>` | Day parts, by name. |
 
-Left out, each means "all". Give only one of the three menu item options. Every ID is
+Left out, each means "all". Give only one of the three menu item options. Revenue
+centres and order channels are listed within the locations you chose, so an ID that
+belongs to another location is refused. Every ID is
 checked against Oracle's list for that report before anything is run, because Oracle
 itself answers an unknown ID as if nothing had been chosen.
 
@@ -295,8 +298,10 @@ Oracle.
 
 - Choosing a pay period. The one report that takes one is refused.
 - Choosing menu items by a menu item hierarchy other than major and family group.
-- Charts with two value axes, and charts with too many bars to read, are shown as a
-  table of their values.
+- Charts with two value axes, and charts with too many bars or lines to read, are shown
+  as a table of their values. Line and area charts are not drawn.
+- A table with some thirty columns or more is squeezed onto a landscape page: words
+  break and few rows fit a page. Such a report is better fetched as data from a subject.
 - Sorting a table differently, or opening the detail behind a figure, as the portal can.
 - Text in fixed-width type (receipts, journals) is limited to Western European letters.
 - Excel or CSV output.

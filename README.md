@@ -118,11 +118,12 @@ JSON is never printed. For figures, use subjects.
 - `run` runs the report and saves the PDF in the current folder or at `--out`. It prints
   a receipt, not the report. `--date` takes a date, a range, a list or a preset, and is
   repeated for a report that compares. `--location`, `--revenue-center`, `--order-type`,
-  `--major-group`, `--family-group` and `--menu-item` choose by ID, `--day-part` by the
-  customer's own names; `--set` sets a field of one report. `--locale` and `--page` choose number format and paper size.
+  `--order-channel`, `--major-group`, `--family-group` and `--menu-item` choose by ID,
+  `--day-part` by the customer's own names; `--set` sets a field of one report.
+  `--locale` and `--page` choose number format and paper size.
 
 Every form of request was sent to Oracle and checked before it was built, and every
-report the test account may view was run. A pay period cannot be chosen yet.
+report the test accounts may view was run, on two companies. A pay period cannot be chosen yet.
 The guide is [docs/REPORTS.md](docs/REPORTS.md); the design and what has been verified
 are in [docs/REPORTS-NOTES.md](docs/REPORTS-NOTES.md).
 

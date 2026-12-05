@@ -209,14 +209,16 @@ Not verified, and why:
 - **A day part that narrows a report.** The company has only "All Day", so what could be
   shown is that choosing it by name equals "all" and that an unknown name gives no data.
 - **Pay period.** The list is empty for this company.
-- **Order channels and events.** No report declares them.
+- **An order channel that narrows a report.** The location used has one channel; see
+  the second company below.
+- **Events.** No report declares them.
 - **Menu item hierarchy** (`categoryGroupID`). The company has none.
 - A customer with more than one location hierarchy, and a revenue centre hierarchy other
   than the flat one.
 - **A limit on how many locations may be chosen.** Five labour reports allow one
   location only. They ran with the company's single location chosen for them and had no
   data. No report declares a limit above one.
-- The content of the 101 reports without data, and the 118 the account may not view.
+- The content of most reports without data; see "Every report on the second company".
 - Other environments than MTE2 and MTE4.
 
 ### A second company with many locations, 2026-12-05
@@ -237,6 +239,44 @@ with 182 locations, 12 revenue centres and one day part. About 40 read-only requ
 - The login service of an environment can be read from the portal without credentials:
   any API path answers 401 with a `redirectUri` whose origin is the login service. That
   is how MTE4's was found; the same call on MTE2 gives the address already known.
+
+### Every report on the second company, 2026-12-05
+
+With the owner's agreement every report the account may view was run there once, for one
+business date and one location where the report lets one be chosen. Counts only:
+
+- 447 definitions read; 60 reports not viewable, 1 needs a pay period, 4 took order
+  channels (see below), 382 run. Every part answered: 874 part requests, none rejected.
+- All 382 became PDFs, 1,754 pages, without the reader or the renderer failing. 234 had
+  content, 148 none. The largest answer was 4 MB; the longest table 4,435 rows.
+- 8 parts carried a message of Oracle's own: "Database Query Error" (QE019) and, new,
+  "Too much information requested" (LBL002) on a notes part.
+- New here: order channels, a table of 33 columns, a `combo` chart of `area` series, the
+  style name `note_7_italic`, and the `date` type in large numbers.
+- **Missed in the first survey and found here:** `stackValue: "on"`. 15 reports of the
+  first company have it too. Looking at counts of topic types had not shown it; looking
+  at the keys of chart data did.
+
+**Order channels** (search ID 13, declared by four of this customer's own reports).
+`POST reports/orderChannel/{id}` with `{"locationIdList":[...]}` returns `label` and
+`value` (a number); one value may be listed under two labels. The selection is built
+like order types: IDs, and the labels twice. Leaving the object out equals "all". The
+location's one channel gives the same rows as "all", in another order; an unknown ID
+gives no rows, so RaCli refuses it.
+
+**How much content is still unseen.** Reports are matched between the companies by name
+and description, since IDs differ.
+
+| Reports of the first company | Count | Content seen on the second |
+| --- | --- | --- |
+| Had no data there | 101 | 7 |
+| Not viewable there | 118 | 15 (50 more ran without data) |
+
+So 93 reports have no data on either company: regional 24, labour 23, common currency
+18, cash management 10, others 18. Neither customer uses those functions. The second
+company also has 48 reports of its own, 42 with content. What these reports would show
+is unseen; an unknown style is ignored with a warning and unknown content shown plainly,
+so the risk is in looks, not in a failed run.
 
 ### Catalogue items (SE)
 
@@ -291,7 +331,7 @@ kind it is, and each kind has its own object in the request body. From Oracle's 
 | 10 | Event sub-type | `eventSubTypeSelection` | no report declares it |
 | 11 | Report-specific ("customized") | `customizedParamSelection` | `--set name=value` |
 | 12 | Not identified | | appears in the page code |
-| 13 | Order channels | `orderChannelSelection` | no report declares it; refused as unknown |
+| 13 | Order channels | `orderChannelSelection` | `--order-channel` |
 
 The page always adds an empty `userPrefsAdvancedSelection`. Drill-down reports (journal,
 receipt, check detail) take `additionalParams` such as `busdate`, `locid` and
@@ -386,7 +426,8 @@ the rest", rather than guess.
 1. Day parts on a company that has several: confirm that one narrows the report.
 2. Pay period, on a company that has pay periods.
 3. A company with several location hierarchies.
-4. Order channels and events, if a report that declares them turns up.
+4. Order channels on a location that has several: confirm that one narrows the report.
+5. Events, if a report that declares them turns up.
 
 ## Rendering
 
@@ -486,7 +527,9 @@ page, then the parts on the 12-column grid.
   legend then carries the figures. (Missed in the first survey, where these were drawn
   side by side; found on the second company and present on both.)
 - Bars side by side are drawn for up to 12 series and 160 bars. Beyond that, and for a
-  second value axis, the values become a table with a warning in the receipt.
+  second value axis, the values become a table with a warning in the receipt. A `combo`
+  chart names a `type` per series: `bar` was seen, and once `area` with several hundred
+  series, which becomes a table by the same rule. Lines and areas are not drawn.
 - A cell of fixed-width text becomes lines kept exactly as they are. A table of one
   column without a header whose cells end in a line break is a journal tape; Oracle sends
   a tape as four such tables that continue each other, and they are joined into one run.
@@ -507,7 +550,8 @@ page, then the parts on the 12-column grid.
 - A journal tape runs in as many columns as fit the page. The number of lines per column
   is an estimate, kept low so that a set of columns never breaks across pages.
 - A table too wide for a landscape page at 6 pt is squeezed, and words and figures break.
-  Splitting a table's columns over pages is not done.
+  Splitting a table's columns over pages is not done. Seen once, on a customer's own
+  report of 33 columns: about ten rows a page.
 - Fixed-width text is Courier, which is not embedded: a letter outside Western European
   is not printed.
 - A character Roboto lacks (Chinese, Arabic, Thai) is not printed; there is no fallback

@@ -150,7 +150,7 @@ ra reports list [--category <name>]
 ra reports find <text>
 ra reports show <report-id> [--raw]
 ra reports options <report-id> [--menu-items]
-ra reports run <report-id> [--date <selection>]... [--location <ids>]... [--revenue-center <ids>]... [--order-type <ids>]
+ra reports run <report-id> [--date <selection>]... [--location <ids>]... [--revenue-center <ids>]... [--order-type <ids>] [--order-channel <ids>]
                [--major-group <ids> | --family-group <ids> | --menu-item <ids>] [--day-part <names>] [--set <name=value>]...
                [--out <file>] [--force] [--page a4|letter] [--locale <tag>]
 ra subjects list | find <text> | show <id> | lookup <list> | query <id> ...
