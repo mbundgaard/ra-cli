@@ -2,7 +2,9 @@ name: Publish catalog to MunerisTools
 
 # Commits this release's catalog bundle to site/tools/ra-cli/ in mbundgaard/MunerisTools.
 # That push triggers the site's Pages deployment. publish.yml calls this after npm
-# publication; it can also be run by hand for an existing release tag.
+# publication; it can also be run by hand for an existing release tag, and then, with
+# "page", update the page from a later commit of main when the program (bin, src,
+# package.json, package-lock.json) is unchanged since the tag: screenshots, a typo.
 #
 # Requires the repository secret MUNERISTOOLS_DEPLOY_KEY: the private half of an SSH
 # deploy key with write access on mbundgaard/MunerisTools. See docs/DEVELOPMENT.md.
@@ -22,6 +24,11 @@ on:
         description: Published release tag, for example v1.2.3
         required: true
         type: string
+      page:
+        description: Optional. A later commit of main for the page text (screenshots, a typo); the program must be unchanged since the tag
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -37,11 +44,16 @@ jobs:
     timeout-minutes: 15
     env:
       RA_RELEASE_TAG: ${{ inputs.tag }}
+      RA_PAGE_REF: ${{ inputs.page }}
     steps:
       - name: Check the tag format
         run: |
           if ! printf '%s' "$RA_RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::Expected a stable release tag such as v1.2.3"
+            exit 1
+          fi
+          if [ -n "$RA_PAGE_REF" ] && ! printf '%s' "$RA_PAGE_REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::page must be a full commit hash of main"
             exit 1
           fi
       # Tooling comes from the ref this workflow runs on; content comes from the tag.
@@ -50,10 +62,13 @@ jobs:
         with:
           path: tooling
           persist-credentials: false
-      - name: Check out the release tag
+      # The release tag, or the page commit, with history so a page commit can be checked
+      # against the tag and main.
+      - name: Check out the release tag or the page commit
         uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ inputs.page || format('refs/tags/{0}', inputs.tag) }}
+          fetch-depth: 0
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -84,6 +99,7 @@ jobs:
       - name: Commit and push site/tools/ra-cli
         env:
           VERSION: ${{ steps.export.outputs.version }}
+          KIND: ${{ steps.export.outputs.kind }}
         working-directory: ${{ runner.temp }}/MunerisTools
         run: |
           git add --all site/tools/ra-cli
@@ -97,7 +113,7 @@ jobs:
           fi
           git config user.name 'muneris-ci'
           git config user.email 'ci@muneris.dk'
-          git commit --quiet -m "site: publish ra-cli v$VERSION"
+          git commit --quiet -m "site: $KIND ra-cli v$VERSION"
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then exit 0; fi
             git pull --rebase origin main

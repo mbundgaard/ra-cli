@@ -248,7 +248,8 @@ Notes for the next version start again under `## Unreleased`.
   `ra --version` prints the version and `ra docs` lists the eight guides.
 - MunerisTools has a commit `site: publish ra-cli v<x.y.z>`, its Pages deployment has run,
   and https://tools.muneris.cloud/ shows RA CLI with the version, the install command and
-  the tabs; https://tools.muneris.cloud/llms.txt lists `ra-cli`.
+  the tabs Overview, Guides and Changelog; https://tools.muneris.cloud/llms.txt lists
+  `ra-cli`.
 
 ### Once, before the first release (owner)
 
@@ -323,66 +324,74 @@ A manual publication with a token is not part of this process.
 
 ### MunerisTools catalog publishing
 
-RaCli owns its public content. `catalog/tool.json` supplies the catalog-only metadata
-(name, icon, description, features, order, runtime, licence, distribution, source,
-support, agent guidance, screenshots); `scripts/export-catalog.mjs` exports a fixed list
-of documents, each a tab, plus generated npm release metadata (`release.json`: version,
-date, the exact install command, and the buttons):
+RaCli has a page on the tools site (https://tools.muneris.cloud/), built from the folder
+`site/tools/ra-cli/` in `mbundgaard/MunerisTools`. RaCli writes that folder itself; the
+site never polls for releases. What the page shows comes from:
 
-| Tab | Document | Order |
-| --- | --- | --- |
-| Overview | `README.md` | 1 |
-| Login | `docs/AUTH.md` | 2 |
-| Companies | `docs/COMPANY.md` | 3 |
-| Subjects | `docs/SUBJECTS.md` | 4 |
-| Reports | `docs/REPORTS.md` | 5 |
-| Checks | `docs/CHECKS.md` | 6 |
-| API activity | `docs/API-ACTIVITY.md` | 7 |
-| API accounts | `docs/API-ACCOUNTS.md` | 8 |
-| Password links | `docs/PASSWORD.md` | 9 |
-| Changelog | `CHANGELOG.md` | 100 |
+| On the page | From |
+| --- | --- |
+| Card and header: name, icon, the three feature labels, description, order among the tools | `catalog/tool.json` |
+| Details box: version, date, size, runtime, licence | `release.json` (the release, its date, npm's unpacked size), `tool.json` (runtime, licence) |
+| Install command and "View on npm" button | `release.json` `actions`, written by the exporter |
+| Tabs | the bundle's Markdown files (below) |
+| Screenshots tab | `catalog/screenshots/`, the files listed in `tool.json` |
+| `llms.txt` line for agents | `tool.json` description and agent guidance, the release version and date |
 
-The siblings show Overview, Commands, Authentication and Changelog: one command
-reference and one login guide. RaCli has no single command reference; its equivalent is
-the eight guides that `ra docs` prints, one per noun, written for the agent using the
-CLI. They are all tabs, in `ra docs` order, so that the site and its `llms.txt` (which
-agents read) carry the same guides as the installed package. A test keeps the list in
-step with `GUIDES`. The notes files, `AUTHENTICATION.md`, this file, `SECURITY.md`,
-`CONTRIBUTING.md` and `research/` are not tabs; relative links in the exported documents
-are anchored to the release commit on GitHub, which is how they are reached from the
-site. No duplicate documentation tree is kept, and none of the catalog inputs or scripts
-enter the npm package.
+The tabs:
 
-`catalog/tool.json` claims only what is implemented and verified. Its agent guidance is
-written from the guides: how to start, the rules for logins, passwords and customer data,
-and what is not verified live (the `cc` account writes, `reset-password`, a set link for
-`password set`) and that `people` is planned, not present. Update it with the README when
-coverage changes. `order` is 6, the place of the `iquery-cli` entry RaCli replaced (the
-STS CLI has 4, the BI CLI 5); `icon` is `terminal`, as for the other CLIs; `features` are
-the siblings' three.
+| Tab | Content |
+| --- | --- |
+| Overview | `README.md`, without the centred header between `<!-- site: hide -->` and `<!-- /site: hide -->`: the page already shows the name, the description and the version above the tabs |
+| Guides | every guide the package ships, in `ra docs` order, on one page with a list of contents at the top |
+| Changelog | `CHANGELOG.md`, without an empty `Unreleased` section |
+| Screenshots | added last by the site when screenshots are listed |
 
-The tools site (https://tools.muneris.cloud/) is built from `site/tools/<slug>/` in
-`mbundgaard/MunerisTools`. Each tool publishes its own folder; the site does not poll
-for releases. For RaCli the last job of `publish.yml` does this, after npm publication
-has succeeded, by calling `.github/workflows/publish-catalog.yml` with the release tag:
+The rule for the Guides tab: it holds the `docs/<NOUN>.md` entries of `files` in
+`package.json`, in that order, and a test keeps them equal to `ra docs`. A new noun's
+guide is on the page as soon as "Adding a noun" is followed; nothing in the catalog
+changes. The siblings show four tabs (Overview, one command reference, one login guide,
+Changelog). RaCli's guides are its command reference; as separate tabs they made ten,
+which wrapped onto two lines on a laptop and scrolled sideways on a phone. One tab keeps
+the row to three and puts the same guides on the site and in `llms.txt` as in the
+package. Notes files, `AUTHENTICATION.md`, this file, `SECURITY.md`, `CONTRIBUTING.md` and
+`research/` are not on the page; relative links in it are anchored to the commit on
+GitHub. `tool.json` claims only what is implemented and verified: its agent guidance names
+what is not verified live and that `people` is planned, not present. Update it with the
+README when coverage changes. `order` is 6, the place of the `iquery-cli` entry RaCli
+replaced (STS 4, BI 5); `icon` is `terminal`, as for the other CLIs. None of the catalog
+inputs or scripts enter the npm package.
 
-1. Check out the release tag, and separately the publishing tooling.
+**How the page is synchronised.** Publishing a GitHub release runs `publish.yml`; after
+npm has the version, its last job calls `.github/workflows/publish-catalog.yml` with the
+tag:
+
+1. It checks out the release tag, and separately the publishing tooling.
 2. `scripts/publish-catalog.mjs` checks that the tag is `v<package version>`, that it
    has a published GitHub release (not a draft or prerelease) and that the version is
-   on npm. The registry can lag a publish by a few minutes, so that check retries.
-3. It runs the tag's own exporter, with no tokens in its environment, and replaces
-   `site/tools/ra-cli/` in a MunerisTools clone. It refuses to replace a newer catalog
-   version with an older one.
-4. The workflow commits as `muneris-ci` with `site: publish ra-cli v<version>` and pushes
-   to MunerisTools `main`; it refuses any change outside `site/tools/ra-cli`. That push
-   triggers the site's Pages deployment. Nothing is committed when the site already has
+   on npm (it waits up to five minutes for the registry), and reads the package size.
+3. It runs the tag's own exporter with no tokens in its environment, deletes
+   `site/tools/ra-cli/` in a MunerisTools clone and puts the new bundle in its place. It
+   refuses to replace a newer version with an older one.
+4. It commits as `muneris-ci` with `site: publish ra-cli v<version>` and pushes to
+   MunerisTools `main`; it refuses any change outside `site/tools/ra-cli`. That push runs
+   the site's own build and deployment. Nothing is committed when the site already has
    the same bundle.
 
-A catalog failure does not undo the npm release. Fix the cause, then re-run the failed
-job, or run **Publish catalog to MunerisTools > Run workflow** with the tag
-(`gh workflow run publish-catalog.yml -f tag=v1.2.3`). Running it again for the current
-version is safe. A manual run takes its tooling from the branch it is started on and its
-content from the tag.
+The site shows one version per tool: the previous version's page is replaced, and its
+changelog lives on in the new Changelog tab. A catalog failure does not undo the npm
+release; the page keeps the previous version until the job succeeds. Fix the cause, then
+re-run the failed job, or run **Publish catalog to MunerisTools > Run workflow** with the
+tag (`gh workflow run publish-catalog.yml -f tag=v1.2.3`). Running it again is safe.
+
+**Updating the page without a new version** (screenshots, a typo): merge the change to
+`main`, then run the workflow with the tag and that commit:
+`gh workflow run publish-catalog.yml -f tag=v1.2.3 -f page=<full commit hash on main>`.
+It takes the page text from that commit and everything else as for the release, and
+commits `site: update ra-cli v1.2.3`. It refuses a commit that is not on `main`, that does
+not follow the tag, or after which the program (`bin/`, `src/`, `package.json`,
+`package-lock.json`) differs from the tag: the page must describe what npm holds. Its
+changelog must still have no unpublished notes. A guide changed this way differs from the
+one in the installed package until the next version.
 
 The workflow needs the repository secret `MUNERISTOOLS_DEPLOY_KEY` (see "Once, before the
 first release"): the private half of an SSH deploy key whose public half is a
@@ -392,20 +401,23 @@ host checking, never printed, and removed from the runner at the end. To rotate 
 new deploy key there, update the secret here, then delete the old key.
 
 The exporter runs from the release tag, so an export failure cannot be fixed on main: the
-site stays without that release until another one is published. Two checks run the real
-exporter on the real tree before that can happen: the test `the gate runs the catalog
-exporter` (on a copy of the tree with the release-day date set) and
+release stays off the site until a page update or another version. Two checks run the
+real exporter on the real tree before that can happen: the test `the gate runs the
+catalog exporter` (on a copy of the tree with the release-day date set) and
 `scripts/release-check.mjs`, which runs before `npm publish` on the tagged tree itself.
 A release's changelog must have a matching `## <version> - <yyyy-MM-dd>` heading, and its
 `Unreleased` section may be absent, empty, or hold exactly the `- None.` placeholder.
 
-For optional images, add reviewed public PNG/JPEG/GIF/WebP/AVIF files under
-`catalog/screenshots/` and list their filenames in `catalog/tool.json`'s `screenshots`
-array. Only listed files are copied. Review pixels and metadata for credentials, customer
-data and private paths. No screenshots are listed. Symlinks and paths that leave the
-folder are rejected.
+**Adding screenshots** (none yet):
 
-On 2026-12-06 the bundle of this tree (with the release-day date set) was exported and
-built into a copy of the MunerisTools site, whose own build and tests passed with it;
-MunerisTools itself was not changed. The automatic call from `publish.yml` is unproven for
-RaCli until its first release has run.
+1. Take them of `ra` in a terminal or an agent tool, with synthetic or demo data only: no customer name, location, check, account, e-mail address, token, path or user name.
+2. Save them as PNG, JPEG, GIF, WebP or AVIF, at most 2 MiB each and 12 in all, under `catalog/screenshots/` named `NN-caption.png` (`01-subjects-query.png`); the site orders by name and makes the caption from it ("Subjects query").
+3. Look at every pixel and strip metadata (`exiftool -all= <file>`); a second person reviews them in the pull request.
+4. List the file names, in order, in the `screenshots` array of `catalog/tool.json`; only listed files are copied, and `npm test` checks names, sizes and that each file exists.
+5. Merge to `main`; they appear with the next release, or at once with a page update (above).
+
+On 2026-12-06 this tree's bundle (with the release-day date set) was exported and built
+into a copy of the MunerisTools site, whose own build and tests passed with it; the
+rendered pages were checked on a laptop and a phone width. MunerisTools itself was not
+changed. The automatic call from `publish.yml` is unproven for RaCli until its first
+release has run.

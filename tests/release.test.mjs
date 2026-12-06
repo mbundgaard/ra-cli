@@ -4,7 +4,7 @@ import { readFile, readdir, mkdtemp, mkdir, cp, writeFile, rm } from 'node:fs/pr
 import os from 'node:os';
 import path from 'node:path';
 import { checkTree, changelogHeading, unreleasedNotes, archiveName, validateCatalogExport, REPOSITORY_URL, NOT_RELEASED } from '../scripts/release-check.mjs';
-import { documents } from '../scripts/export-catalog.mjs';
+import { guidesOf } from '../scripts/export-catalog.mjs';
 
 const read = async file => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
 const pkg = { name: '@muneris/ra-cli', version: '1.2.3', publishConfig: { access: 'public' }, repository: { type: 'git', url: REPOSITORY_URL } };
@@ -62,7 +62,8 @@ async function releaseDayTree(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'ra-release-tree-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, 'docs')); await mkdir(path.join(root, 'catalog'));
-  for (const file of ['package.json', 'catalog/tool.json', ...documents.map(d => d[0])]) await cp(file, path.join(root, file));
+  const pkg = JSON.parse(await readFile('package.json', 'utf8')), shots = JSON.parse(await readFile('catalog/tool.json', 'utf8')).screenshots;
+  for (const file of ['package.json', 'catalog/tool.json', 'README.md', ...guidesOf(pkg), ...shots.map(shot => `catalog/screenshots/${shot}`)]) await cp(file, path.join(root, file));
   const changelog = await readFile('CHANGELOG.md', 'utf8'), version = JSON.parse(await readFile('package.json', 'utf8')).version;
   await writeFile(path.join(root, 'CHANGELOG.md'), changelog.replace(`## ${version} - ${NOT_RELEASED}`, `## ${version} - 2026-12-08`));
   return root;

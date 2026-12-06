@@ -1,3 +1,4 @@
+<!-- site: hide -->
 <div align="center">
 
 # ra
@@ -12,6 +13,7 @@ Data. Reports. Guest checks. API activity and API accounts.
 [Install](#install) · [First five minutes](#the-first-five-minutes) · [Nouns and guides](#nouns) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
+<!-- /site: hide -->
 
 `ra` reads what Oracle Simphony's Reporting and Analytics (R&A) portal shows: the iQuery
 data behind it, the portal's reports as PDF, guest checks, the log of calls to the

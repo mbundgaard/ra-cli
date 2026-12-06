@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { validateTag, releaseMetadata, compareVersions, assertNotDowngrade, replaceBundle, slug } from '../scripts/publish-catalog.mjs';
+import { execFileSync } from 'node:child_process';
+import { validateTag, releaseMetadata, compareVersions, assertNotDowngrade, replaceBundle, slug, checkPageCommit, PROGRAM } from '../scripts/publish-catalog.mjs';
 
 const pkg = { name: '@muneris/ra-cli', version: '1.2.3' };
 const commit = 'a'.repeat(40);
@@ -62,4 +63,38 @@ test('the catalog workflow publishes only ra-cli\'s folder, with the deploy key 
   assert.match(workflow, /RA_SOURCE_DIR: \$\{\{ github\.workspace \}\}\/source/);
   assert.match(workflow, /run: rm -f "\$RUNNER_TEMP\/deploy_key"/);
   assert.doesNotMatch(workflow, /sts-cli|bi-cli|STS_|BI_/);
+  // A page update: by hand only, a full commit hash, passed through the environment.
+  assert.match(workflow, /      page:\n        description: Optional\./);
+  assert.match(workflow, /RA_PAGE_REF: \$\{\{ inputs\.page \}\}/);
+  assert.match(workflow, /grep -Eq '\^\[0-9a-f\]\{40\}\$'/);
+  assert.match(workflow, /ref: \$\{\{ inputs\.page \|\| format\('refs\/tags\/\{0\}', inputs\.tag\) \}\}\n          fetch-depth: 0/);
+  assert.match(workflow, /git commit --quiet -m "site: \$KIND ra-cli v\$VERSION"/);
+  assert.doesNotMatch(workflow, /run:[^\n]*\$\{\{ inputs\.page/);
+});
+
+test('a page update comes from a later commit of main whose program is unchanged since the tag', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'ra-page-commit-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const commitFile = async (file, text) => { await mkdir(path.dirname(path.join(root, file)), { recursive: true }); await writeFile(path.join(root, file), text); git('add', '.'); git('commit', '-q', '-m', file); return git('rev-parse', 'HEAD'); };
+  git('init', '-q', '-b', 'main');
+  assert.deepEqual(PROGRAM, ['bin', 'src', 'package.json', 'package-lock.json']);
+  const tagged = await commitFile('src/cli.ts', 'v1');
+  git('tag', 'v1.2.3');
+  const typo = await commitFile('README.md', 'fixed typo');
+  const shots = await commitFile('catalog/screenshots/01-a.png', 'png');
+  git('update-ref', 'refs/remotes/origin/main', shots);
+  assert.equal(checkPageCommit(root, 'v1.2.3', tagged), tagged);
+  assert.equal(checkPageCommit(root, 'v1.2.3', typo), tagged);
+  assert.equal(checkPageCommit(root, 'v1.2.3', shots), tagged);
+  const code = await commitFile('src/cli.ts', 'v2');
+  git('update-ref', 'refs/remotes/origin/main', code);
+  assert.throws(() => checkPageCommit(root, 'v1.2.3', code), /program changed since v1\.2\.3 \(src\/cli\.ts\); publish a new version/);
+  assert.equal(checkPageCommit(root, 'v1.2.3', shots), tagged); // still on main, before the change
+  git('checkout', '-q', '-b', 'side', tagged);
+  const side = await commitFile('README.md', 'not reviewed');
+  assert.throws(() => checkPageCommit(root, 'v1.2.3', side), /is not on main/);
+  git('checkout', '-q', '--orphan', 'other'); git('rm', '-rqf', '.');
+  const unrelated = await commitFile('README.md', 'x');
+  assert.throws(() => checkPageCommit(root, 'v1.2.3', unrelated), /does not follow the release tag/);
 });

@@ -30,6 +30,13 @@ export function releaseMetadata(tag, pkg, release, commit) {
   return { name: pkg.name, version: pkg.version, date: release.published_at.slice(0, 10), sourceCommit: commit };
 }
 
+// The size the site shows beside the version: the package as npm reports it, unpacked.
+export function packageSize(published) {
+  const bytes = published?.dist?.unpackedSize;
+  if (!Number.isSafeInteger(bytes) || bytes <= 0) return undefined;
+  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} kB`;
+}
+
 export function compareVersions(a, b) {
   const left = a.split('.').map(BigInt), right = b.split('.').map(BigInt);
   for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1;
@@ -53,6 +60,22 @@ export async function replaceBundle(exported, toolsRoot) {
   return target;
 }
 
+// The files that make up the published program. A page update may come from a later
+// commit of main only when none of them changed since the release tag, so the page still
+// describes exactly what npm holds.
+export const PROGRAM = ['bin', 'src', 'package.json', 'package-lock.json'];
+const git = (source, ...args) => execFileSync('git', ['-C', source, ...args], { encoding: 'utf8' }).trim();
+export function checkPageCommit(source, tag, page) {
+  const tagCommit = git(source, 'rev-parse', `refs/tags/${tag}^{commit}`);
+  if (page === tagCommit) return tagCommit;
+  const reachable = (ancestor, descendant) => { try { git(source, 'merge-base', '--is-ancestor', ancestor, descendant); return true; } catch { return false; } };
+  if (!reachable(tagCommit, page)) throw new Error(`The page commit ${page} does not follow the release tag ${tag}`);
+  if (!reachable(page, 'refs/remotes/origin/main')) throw new Error(`The page commit ${page} is not on main`);
+  const changed = git(source, 'diff', '--name-only', tagCommit, page, '--', ...PROGRAM);
+  if (changed) throw new Error(`The program changed since ${tag} (${changed.split('\n').join(', ')}); publish a new version instead`);
+  return tagCommit;
+}
+
 async function readJson(file) {
   try { return JSON.parse(await readFile(file, 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
@@ -67,7 +90,7 @@ async function fetchJson(url, headers = {}) {
 async function requirePublished(version, attempts = 10, delayMs = 30000) {
   for (let attempt = 1; ; attempt++) {
     const { status, body } = await fetchJson(`https://registry.npmjs.org/${packageName.replace('/', '%2f')}/${version}`, { 'Cache-Control': 'no-cache' });
-    if (status === 200 && body.version === version) return;
+    if (status === 200 && body.version === version) return body;
     if (status !== 404) throw new Error(`Cannot confirm npm publication: registry HTTP ${status}`);
     if (attempt >= attempts) throw new Error(`${packageName}@${version} is not on npm; publish it before its catalog entry`);
     console.log(`${packageName}@${version} is not visible on npm yet; retrying (${attempt}/${attempts}).`);
@@ -82,12 +105,16 @@ async function main() {
   if (!process.env.RA_SOURCE_DIR || !process.env.MUNERISTOOLS_DIR) throw new Error('Set RA_SOURCE_DIR (release tag checkout) and MUNERISTOOLS_DIR (MunerisTools checkout)');
   const pkg = JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8'));
   const version = validateTag(tag, pkg);
-  const commit = execFileSync('git', ['-C', source, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  // The source checkout is the tag, or for a page update a later commit of main (RA_PAGE_REF).
+  const head = git(source, 'rev-parse', 'HEAD');
+  const commit = process.env.RA_PAGE_REF ? checkPageCommit(source, tag, head) : head;
   const auth = process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {};
   const release = await fetchJson(`https://api.github.com/repos/${repository}/releases/tags/${tag}`, auth);
   if (release.status !== 200) throw new Error(`Cannot read the GitHub release for ${tag}: HTTP ${release.status}`);
   const metadata = releaseMetadata(tag, pkg, release.body, commit);
-  await requirePublished(version);
+  if (head !== commit) metadata.pageCommit = head;
+  const size = packageSize(await requirePublished(version));
+  if (size) metadata.size = size;
   assertNotDowngrade(await readJson(path.join(tools, 'site', 'tools', slug, 'release.json')), version);
   const temp = await mkdtemp(path.join(tmpdir(), 'ra-catalog-publish-'));
   try {
@@ -99,7 +126,8 @@ async function main() {
     await replaceBundle(exported, tools);
   } finally { await rm(temp, { recursive: true, force: true }); }
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `version=${version}\n`);
-  console.log(`Prepared site/tools/${slug} for ${packageName}@${version} (${commit}).`);
+  if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `kind=${head === commit ? 'publish' : 'update'}\n`);
+  console.log(`Prepared site/tools/${slug} for ${packageName}@${version} (${commit}${head === commit ? '' : `, page text from ${head}`}).`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -55,8 +55,10 @@ called merely to validate code; get explicit account, location/date and operatio
 - No commit, remote setup, push, publication or release without explicit authorization.
   Publishing happens only through a published GitHub release, by the owner; see
   "Releases" in docs/DEVELOPMENT.md. The same release publishes the tools-site page from
-  catalog/tool.json, the README, the eight guides and the changelog: tool.json claims only
-  what is implemented and verified; keep it in step with the README. The repository and its whole history are public from
+  catalog/tool.json, the README, every shipped guide (one Guides tab) and the changelog:
+  tool.json claims only what is implemented and verified; keep it in step with the README.
+  Screenshots are reviewed and listed by hand ("Adding screenshots" in DEVELOPMENT.md).
+  The repository and its whole history are public from
   the first release on: nothing customer-specific in commits, messages, docs, tests or
   research.
 - Do not claim live TypeScript login/refresh/query/report execution from Python or mock evidence.
