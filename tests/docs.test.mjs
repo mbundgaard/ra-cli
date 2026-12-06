@@ -18,6 +18,19 @@ test('every noun has a guide, and every guide belongs to a noun', async () => {
   }
 });
 
+test('the package ships every guide and no other document from docs/, and no shipped guide links to a file that is not shipped', async () => {
+  const pkg = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const docs = pkg.files.filter(entry => entry.startsWith('docs'));
+  assert.deepEqual(docs, GUIDES.map(guide => `docs/${guide.noun.toUpperCase()}.md`));
+  for (const { noun } of GUIDES) {
+    const text = await fs.readFile(guideFile(noun), 'utf8');
+    for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+      if (/^https?:\/\//.test(target)) continue;
+      assert.ok(docs.includes(`docs/${target}`), `${noun} guide links to ${target}, which is not in the package`);
+    }
+  }
+});
+
 test('the README table and the changelog follow the list of nouns', async () => {
   const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
   const changelog = await fs.readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8');

@@ -1,10 +1,27 @@
 {
   "name": "@muneris/ra-cli",
-  "version": "0.1.0-dev.0",
-  "private": true,
-  "description": "Oracle Reporting and Analytics CLI: multi-company authentication, iQuery subject queries and RA report foundation",
+  "version": "0.1.0",
+  "description": "Agent-first CLI for Oracle Simphony Reporting and Analytics: iQuery data, portal reports as PDF, guest checks, the API activity log, API accounts and password links",
   "type": "module",
   "license": "MIT",
+  "author": "Muneris",
+  "homepage": "https://github.com/mbundgaard/ra-cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mbundgaard/ra-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mbundgaard/ra-cli/issues"
+  },
+  "keywords": [
+    "oracle",
+    "simphony",
+    "reporting-and-analytics",
+    "iquery",
+    "cli",
+    "pos",
+    "typescript"
+  ],
   "bin": {
     "ra": "bin/ra.js"
   },
@@ -15,15 +32,26 @@
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
-    "docs/"
+    "docs/AUTH.md",
+    "docs/COMPANY.md",
+    "docs/SUBJECTS.md",
+    "docs/REPORTS.md",
+    "docs/CHECKS.md",
+    "docs/API-ACTIVITY.md",
+    "docs/API-ACCOUNTS.md",
+    "docs/PASSWORD.md"
   ],
   "engines": {
     "node": ">=22"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "tsc",
+    "build": "node scripts/clean.mjs && tsc",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:package": "npm run build && node scripts/package-smoke.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "prepack": "npm run build",
     "start": "node bin/ra.js"
   },

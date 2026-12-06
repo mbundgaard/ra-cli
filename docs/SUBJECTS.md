@@ -3,7 +3,8 @@
 A **subject** is a data set in Oracle Reporting and Analytics that you query by column:
 daily sales totals, tenders, guest checks and so on. You choose the columns, add filters,
 and optionally total the number columns. This guide is written for an agent using the
-`ra` command. The evidence behind each rule is in [SUBJECTS-NOTES.md](SUBJECTS-NOTES.md).
+`ra` command. The evidence behind each rule is in SUBJECTS-NOTES.md in the source
+repository.
 
 A query runs against the active company and needs a saved login: see `ra docs company`
 and `ra docs auth`.
