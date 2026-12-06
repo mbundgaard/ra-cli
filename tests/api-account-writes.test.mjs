@@ -379,3 +379,26 @@ test('the order of permission and location IDs is not a change', () => {
   assert.equal(differs('redirectURLs', ['a', 'b'], ['b', 'a']), true);
   assert.equal(differs('email', 'a', 'a'), false);
 });
+
+test('bi create and update take redirect addresses by the page\'s rules, and say what changed', async t => {
+  const s = await oracle(t);
+  const create = data(await s.run(['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--level', '7001', '--permissions', '7009', '--redirect-url', 'https://example.invalid/a']));
+  assert.deepEqual(create.request.body.redirectURLs, ['https://example.invalid/a']); assert.deepEqual(create.create.redirectURLs, ['https://example.invalid/a']); assert.equal(Object.keys(create.request.body).length, 14);
+  const plain = data(await s.run(['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'new@example.invalid', '--level', '7001', '--permissions', '7009']));
+  assert.deepEqual(plain.request.body.redirectURLs, []); assert.ok(!('redirectURLs' in plain.create));
+  const add = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--redirect-url', 'https://example.invalid/a', '--redirect-url', 'https://example.invalid/b', '--confirm']);
+  assert.equal(add.code, 0, add.stderr);
+  assert.deepEqual(data(add).changes, { redirectURLs: { from: [], to: ['https://example.invalid/a', 'https://example.invalid/b'] }, duplicatesRemoved: 2 }); assert.equal(data(add).asAsked, true);
+  assert.deepEqual(JSON.parse(s.posts().at(-1).body).redirectURLs, ['https://example.invalid/a', 'https://example.invalid/b']);
+  const clear = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--clear-redirect-urls', '--confirm']);
+  assert.equal(clear.code, 0, clear.stderr); assert.deepEqual(data(clear).changes.redirectURLs, { from: ['https://example.invalid/a', 'https://example.invalid/b'], to: [] }); assert.equal(data(clear).asAsked, true);
+  // An email change leaves the addresses as they are.
+  const email = data(await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Ledger', '--email', 'x@example.invalid']));
+  assert.ok(!('redirectURLs' in email.changes));
+  for (const [args, text] of [[['bi', 'update', 'Synthetic_Export', '--redirect-url', 'http://example.invalid'], /is not a redirect address/], [['bi', 'update', 'Synthetic_Export', '--redirect-url', 'https://example.invalid/a', '--clear-redirect-urls'], /not both/],
+    [['bi', 'create', '--name', 'Synthetic_X', '--email', 'x@example.invalid', '--level', '7001', '--permissions', '7009', '--redirect-url', 'https://a.invalid', '--redirect-url', 'https://a.invalid'], /twice/]]) {
+    const result = await s.run(['api-accounts', ...args]);
+    assert.equal(result.code, 6, args.join(' ')); assert.match(result.stderr, text);
+  }
+  assert.equal(s.posts().length, 2);
+});

@@ -818,7 +818,7 @@ What the code does leave open, and is refused:
   `isOrgAccessAllowed: true` and `locationIdList: []` (the location choice of a type
   that is not BI stays on "all"); `clientScope: "BOTH"`; `redirectURLs: []` (the
   redirect section of the add form is switched off for CNC: `typeSelected() === 'CNC'
-  && false`); `orgLevelId: ""`. 17 fields.
+  && false`); `orgLevelId: ""`. 18 fields, `roles` included.
 - The name follows the STS rule (`userNameValidation`, 1 to 40); the address the same
   check. The page refuses a create without a unit (`msgNoLocationSelected`) or a role
   (`msgNoRoleSelected`); both options are required.
@@ -832,7 +832,7 @@ What the code does leave open, and is refused:
    (expected: both the new `objectNum`), and the account read afterwards.
 2. A change of unit: `roles[0].hierUnitId` the chosen unit, and which units the tree
    lets one choose (expected: any).
-3. A create: the body (expected: the 17 fields above, including `hierType: ""` and
+3. A create: the body (expected: the 18 fields above, including `hierType: ""` and
    `roleId: ""`), Oracle's answer, and whether a mail goes out as for BI.
 4. Whether the page's `clientScope`, `isOrgAccessAllowed` and `locationIdList` matter
    to Oracle for this type at all (they were sent and not read back).

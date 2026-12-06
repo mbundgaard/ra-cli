@@ -30,12 +30,14 @@ export function cncRoleAsRead(detail: Record<string, unknown>, roles: readonly S
 // The account as read, as the page posts it back: lastSignIn removed; simphonyRole the
 // role's number; clientScope BOTH and isUserDisabled false where absent; roles without
 // the name; isOrgAccessAllowed true, locationIdList [], isApiAccountDeleted false.
-export function cncUpdateBody(detail: Record<string, unknown>, role: CncRole, email: string): Record<string, unknown> {
+// redirectURLs, when given, replace the account's (page code: the same field as for STS).
+export function cncUpdateBody(detail: Record<string, unknown>, role: CncRole, email: string, redirectURLs?: string[]): Record<string, unknown> {
   const body: Record<string, unknown> = { ...detail, simphonyRole: role.objectNum };
   delete body.lastSignIn;
   if (body.clientScope === undefined) body.clientScope = 'BOTH';
   if (body.isUserDisabled === undefined) body.isUserDisabled = false;
   if (!Array.isArray(body.redirectURLs)) body.redirectURLs = [];
+  if (redirectURLs !== undefined) body.redirectURLs = redirectURLs;
   Object.assign(body, { email, roles: [{ objectNum: role.objectNum, hierUnitId: role.hierUnitId }], isOrgAccessAllowed: true, locationIdList: [], isApiAccountDeleted: false });
   return body;
 }
@@ -62,7 +64,7 @@ export function cncWantedRole(role: string | undefined, unit: string | undefined
 // for a CNC create: clientName and lastSignIn removed; hierType, roleId and simphonyRole
 // kept, because the page removes them only for the other types; simphonyRole the role
 // chosen; roles one entry; the location choice of a type that is not BI on "all".
-export function cncCreateBody(username: string, email: string, role: CncRole): Record<string, unknown> {
+export function cncCreateBody(username: string, email: string, role: CncRole, redirectURLs: string[] = []): Record<string, unknown> {
   return { isUserDisabled: false, userId: '', username, clientId: '', email, type: 'CNC', clientScopes: [], isOrgAccessAllowed: true, creationStatus: true, isApiAccountDeleted: false,
-    clientScope: 'BOTH', locationIdList: [], orgLevelId: '', hierType: '', roleId: '', simphonyRole: role.objectNum, redirectURLs: [], roles: [{ objectNum: role.objectNum, hierUnitId: role.hierUnitId }] };
+    clientScope: 'BOTH', locationIdList: [], orgLevelId: '', hierType: '', roleId: '', simphonyRole: role.objectNum, redirectURLs, roles: [{ objectNum: role.objectNum, hierUnitId: role.hierUnitId }] };
 }

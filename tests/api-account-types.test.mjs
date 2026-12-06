@@ -268,7 +268,7 @@ test('cc create posts the page\'s body with one role at one unit, and cc update 
   assert.equal(created.code, 0, created.stderr);
   assert.equal(s.posts()[0].route, 'cncapiaccounts'); assert.equal(data(created).asAsked, true, JSON.stringify(data(created).differences)); assert.equal(data(created).account.userId, id(22));
   const role = data(await run(s, ['cc', 'update', 'Synthetic_Menus', '--role', '20']));
-  assert.equal(role.builtFrom, 'page code'); assert.match(role.note, /A new role or unit is built from Oracle's page code/);
+  assert.equal(role.builtFrom, 'page code'); assert.match(role.note, /A new role, unit or redirect address is built from Oracle's page code/);
   assert.deepEqual(role.changes, { role: { from: { objectNum: 1, role: 'Synthetic Reader', hierUnitId: 9002, hierType: 'Location', unit: 'Synthetic Harbour' }, to: { objectNum: 20, role: 'Synthetic Editor', hierUnitId: 9002, hierType: 'Location', unit: 'Synthetic Harbour' } } });
   assert.deepEqual(role.request.body.roles, [{ objectNum: 20, hierUnitId: 9002 }]); assert.equal(role.request.body.simphonyRole, 20);
   const unit = await run(s, ['cc', 'update', 'Synthetic_Menus', '--unit', '9000', '--confirm']);
@@ -332,4 +332,14 @@ test('types shows the version Oracle reports for itself, as Oracle sends it, and
   assert.equal(out.serverVersion, version); assert.deepEqual(Object.keys(out).slice(0, 3), ['company', 'serverVersion', 'count']);
   const none = await oracle(t);
   assert.ok(!('serverVersion' in data(await run(none, ['types']))));
+});
+
+test('cc create and update carry redirect addresses as the page code writes them', async t => {
+  const s = await oracle(t);
+  const create = data(await run(s, ['cc', 'create', '--name', 'Synthetic_Config', '--email', 'config@example.invalid', '--role', '20', '--unit', '9002', '--redirect-url', 'https://example.invalid/cb']));
+  assert.deepEqual(create.request.body.redirectURLs, ['https://example.invalid/cb']); assert.equal(Object.keys(create.request.body).length, 18);
+  const update = await run(s, ['cc', 'update', 'Synthetic_Menus', '--redirect-url', 'https://example.invalid/cb', '--confirm']);
+  assert.equal(update.code, 0, update.stderr);
+  assert.equal(data(update).builtFrom, 'page code'); assert.deepEqual(data(update).changes, { redirectURLs: { from: [], to: ['https://example.invalid/cb'] } }); assert.equal(data(update).asAsked, true);
+  assert.deepEqual(JSON.parse(s.posts().at(-1).body), cncUpdateBody(cncOne(), { objectNum: 1, hierUnitId: 9002 }, 'menus@example.invalid', ['https://example.invalid/cb']));
 });

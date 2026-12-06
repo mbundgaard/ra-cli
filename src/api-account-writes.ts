@@ -132,7 +132,8 @@ export function heldScopes(detail: Record<string, unknown>, permissions: Permiss
 const modeFields = (access: Access): Record<string, unknown> => access.mode === 'level'
   ? { isOrgAccessAllowed: true, orgLevelId: Number(access.level), locationIdList: [] }
   : { isOrgAccessAllowed: false, orgLevelId: null, locationIdList: access.locations };
-export interface Wanted { email: string; access: Access; scopes: string[] }
+// redirectURLs: absent means as the account has them (update) or none (create).
+export interface Wanted { email: string; access: Access; scopes: string[]; redirectURLs?: string[] }
 // An account can only be posted back when re-reading its numbers changes none of them.
 export function postable(detail: unknown): asserts detail is Record<string, unknown> {
   const sound = (value: unknown): boolean => typeof value === 'number' ? Number.isSafeInteger(value) : Array.isArray(value) ? value.every(sound) : record(value) ? Object.values(value).every(sound) : true;
@@ -150,13 +151,14 @@ export function updateBody(detail: Record<string, unknown>, wanted: Wanted): Rec
   if (body.clientScope === undefined) body.clientScope = 'BOTH';
   if (body.isUserDisabled === undefined) body.isUserDisabled = false;
   if (!Array.isArray(body.redirectURLs)) body.redirectURLs = [];
+  if (wanted.redirectURLs !== undefined) body.redirectURLs = wanted.redirectURLs;
   body.isApiAccountDeleted = false;
   return body;
 }
 // The 14 fields the page sent when an account was created.
 export function createBody(username: string, wanted: Wanted): Record<string, unknown> {
   const { isOrgAccessAllowed, orgLevelId, locationIdList } = modeFields(wanted.access);
-  return { isUserDisabled: false, userId: '', username, clientId: '', email: wanted.email, type: BI.type, clientScopes: wanted.scopes, isOrgAccessAllowed, creationStatus: true, isApiAccountDeleted: false, clientScope: 'BOTH', locationIdList, orgLevelId, redirectURLs: [] };
+  return { isUserDisabled: false, userId: '', username, clientId: '', email: wanted.email, type: BI.type, clientScopes: wanted.scopes, isOrgAccessAllowed, creationStatus: true, isApiAccountDeleted: false, clientScope: 'BOTH', locationIdList, orgLevelId, redirectURLs: wanted.redirectURLs ?? [] };
 }
 // What Oracle holds after a write, against what was asked for.
 export interface Difference { field: string; asked: unknown; held: unknown }
@@ -168,6 +170,10 @@ export function differences(asked: Wanted, held: Record<string, unknown>, places
   if (!access || !sameAccess(asked.access, access)) found.push({ field: 'access', asked: plainAccess(asked.access), held: access ? plainAccess(access) : 'not clear from Oracle\'s answer' });
   const scopes = Array.isArray(held.clientScopes) ? held.clientScopes.filter((id): id is string => typeof id === 'string') : [];
   if (scopes.length !== asked.scopes.length || !asked.scopes.every(id => scopes.includes(id))) found.push({ field: 'clientScopes', asked: asked.scopes, held: scopes });
+  if (asked.redirectURLs !== undefined) {
+    const urls = Array.isArray(held.redirectURLs) ? held.redirectURLs.filter((url): url is string => typeof url === 'string') : [];
+    if (urls.length !== asked.redirectURLs.length || !asked.redirectURLs.every(url => urls.includes(url))) found.push({ field: 'redirectURLs', asked: asked.redirectURLs, held: urls });
+  }
   return found;
 }
 
@@ -220,6 +226,7 @@ const MAIL_PASSWORD = 'A link to set the account\'s password. ra does not see th
 export function registerApiAccountWrites(root_: Command, store: StateStore, setExit: (code: number) => void): void {
   const subs = typeCommands(root_), bi = subs.get(BI)!;
   const reader = accountReader(store, setExit);
+  const collect = (value: string, previous: string[] | undefined): string[] => [...(previous ?? []), value];
   const writeOptions = (command: Command): Command => accountOptions(command).option('--confirm', 'Send the request. Without it the command reads, checks and prints what it would send');
   type WriteOptions = Options & { confirm?: boolean };
 
@@ -315,15 +322,21 @@ export function registerApiAccountWrites(root_: Command, store: StateStore, setE
     .option('--level <id>', 'Limit the account to this level of the hierarchy: an id from the levels of ra api-accounts bi options')
     .option('--locations <ids>', 'Limit the account to these locations: ids from the locations of ra api-accounts bi options, separated by commas')
     .option('--permissions <ids>', 'Required. The account\'s permissions: ids from ra api-accounts bi options, separated by commas')
+    .option('--redirect-url <address>', 'A redirect address beside the fixed default; give the option once per address, at most 3', collect)
     .addHelpText('after', `
 Examples:
   ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --level 7001 --permissions 7002,7003
   ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --locations 70001,70002 --permissions 7009 --confirm
+  ra api-accounts bi create --name Synthetic_Export --email integration@example.invalid --level 7001 --permissions 7002 --redirect-url https://example.invalid/callback
 
 Every option but one of --level and --locations is required: an account is limited to
 one level of the hierarchy or to selected locations. When any permission given is a
 "totals and definitions" permission, both "definitions only" permissions are added, as
 Oracle's page does; the output names them under "addedByRule".
+Redirect addresses are optional. A redirect address starts with https://, has 5 to 256 characters, and at most three can
+be given, beside the fixed default apiaccount://callback, which is not sent.
+They are built from Oracle's page code for BI accounts (the same field and rules as for
+STS accounts, which were run for real).
 
 Creating an account makes Oracle mail a link to set the account's password to the
 address given, by itself. ra never sees that link or the password. Make sure the
@@ -338,8 +351,8 @@ If no answer comes back, whether the account exists is not known: look for the n
 ra api-accounts bi list before anything else. The request is never sent again
 by itself, and sending it again by hand could make a second account.
 `)
-    .action(async (opts: WriteOptions & { name?: string; email?: string; level?: string; locations?: string; permissions?: string }) => {
-      const operation = 'api-accounts bi create';
+    .action(async (opts: WriteOptions & { name?: string; email?: string; level?: string; locations?: string; permissions?: string; redirectUrl?: string[] }) => {
+      const operation = 'api-accounts bi create', redirects = opts.redirectUrl === undefined ? undefined : redirectAddresses(opts.redirectUrl);
       if (opts.name === undefined || opts.email === undefined || opts.permissions === undefined) throw new CliError(Exit.usage, 'create needs --name, --email, --permissions and one of --level and --locations');
       if ((opts.level === undefined) === (opts.locations === undefined)) throw new CliError(Exit.usage, 'Give one of --level and --locations: an account is limited to one level or to selected locations');
       const username = newName(opts.name), email = emailAddress(opts.email), level = opts.level === undefined ? undefined : oneId(opts.level, '--level');
@@ -356,10 +369,10 @@ by itself, and sending it again by hand could make a second account.
       const lists = await names(session, operation, opts);
       if (!lists) return;
       const asked = wantedScopes(permissions, lists.permissions);
-      const wanted: Wanted = { email, access: wantedAccess(level, locations, lists.places)!, scopes: asked.ids };
+      const wanted: Wanted = { email, access: wantedAccess(level, locations, lists.places)!, scopes: asked.ids, ...(redirects ? { redirectURLs: redirects } : {}) };
       const body = createBody(username, wanted), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, BI.family, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      const head = { company: key, type: BI.type, create: { username, email, ...describeAccess(wanted.access, lists.places), permissions: wanted.scopes.map(id => lists.permissions.items.find(item => item.id === id)!), ...(asked.addedByRule.length ? { addedByRule: asked.addedByRule } : {}) } };
+      const head = { company: key, type: BI.type, create: { username, email, ...describeAccess(wanted.access, lists.places), permissions: wanted.scopes.map(id => lists.permissions.items.find(item => item.id === id)!), ...(asked.addedByRule.length ? { addedByRule: asked.addedByRule } : {}), ...(redirects ? { redirectURLs: redirects } : {}) } };
       const mail = { to: email, holds: MAIL_PASSWORD };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = `Look for the name before anything else: ra api-accounts bi list. Sending the request again could make a second account.`;
@@ -377,21 +390,28 @@ by itself, and sending it again by hand could make a second account.
       setExit(Exit.ok);
     });
 
-  writeOptions(bi.command('update <account>').description('[changes-oracle][network] Change a BI account: its email address, the level or locations it is limited to, its permissions'))
+  writeOptions(bi.command('update <account>').description('[changes-oracle][network] Change a BI account: its email address, the level or locations it is limited to, its permissions, its redirect addresses'))
     .option('--email <address>', 'The account\'s new email address')
     .option('--level <id>', 'Limit the account to this level of the hierarchy: an id from the levels of ra api-accounts bi options')
     .option('--locations <ids>', 'Limit the account to these locations: ids from the locations of ra api-accounts bi options, separated by commas')
     .option('--permissions <ids>', 'The permissions the account is to have, all of them: ids from ra api-accounts bi options, separated by commas')
+    .option('--redirect-url <address>', 'The redirect addresses the account is to have, all of them: give the option once per address, at most 3', collect)
+    .option('--clear-redirect-urls', 'Remove every redirect address but the fixed default')
     .addHelpText('after', `
 Examples:
   ra api-accounts bi update Synthetic_Export --email integration@example.invalid
+  ra api-accounts bi update Synthetic_Export --redirect-url https://example.invalid/callback
   ra api-accounts bi update Synthetic_Export --locations 70001,70002
   ra api-accounts bi update Synthetic_Export --level 7001 --permissions 7002,7003 --confirm
 
-Give at least one of --email, --level, --locations and --permissions. What is not given
-stays as it is. --level and --locations exclude each other: an account is limited to
-one level or to selected locations. --locations and --permissions replace what the
-account has; they do not add to it.
+Give at least one of --email, --level, --locations, --permissions, --redirect-url and
+--clear-redirect-urls. What is not given stays as it is. --level and --locations exclude
+each other: an account is limited to one level or to selected locations. --locations,
+--permissions and --redirect-url replace what the account has; they do not add to it.
+A redirect address starts with https://, has 5 to 256 characters, and at most three can
+be given, beside the fixed default apiaccount://callback, which is not sent.
+Redirect addresses are built from Oracle's page code for BI accounts (the same field and
+rules as for STS accounts, which were run for real).
 
 Permissions: give every permission the account is to have. When any of them is a
 "totals and definitions" permission, both "definitions only" permissions are added, as
@@ -412,9 +432,11 @@ account is refused: the portal locks it.
 If no answer comes back, whether the account was changed is not known: read it with
 ra api-accounts bi show before sending anything again. Nothing is ever sent twice.
 `)
-    .action(async (value: string, opts: WriteOptions & { email?: string; level?: string; locations?: string; permissions?: string }) => {
+    .action(async (value: string, opts: WriteOptions & { email?: string; level?: string; locations?: string; permissions?: string; redirectUrl?: string[]; clearRedirectUrls?: boolean }) => {
       const given = accountName(value), operation = 'api-accounts bi update';
-      if (opts.email === undefined && opts.level === undefined && opts.locations === undefined && opts.permissions === undefined) throw new CliError(Exit.usage, 'Give what to change: --email, --level, --locations or --permissions');
+      if (opts.email === undefined && opts.level === undefined && opts.locations === undefined && opts.permissions === undefined && opts.redirectUrl === undefined && !opts.clearRedirectUrls) throw new CliError(Exit.usage, 'Give what to change: --email, --level, --locations, --permissions, --redirect-url or --clear-redirect-urls');
+      if (opts.clearRedirectUrls && opts.redirectUrl !== undefined) throw new CliError(Exit.usage, 'Give --redirect-url or --clear-redirect-urls, not both');
+      const redirects = opts.clearRedirectUrls ? [] : opts.redirectUrl === undefined ? undefined : redirectAddresses(opts.redirectUrl);
       if (opts.level !== undefined && opts.locations !== undefined) throw new CliError(Exit.usage, 'Give --level or --locations, not both: an account is limited to one level or to selected locations');
       const email = opts.email === undefined ? undefined : emailAddress(opts.email), level = opts.level === undefined ? undefined : oneId(opts.level, '--level');
       const locations = opts.locations === undefined ? undefined : ids(opts.locations, '--locations'), permissions = opts.permissions === undefined ? undefined : ids(opts.permissions, '--permissions');
@@ -428,12 +450,14 @@ ra api-accounts bi show before sending anything again. Nothing is ever sent twic
       const now = { access: accessAsRead(raw, lists.places), scopes: heldScopes(raw, lists.permissions) };
       if (typeof raw.email !== 'string') throw new CliError(Exit.api, 'Oracle\'s answer for the account has an unexpected shape; contents withheld');
       const asked = permissions === undefined ? undefined : wantedScopes(permissions, lists.permissions);
-      const wanted: Wanted = { email: email ?? raw.email, access: wantedAccess(level, locations, lists.places) ?? now.access, scopes: asked?.ids ?? now.scopes.ids };
+      const nowRedirects = Array.isArray(raw.redirectURLs) ? raw.redirectURLs.filter((url): url is string => typeof url === 'string') : [];
+      const wanted: Wanted = { email: email ?? raw.email, access: wantedAccess(level, locations, lists.places) ?? now.access, scopes: asked?.ids ?? now.scopes.ids, ...(redirects ? { redirectURLs: redirects } : {}) };
       const changes: Record<string, unknown> = {};
       if (wanted.email !== raw.email) changes.email = { from: raw.email, to: wanted.email };
       if (!sameAccess(now.access, wanted.access)) changes.access = { from: describeAccess(now.access, lists.places), to: describeAccess(wanted.access, lists.places) };
       const added = wanted.scopes.filter(id => !now.scopes.ids.includes(id)), removed = now.scopes.ids.filter(id => !wanted.scopes.includes(id));
       if (added.length || removed.length) changes.permissions = { from: now.scopes.ids, to: wanted.scopes, added, removed, ...(asked?.addedByRule.length ? { addedByRule: asked.addedByRule } : {}) };
+      if (redirects && (redirects.length !== nowRedirects.length || !redirects.every(url => nowRedirects.includes(url)))) changes.redirectURLs = { from: nowRedirects, to: redirects };
       if (now.scopes.duplicates) changes.duplicatesRemoved = now.scopes.duplicates;
       const head = { company: key, type: BI.type, account: { userId: detail.userId, username: detail.username, status: detail.status } };
       if (!Object.keys(changes).length) { tableResult(operation, { ...head, sent: false, changes, note: 'The account already is as asked. Nothing was sent.' }); setExit(Exit.ok); return; }
@@ -451,7 +475,6 @@ ra api-accounts bi show before sending anything again. Nothing is ever sent twic
 
   // --- Transaction Services: create and update, built from Oracle's page code -----------
   const STS = TYPES.find(type => type.type === 'STS')!, sts = subs.get(STS)!;
-  const collect = (value: string, previous: string[] | undefined): string[] => [...(previous ?? []), value];
   const STS_LISTS: Planned[] = [{ relative: SCOPES.STS, note: 'the client scope values, to check the one given' }, { relative: PLACES.STS, note: 'the locations, to check the IDs' }];
   const stsLists = async (session: Session, operation: string, opts: Options): Promise<{ scopes: string[]; places: Places } | undefined> => {
     const scopes = await reader.get(session, SCOPES.STS, `${operation} scope`, 'the client scope values', opts); if (scopes === undefined) return undefined;
@@ -734,8 +757,12 @@ by itself.
     const unitsAnswer = await reader.get(session, UNITS, `${operation} units`, 'the units', opts); if (unitsAnswer === undefined) return undefined;
     return { roles: readRoles(rolesAnswer), units: readUnits(unitsAnswer) };
   };
-  const cncDifferences = (email: string, role: CncRole, back: Record<string, unknown>, lists: { roles: SimphonyRole[]; units: Unit[] }) => {
+  const cncDifferences = (email: string, role: CncRole, back: Record<string, unknown>, lists: { roles: SimphonyRole[]; units: Unit[] }, redirects?: string[]) => {
     const differ: { field: string; asked: unknown; held: unknown }[] = [];
+    if (redirects !== undefined) {
+      const urls = Array.isArray(back.redirectURLs) ? back.redirectURLs.filter((url): url is string => typeof url === 'string') : [];
+      if (urls.length !== redirects.length || !redirects.every(url => urls.includes(url))) differ.push({ field: 'redirectURLs', asked: redirects, held: urls });
+    }
     if (back.email !== email) differ.push({ field: 'email', asked: email, held: typeof back.email === 'string' ? back.email : null });
     let heldRole: CncRole | undefined;
     try { heldRole = cncRoleAsRead(back, lists.roles, lists.units); } catch (error) { if (!(error instanceof CliError)) throw error; }
@@ -743,18 +770,25 @@ by itself.
     return differ;
   };
 
-  writeOptions(cc.command('update <account>').description('[changes-oracle][network] Change a CC account: its email address (watched), its role or unit (built from Oracle\'s page code, not yet run for real)'))
+  writeOptions(cc.command('update <account>').description('[changes-oracle][network] Change a CC account: its email address (watched), its role, unit or redirect addresses (built from Oracle\'s page code, not yet run for real)'))
     .option('--email <address>', 'The account\'s new email address')
     .option('--role <objectNum>', 'The account\'s new Simphony role: an objectNum from ra api-accounts cc options')
     .option('--unit <hierUnitId>', 'The unit of the hierarchy the role is given at: a hierUnitId from ra api-accounts cc options')
+    .option('--redirect-url <address>', 'The redirect addresses the account is to have, all of them: give the option once per address, at most 3', collect)
+    .option('--clear-redirect-urls', 'Remove every redirect address but the fixed default')
     .addHelpText('after', `
 Examples:
   ra api-accounts cc update Synthetic_Menus --email integration@example.invalid
+  ra api-accounts cc update Synthetic_Menus --redirect-url https://example.invalid/callback
   ra api-accounts cc update Synthetic_Menus --role 20 --unit 9002
   ra api-accounts cc update Synthetic_Menus --email integration@example.invalid --confirm
 
 Give at least one of the options; what is not given stays as it is. An account has one
-role at one unit; --role and --unit replace them.
+role at one unit; --role and --unit replace them. --redirect-url replaces the account's
+redirect addresses. A redirect address starts with https://, has 5 to 256 characters, and at most three can
+be given, beside the fixed default apiaccount://callback, which is not sent.
+Redirect addresses are built from Oracle's page code (the same field as for STS accounts,
+which were run for real); for a CC account they have not been sent.
 
 A change of the email address alone was watched in Oracle's page: the body is the whole
 account as Oracle answered it, with the one role and unit sent back as they are. A new
@@ -772,9 +806,11 @@ the others could be lost. So is a disabled account. If no answer comes back, whe
 the account was changed is not known: read it with ra api-accounts cc show before
 sending anything again. Nothing is ever sent twice.
 `)
-    .action(async (value: string, opts: WriteOptions & { email?: string; role?: string; unit?: string }) => {
+    .action(async (value: string, opts: WriteOptions & { email?: string; role?: string; unit?: string; redirectUrl?: string[]; clearRedirectUrls?: boolean }) => {
       const given = accountName(value), operation = 'api-accounts cc update';
-      if (opts.email === undefined && opts.role === undefined && opts.unit === undefined) throw new CliError(Exit.usage, 'Give what to change: --email, --role or --unit');
+      if (opts.email === undefined && opts.role === undefined && opts.unit === undefined && opts.redirectUrl === undefined && !opts.clearRedirectUrls) throw new CliError(Exit.usage, 'Give what to change: --email, --role, --unit, --redirect-url or --clear-redirect-urls');
+      if (opts.clearRedirectUrls && opts.redirectUrl !== undefined) throw new CliError(Exit.usage, 'Give --redirect-url or --clear-redirect-urls, not both');
+      const redirects = opts.clearRedirectUrls ? [] : opts.redirectUrl === undefined ? undefined : redirectAddresses(opts.redirectUrl);
       const email = opts.email === undefined ? undefined : emailAddress(opts.email);
       for (const [option, text] of [['--role', opts.role], ['--unit', opts.unit]] as const) if (text !== undefined && !/^\d{1,9}$/.test(text.trim())) throw new CliError(Exit.usage, `${option} takes one number, as printed by ra api-accounts cc options`);
       const opened = await open(operation, given, opts, [...CNC_LISTS, { relative: `${CNC.family}/{userId}`, post: true, note: 'sent only with --confirm: the whole account with the changes' }, { relative: CNC.detail('{userId}'), note: 'sent only after the write: the account as Oracle then holds it' }], CNC);
@@ -789,17 +825,19 @@ sending anything again. Nothing is ever sent twice.
       const changes: Record<string, unknown> = {};
       if (wantedEmail !== raw.email) changes.email = { from: raw.email, to: wantedEmail };
       if (role.objectNum !== now.objectNum || role.hierUnitId !== now.hierUnitId) changes.role = { from: describeRole(now, lists.roles, lists.units), to: describeRole(role, lists.roles, lists.units) };
-      const fromCode = 'role' in changes;
+      const nowRedirects = Array.isArray(raw.redirectURLs) ? raw.redirectURLs.filter((url): url is string => typeof url === 'string') : [];
+      if (redirects && (redirects.length !== nowRedirects.length || !redirects.every(url => nowRedirects.includes(url)))) changes.redirectURLs = { from: nowRedirects, to: redirects };
+      const fromCode = 'role' in changes || 'redirectURLs' in changes;
       const head = { company: key, type: CNC.type, ...(fromCode ? { builtFrom: 'page code' } : {}), account: { userId: detail.userId, username: detail.username, status: detail.status }, role: describeRole(now, lists.roles, lists.units) };
       if (!Object.keys(changes).length) { tableResult(operation, { ...head, sent: false, changes, note: 'The account already is as asked. Nothing was sent.' }); setExit(Exit.ok); return; }
-      const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, wantedEmail), text = JSON.stringify(body);
+      const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, wantedEmail, redirects), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: fromCode ? `${NOT_SENT} A new role or unit is built from Oracle's page code and has not yet been sent to Oracle by ra.` : NOT_SENT }); setExit(Exit.ok); return; }
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: fromCode ? `${NOT_SENT} A new role, unit or redirect address is built from Oracle's page code and has not yet been sent to Oracle by ra for a CC account.` : NOT_SENT }); setExit(Exit.ok); return; }
       const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts cc show ${detail.userId}`, accountCheck(session, raw, CNC, operation, opts));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts, CNC);
       if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts cc show ${detail.userId}` }); setExit(Exit.api); return; }
-      const differ = cncDifferences(wantedEmail, role, back, lists);
+      const differ = cncDifferences(wantedEmail, role, back, lists, redirects);
       const after = readAccount(back, CNC, detail.userId);
       tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, lists.roles, lists.units) });
       setExit(Exit.ok);
@@ -810,13 +848,16 @@ sending anything again. Nothing is ever sent twice.
     .option('--email <address>', 'Required. The email address Oracle mails the link to set the password to')
     .option('--role <objectNum>', 'Required. The Simphony role: an objectNum from ra api-accounts cc options')
     .option('--unit <hierUnitId>', 'Required. The unit of the hierarchy the role is given at: a hierUnitId from ra api-accounts cc options')
+    .option('--redirect-url <address>', 'A redirect address beside the fixed default; give the option once per address, at most 3', collect)
     .addHelpText('after', `
 Examples:
   ra api-accounts cc create --name Synthetic_Menus --email integration@example.invalid --role 20 --unit 9002
   ra api-accounts cc create --name Synthetic_Menus --email integration@example.invalid --role 20 --unit 9002 --confirm
 
-Every option is required. The unit can be any unit ra api-accounts cc options lists:
-the enterprise, a zone, a location or a revenue centre.
+Every option is required but --redirect-url. The unit can be any unit ra api-accounts
+cc options lists: the enterprise, a zone, a location or a revenue centre.
+A redirect address starts with https://, has 5 to 256 characters, and at most three can
+be given, beside the fixed default apiaccount://callback, which is not sent.
 
 ${FROM_CODE} No create of this type has been watched, and none can be run by ra's
 makers for now. Such an account can change Simphony's configuration: check the role
@@ -834,8 +875,8 @@ not known: look for the name in ra api-accounts cc list before anything else. Th
 request is never sent again by itself, and sending it again by hand could make a
 second account.
 `)
-    .action(async (opts: WriteOptions & { name?: string; email?: string; role?: string; unit?: string }) => {
-      const operation = 'api-accounts cc create';
+    .action(async (opts: WriteOptions & { name?: string; email?: string; role?: string; unit?: string; redirectUrl?: string[] }) => {
+      const operation = 'api-accounts cc create', redirects = redirectAddresses(opts.redirectUrl ?? []);
       if (opts.name === undefined || opts.email === undefined || opts.role === undefined || opts.unit === undefined) throw new CliError(Exit.usage, 'create needs --name, --email, --role and --unit');
       const username = stsName(opts.name), email = emailAddress(opts.email);
       for (const [option, text] of [['--role', opts.role], ['--unit', opts.unit]] as const) if (!/^\d{1,9}$/.test(text.trim())) throw new CliError(Exit.usage, `${option} takes one number, as printed by ra api-accounts cc options`);
@@ -851,9 +892,9 @@ second account.
       const lists = await cncLists(session, operation, opts);
       if (!lists) return;
       const role = cncWantedRole(opts.role, opts.unit, undefined, lists.roles, lists.units);
-      const body = cncCreateBody(username, email, role), text = JSON.stringify(body);
+      const body = cncCreateBody(username, email, role, redirects), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, CNC.family, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      const head = { company: key, type: CNC.type, builtFrom: 'page code', create: { username, email, role: describeRole(role, lists.roles, lists.units) } };
+      const head = { company: key, type: CNC.type, builtFrom: 'page code', create: { username, email, role: describeRole(role, lists.roles, lists.units), redirectURLs: redirects } };
       const mail = { to: email, holds: MAIL_PASSWORD };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = 'Look for the name before anything else: ra api-accounts cc list. Sending the request again could make a second account.';
@@ -864,7 +905,7 @@ second account.
       if (userId === undefined) { tableResult(operation, { ...sent, readBack: 'Oracle\'s answer named no userId', note: `Oracle accepted the request, but its answer does not say which account it made. Nothing was sent again. ${lookFor}` }); setExit(Exit.api); return; }
       const back = await readBack(session, userId, operation, opts, CNC);
       if (failed(back)) { tableResult(operation, { ...sent, userId, readBack: back.failed, note: `Oracle accepted the request. The new account could not be read; nothing was sent again. Read it: ra api-accounts cc show ${userId}` }); setExit(Exit.api); return; }
-      const differ = cncDifferences(email, role, back, lists);
+      const differ = cncDifferences(email, role, back, lists, redirects);
       if (back.username !== username) differ.unshift({ field: 'username', asked: username, held: typeof back.username === 'string' ? back.username : null });
       const after = readAccount(back, CNC, userId);
       tableResult(operation, { ...sent, asAsked: differ.length === 0, differences: differ, account: shown(after), access: cncAccess(after, lists.roles, lists.units), note: `Oracle mails a link to set the account's password to ${email}.` });
