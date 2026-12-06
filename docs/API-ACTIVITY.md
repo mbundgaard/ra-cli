@@ -28,7 +28,8 @@ ra api-activity request <requestId> --api <api> --out f     #    what it sent
 ```
 
 The commands run against the active company and need a saved login: see
-`ra docs company` and `ra docs auth`. Each command first reads Oracle's list of APIs to
+`ra docs company` and `ra docs auth`. According to Oracle's guide, the login's role
+also needs the API Activity privilege (see "What Oracle's guide adds"). Each command first reads Oracle's list of APIs to
 check `--api`, then sends its own request, one at a time and without retries.
 
 ## Which API
@@ -348,9 +349,43 @@ line on stderr saying what it means where that is known, and ends with exit code
 | HTTP 500, `UNEXPECTED_SERVER_ERROR`, on `request` | Oracle does not know that `requestId` under that `--api`. |
 | `"stored": false` | No payload: a call without a body, or an unknown `requestId`. |
 | Exit 11, "unexpected shape" | Oracle answered something this version cannot read. Nothing of it is printed. |
+| HTTP 401 or 403 on `apis` or the first request of a command, while other nouns work | Not seen. Per Oracle's guide, most likely the login's role lacks the API Activity privilege; an administrator gives it in the portal. |
 
 `--dry-run` shows the requests a command would send without sending anything. `--quiet`
 leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by default.
+
+## What Oracle's guide adds
+
+Oracle's documentation describes the portal's API Activity page. These points come from
+that documentation, not from running `ra`; each names its page under
+`https://docs.oracle.com/en/industries/food-beverage/back-office/20.1/`.
+
+- **The privilege** (`rause/t_viewing_API_activity.htm`). Viewing API activity and its
+  payloads needs the API Activity privilege, which also covers making data available to
+  Oracle. A login without it was never tried. Expect Oracle to refuse: `ra` prints the
+  answer unchanged and ends with exit code 11, or 9 for HTTP 401. Only an administrator
+  can grant the privilege, in the portal; `ra` cannot.
+- **Oracle Access, and `isDebugEnabled`** (same page). The page can make an API's data
+  available to Oracle "for monitoring and diagnostics" until a chosen date and time.
+  `isDebugEnabled` in `ra api-activity apis` is very likely whether that is switched on.
+  `ra` only shows the flag; it neither switches it nor needs it.
+- **Seven days** (same page). The page shows the past seven days of calls, which agrees
+  with what Oracle answers `ra`. The guide does not say whether Oracle keeps calls
+  longer than it shows them.
+- **`applicationName`** (`eborn/c_featuresandupdates_rna_20.1.10.htm`). Since release
+  20.1.10 a call to the Business Intelligence API may carry an optional
+  `applicationName`, set by the integration so that integrations calling the same
+  operation can be told apart, and it shows in the stored request. To tell integrations
+  apart on the `biapi` log, read a call's `request` and look for `applicationName`. Many
+  integrations will not set it; `ra` has not looked.
+- **Versions** (`eborn/c_featuresandupdates_rna_20.1.14.htm`). The API activity page
+  arrived in release 20.1.14, for Simphony Transaction Services Gen2, on environments
+  with Simphony 19.5.3 or later. The guides do not date the `biapi` log, and do not
+  mention `cncapi`. An older environment may have no log for an API: `ra api-activity
+  apis` says what this company has.
+
+The guide says nothing about the time zone, the filters, paging or the unit of
+`executionTime`.
 
 ## What is not possible
 
@@ -373,7 +408,6 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
 
 - Whether a download is always the whole original payload. The one compared was valid
   JSON and held more than 500 records; Oracle states no limit.
-- What `isDebugEnabled` in the list of APIs stands for.
 - The unit of `executionTime`.
 - Whether a window of several days is answered within a reasonable time. Windows of up
   to one day were run; the form `--date <from>..<to>` was not run against Oracle.
@@ -389,3 +423,8 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, 30 by
   and the payloads were seen on one company. On the second, in another environment,
   only `apis`, the refusal of an `--api` Oracle does not list there, and one whole-day
   `list` were run. Nothing is known about a third.
+- Whether Oracle keeps calls longer than the seven days it shows.
+
+What `isDebugEnabled` stands for has moved out of this list. Oracle's guide answers it
+(see "What Oracle's guide adds"), but no test has: nobody switched the setting and
+watched the flag.

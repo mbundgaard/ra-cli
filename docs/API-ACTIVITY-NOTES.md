@@ -105,7 +105,9 @@ the same way.
 HTTP 200, `application/json`, an array. Each entry has string `apiAccountId`,
 `apiAccountName`, `apiAccountDescription` and boolean `isDebugEnabled`. Three entries:
 `biapi`, `cncapi`, `stsg2`. The names are the IDs in capitals; the descriptions say no
-more. `isDebugEnabled` was true on all three; what it stands for was not established.
+more. `isDebugEnabled` was true on all three. No test established what it stands for;
+Oracle's guide makes it very likely the Oracle Access setting (see "From Oracle's
+guides").
 
 So the categories are listed, and the research's two were not all: `cncapi` is a third.
 Its operations (`setup/getLanguages`, `employees/getAssignedModules`) suggest the
@@ -340,6 +342,49 @@ other source. Not done: comparing the references of the `stsg2` log with the `lo
 values of that list one by one. Both are mostly three digits; see
 `docs/API-ACCOUNTS-NOTES.md`.
 
+## From Oracle's guides
+
+Read on 2026-12-06 from Oracle's documentation by another worker of the workspace; its
+findings are kept outside this repository. The pages were checked against them for this
+section. Nothing in this
+section was tested through RaCli. Addresses are relative to
+`https://docs.oracle.com/en/industries/food-beverage/back-office/20.1/`.
+
+| What | Oracle's guide | Page |
+| --- | --- | --- |
+| Privilege | Viewing API activity, viewing payloads and "manage data available to Oracle" need the API Activity privilege. | `rause/t_viewing_API_activity.htm` |
+| Oracle Access | The page has Oracle Access: enable it and give the date and time when the data stops being available "for monitoring and diagnostics". | same |
+| Columns | Manage Columns shows or hides columns: the column preference RaCli never sends. | same |
+| Seven days | The dashboard shows the past seven days of calls. Nothing on how long calls are kept. | same |
+| Download | Request and response payloads can each be viewed and downloaded as JSON. | same |
+| `applicationName` | Release 20.1.10, under the Business Intelligence API: an optional request parameter in all its APIs, to tell integrations calling the same endpoint apart; it "can be viewed in the request payload in the API activity module". | `eborn/c_featuresandupdates_rna_20.1.10.htm` |
+| Versions | Release 20.1.14: a new API activity dashboard for the Simphony Transaction Services Gen2 REST API, for environments on Simphony 19.5.3 or later. | `eborn/c_featuresandupdates_rna_20.1.14.htm` |
+
+What RaCli makes of it, as conclusions and not as findings:
+
+- **`isDebugEnabled` and the `debug` route are very likely Oracle Access.** The page
+  offers one per-API switch with an end date, and the entry point carries one per-API
+  boolean; the portal was seen calling `GET {api}/debug` (research). Not confirmed: the setting
+  was never changed and the route never sent. RaCli keeps both out of reach.
+- **A login without the privilege** was never tried, on any noun. Most likely Oracle
+  refuses the entry point, the first request of every command, with 401 or 403; RaCli
+  passes that on unchanged (exit 9 or 11). The agent guide lists this in its error
+  table, marked as not seen.
+- **The seven days** agree with the calendar rule Oracle applies ("How far back"). The
+  guide says nothing about retention beyond what is shown, so whether older calls are
+  kept and merely refused is not known.
+- **`applicationName`** has not been looked for: RaCli never read payload contents. The
+  release note puts it under the Business Intelligence API, so it is a `biapi` matter.
+  One inconsistency: the 20.1.10 note speaks of an API activity module four releases
+  before 20.1.14 calls the dashboard new. The guides do not explain it, and they date
+  neither the `biapi` log nor `cncapi`.
+- **The environments RaCli ran on** report EBO 20.4, later than the last release notes
+  (20.2.1). No guide describes 20.3 to 20.5 feature by feature, so nothing in the guides
+  dates a change to API activity after 20.1.14.
+
+The guide is silent on the time zone, the filters, paging, the unit of `executionTime`
+and `cncapi`.
+
 ## Where this departs from the brief, and why
 
 1. **A fourth verb, `apis`.** The brief asked for one only if an agent had no other way
@@ -380,9 +425,14 @@ The options are `--from` and `--to` for the window in date and time, and `--meth
 - A response with an empty body, such as a 204: expected to give the "no information"
   text, not seen.
 - An unknown ID on `cncapi`, on `biapi/request`, and an ID that belongs to another API.
-- What `isDebugEnabled` stands for, and the unit of `executionTime`.
+- The unit of `executionTime`.
+- That `isDebugEnabled` is Oracle Access: Oracle's guide makes it very likely ("From
+  Oracle's guides"); no test confirms it.
+- Whether Oracle keeps calls longer than the seven days it answers for.
+- `applicationName` in stored BI requests: from Oracle's release notes, never looked for.
 - The order of calls with equal time stamps, and how pages behave while calls arrive.
-- What Oracle answers an account without the right to see API activity.
+- What Oracle answers an account without the API Activity privilege. Oracle's guide
+  names the privilege; the answer itself was never seen.
 - On the second company: everything but `apis`, the refusal of an unlisted `--api` and
   one whole-day `list`. So the time zone, the edges of the window, the seven days, the
   filters, paging beyond one page, the payload routes and the answers for an unknown ID
