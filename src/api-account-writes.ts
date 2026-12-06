@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import { StateStore, type State } from './state.js';
-import { apiRequest, readBody, readJson, type Options, type Session } from './execute.js';
+import { apiRequest, readBody, readJson, type BodyRead, type Options, type Session } from './execute.js';
 import { CliError, Exit, tableResult } from './output.js';
 import type { HttpRequest } from './transport.js';
 import { cncCreateBody, cncRoleAsRead, cncUpdateBody, cncWantedRole, describeRole, type CncRole } from './api-account-cnc.js';
@@ -172,7 +172,32 @@ export function differences(asked: Wanted, held: Record<string, unknown>, places
 }
 
 const an = (type: AccountType): string => `${type.type === 'STS' ? 'an' : 'a'} ${type.type}`;
+// Whether a field reads differently after a write. Oracle was seen to hand back the same
+// permission IDs in another order after a change of status; the order of these lists is
+// not a change.
+const UNORDERED = new Set(['clientScopes', 'locationIdList', 'locationRefList']);
+export const differs = (field: string, before: unknown, after: unknown): boolean => UNORDERED.has(field) && Array.isArray(before) && Array.isArray(after)
+  ? JSON.stringify(before.map(String).sort()) !== JSON.stringify(after.map(String).sort())
+  : JSON.stringify(before) !== JSON.stringify(after);
 type Afterwards = { said: string; details: Record<string, unknown> };
+// What a refusal means, where it is known: added to the message, with its own hint.
+type Explain = (refused: BodyRead) => { text: string; hint: string; details: Record<string, unknown> } | undefined;
+// clearPassword answered 404 RESOURCE_NOT_FOUND on an environment reporting
+// "EBO 20.4.1.0.00007.20260902064312" (x-server-version), for a BI and an STS account; it
+// was watched working on EBO 20.4.2. The reset is not there in 20.4.1. Nothing else is
+// sent in its place: the login page's "forgot password" is named, not used.
+export function noReset(refused: BodyRead, username: string, org: string): ReturnType<Explain> {
+  if (refused.status !== 404) return undefined;
+  let code: unknown;
+  try { const parsed: unknown = JSON.parse(refused.refusal?.toString('utf8') ?? ''); code = record(parsed) ? parsed.code : undefined; } catch { /* not that answer */ }
+  if (code !== 'RESOURCE_NOT_FOUND') return undefined;
+  const header = refused.headers?.['x-server-version'], version = typeof header === 'string' ? header : undefined;
+  return {
+    text: `That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20.4.2 and answered 404 RESOURCE_NOT_FOUND on EBO 20.4.1${version ? `, and this environment reports ${version}` : ''}. The account's password is untouched.`,
+    hint: `Where the reset is missing, the login page's "forgot password" asks Oracle to mail a link to reset the password, with the account name (${username}) and the enterprise short name (${org}). ra does not send it. Unlike this reset, it leaves the present password working until the link is used.`,
+    details: { serverVersion: version ?? null, reset: 'not in this Oracle version' },
+  };
+}
 type Check = () => Promise<Afterwards>;
 const NOT_SENT = 'Nothing was sent. This is what --confirm would send, once.';
 const MAIL_DETAILS = 'The account name, the enterprise short name, the authentication server, the application server and the client ID, with a link to Oracle\'s documentation. No password and no link to set one.';
@@ -205,7 +230,7 @@ export function registerApiAccountWrites(root_: Command, store: StateStore, setE
   // the request (seen: a refused update that saved the new address), so the account, or
   // for a create or a delete the list, is read again and the command ends with what it
   // found: nothing changed, or these fields changed.
-  const send = async (request: HttpRequest, operation: string, what: string, opts: Options, after: string, check: Check): Promise<{ status: number; body: Buffer }> => {
+  const send = async (request: HttpRequest, operation: string, what: string, opts: Options, after: string, check: Check, explain?: Explain): Promise<{ status: number; body: Buffer }> => {
     let answer;
     try { answer = await readBody(request, operation, opts.quiet); }
     catch (error) {
@@ -215,7 +240,8 @@ export function registerApiAccountWrites(root_: Command, store: StateStore, setE
     }
     if (answer.body === undefined) {
       const found = await afterwards(check);
-      throw new CliError(answer.exit, `Oracle refused the request to ${what} with HTTP ${answer.status}; its answer is printed unchanged on stdout. It was not sent again. Read afterwards: ${found.said}`, after, { status: answer.status, ...found.details });
+      const why = explain?.(answer);
+      throw new CliError(answer.exit, `Oracle refused the request to ${what} with HTTP ${answer.status}; its answer is printed unchanged on stdout. ${why ? `${why.text} ` : ''}It was not sent again. Read afterwards: ${found.said}`, why?.hint ?? after, { status: answer.status, ...why?.details, ...found.details });
     }
     return { status: answer.status!, body: answer.body };
   };
@@ -229,7 +255,7 @@ export function registerApiAccountWrites(root_: Command, store: StateStore, setE
     const back = await readBack(session, String(before.userId), operation, opts, type);
     if (failed(back)) return { said: `the account could not be read (${back.failed}), so whether part of the request was saved is not known.`, details: { readBack: back.failed } };
     const changed: Record<string, { before: unknown; after: unknown }> = {};
-    for (const field of new Set([...Object.keys(before), ...Object.keys(back)])) if (field !== 'activeTokens' && JSON.stringify(before[field]) !== JSON.stringify(back[field])) changed[field] = { before: before[field] ?? null, after: back[field] ?? null };
+    for (const field of new Set([...Object.keys(before), ...Object.keys(back)])) if (field !== 'activeTokens' && differs(field, before[field], back[field])) changed[field] = { before: before[field] ?? null, after: back[field] ?? null };
     const names = Object.keys(changed);
     return names.length ? { said: `Oracle refused or did not answer, but these fields of the account changed: ${names.join(', ')}. Read the account before anything else.`, details: { changed } }
       : { said: 'the account reads as before: nothing changed.', details: { changed: {} } };
@@ -626,7 +652,7 @@ account does not tell. The request is never sent again by itself.
         const back = await readBack(session, detail.userId, operation, opts, type);
         if (failed(back)) { tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, readBack: back.failed, note: 'Oracle accepted the request. The account could not be read afterwards; the request was not sent again.' }); setExit(Exit.api); return; }
         const after = readAccount(back, type, detail.userId);
-        const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(after[field]));
+        const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => differs(field, detail[field], after[field]));
         tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, changed, account: shown(after), note: `Oracle accepted the request. It mails the details to ${detail.email}. "changed" names the fields of the account that read differently afterwards.` });
         setExit(Exit.ok);
       });
@@ -677,13 +703,14 @@ by itself.
         const head = { effect, company: key, type: type.type, account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email }, ...(seen ? {} : { builtFrom: 'the request watched for BI and STS; not watched for CNC' }) };
         const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds: MAIL_RESET };
         if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, next: NEXT_RESET, note: NOT_SENT }); setExit(Exit.ok); return; }
-        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'reset the password', opts, 'Whether the password was reset cannot be read from the account. Ask the owner of the address whether a mail came before sending anything again.', accountCheck(session, opened.raw, type, operation, opts));
+        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'reset the password', opts, 'Whether the password was reset cannot be read from the account. Ask the owner of the address whether a mail came before sending anything again.', accountCheck(session, opened.raw, type, operation, opts),
+          refused => noReset(refused, detail.username, String(detail.orgShortName ?? session.state.auth.orgName ?? '')));
         const sent = { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, next: NEXT_RESET };
         const said = `Oracle accepted the request. By Oracle's page, the account cannot sign in with a password from now until a new one is set from the link mailed to ${detail.email}. That the mail was delivered is not known.`;
         const back = await readBack(session, detail.userId, operation, opts, type);
         if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `${said} The account could not be read afterwards; the request was not sent again.` }); setExit(Exit.api); return; }
         const after = readAccount(back, type, detail.userId);
-        const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(after[field]));
+        const changed = [...new Set([...Object.keys(detail), ...Object.keys(after)])].filter(field => differs(field, detail[field], after[field]));
         tableResult(operation, { ...sent, changed, account: shown(after), note: `${said} "changed" names the fields of the account that read differently afterwards.` });
         setExit(Exit.ok);
       });
@@ -932,7 +959,7 @@ Without --confirm nothing is sent: the command finds the account, reads it with 
         const back = await readBack(session, detail.userId, operation, opts, type);
         if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ${command} show ${detail.userId}` }); setExit(Exit.api); return; }
         const now = readAccount(back, type, detail.userId);
-        const changed = [...new Set([...Object.keys(detail), ...Object.keys(now)])].filter(field => JSON.stringify(detail[field]) !== JSON.stringify(now[field]));
+        const changed = [...new Set([...Object.keys(detail), ...Object.keys(now)])].filter(field => differs(field, detail[field], now[field]));
         tableResult(operation, { ...sent, asAsked: now.status === info.to, changed, account: shown(now) });
         setExit(Exit.ok);
       });

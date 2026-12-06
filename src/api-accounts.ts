@@ -420,8 +420,21 @@ export function accountReader(store: StateStore, setExit: (code: number) => void
     const { key } = await pinCompany(store, pinned => { state = pinned; return read(pinned, first.relative, opts.timeout); });
     if (opts.dryRun) { dry(operation, key, state!, opts, [first, ...planned], note); return undefined; }
     const session = await openSession(store, key, opts);
-    const answer = await get(session, first.relative, `${operation} features`, `the ${type.type} features`, opts);
-    if (answer === undefined) return undefined;
+    // A 403 to this question was seen on a company without the type: said plainly, rather
+    // than with Oracle's raw answer. Any other refusal is printed unchanged, as before.
+    let offered;
+    try { offered = await readJson(session.authorize(read(session.state, first.relative, opts.timeout)), `${operation} features`, opts.quiet, false); }
+    catch (error) {
+      if (error instanceof CliError && error.exitCode === Exit.network) throw new CliError(Exit.network, `Oracle did not deliver the ${type.type} features; no retry was made`, 'Check connectivity.');
+      throw error;
+    }
+    if (offered.value === undefined) {
+      if (offered.status === 403) throw new CliError(Exit.usage, `Oracle does not let this login see ${type.type} accounts (${type.api}) for this company: it answered HTTP 403 when asked whether the company has them. Nothing else was read`, 'ra api-accounts types says which types the company offers. If it should have this one, the login may lack the right to see it.');
+      if (offered.refusal) process.stdout.write(offered.refusal);
+      process.stderr.write(`[ra ${operation} features] Oracle did not deliver the ${type.type} features; its answer is printed unchanged. Nothing else was sent.\n`);
+      setExit(offered.exit); return undefined;
+    }
+    const answer = offered.value;
     if (!readFeatures(answer, type).enabled) throw new CliError(Exit.usage, `Oracle does not offer ${type.type} accounts (${type.api}) for this company: ${type.flag} is false; nothing else was read`, 'ra api-accounts types says which types it offers.');
     return { key, session };
   };

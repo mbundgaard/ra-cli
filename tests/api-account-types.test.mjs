@@ -311,3 +311,15 @@ test('disable, enable and delete post the whole account with the status, lead wi
   assert.equal(ccOn.code, 0, ccOn.stderr); assert.equal(data(ccOn).account.status, 'active');
   assert.equal(s.posts().length, 4);
 });
+
+test('a company whose login may not see a type gets a plain refusal, not Oracle\'s raw 403', async t => {
+  const s = await oracle(t, { 'GET cncapiaccounts/getAvailableFeatures': send => send('{"status":403,"code":"FORBIDDEN"}', 403) });
+  const result = await run(s, ['cc', 'list']);
+  assert.equal(result.code, 6); assert.equal(result.stdout, '');
+  assert.match(err(result), /Oracle does not let this login see CNC accounts \(Configuration and Content API\) for this company: it answered HTTP 403 when asked whether the company has them\. Nothing else was read/);
+  assert.deepEqual(s.sent.map(entry => entry.route), ['cncapiaccounts/getAvailableFeatures']);
+  // Another refusal is still printed unchanged.
+  const other = await oracle(t, { 'GET apiaccounts/getAvailableFeatures': send => send('{"status":500,"code":"SYNTHETIC"}', 500) });
+  const raw = await run(other, ['sts', 'list']);
+  assert.equal(raw.code, 11); assert.equal(raw.stdout, '{"status":500,"code":"SYNTHETIC"}'); assert.match(raw.stderr, /did not deliver the STS features; its answer is printed unchanged/);
+});

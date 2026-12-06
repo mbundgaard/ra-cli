@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { setup, tokens } from './helpers.mjs';
 import { guideFile } from '../dist/docs.js';
 import { TYPES, readPermissions, readPlaces } from '../dist/api-accounts.js';
-import { accessAsRead, createBody, differences, emailAddress, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, write } from '../dist/api-account-writes.js';
+import { accessAsRead, createBody, differences, differs, emailAddress, heldScopes, ids, newName, postable, updateBody, wantedAccess, wantedScopes, write } from '../dist/api-account-writes.js';
 
 const BASE = '/test-enterprise/enterprise/v1/';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -32,7 +32,7 @@ async function oracle(t, overrides = {}) {
     assert.equal(req.headers.cookie, undefined);
     const route = req.url.startsWith(BASE) ? req.url.slice(BASE.length) : req.url;
     sent.push({ method: req.method, route, body: text, headers: req.headers });
-    const send = (value, status = 200, type = 'application/json') => { res.writeHead(status, type ? { 'Content-Type': type } : {}); res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)); };
+    const send = (value, status = 200, type = 'application/json', extra = {}) => { res.writeHead(status, { ...(type ? { 'Content-Type': type } : {}), ...extra }); res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)); };
     const key = `${req.method} ${route}`;
     if (overrides[key]) return overrides[key](send, text);
     assert.equal(req.headers.authorization, 'Bearer synthetic-id');
@@ -357,4 +357,25 @@ test('bi disable posts the whole account as an update would, with isUserDisabled
   assert.equal(s.posts()[0].route, `biapiaccounts/${id(1)}`); assert.equal(data(result).asAsked, true); assert.equal(data(result).account.status, 'inactive');
   const del = data(await s.run(['api-accounts', 'bi', 'delete', 'Synthetic_Export']));
   assert.equal(del.request.body.isApiAccountDeleted, true); assert.equal(s.posts().length, 1);
+});
+
+test('a 404 to the reset is explained by the Oracle version, and nothing is sent in its place', async t => {
+  // Seen on the owner's enterprise: clearPassword answered 404 on EBO 20.4.1; it was watched working on 20.4.2.
+  const s = await oracle(t, { [`POST biapiaccounts/clearPassword/${id(1)}`]: send => send('{"status":404,"message":"Cannot connect to the URL you specified. Check the URL and try again.","code":"RESOURCE_NOT_FOUND"}', 404, 'application/json', { 'x-server-version': 'EBO 20.4.1.0.00007.20260902064312' }) });
+  const result = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
+  assert.equal(result.code, 11); assert.match(result.stdout, /RESOURCE_NOT_FOUND/);
+  const { error } = JSON.parse(result.stderr.trim().split('\n').at(-1));
+  assert.match(error.message, /That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20\.4\.2 and answered 404 RESOURCE_NOT_FOUND on EBO 20\.4\.1, and this environment reports EBO 20\.4\.1\.0\.00007\.20260902064312\. The account's password is untouched\. It was not sent again\. Read afterwards: the account reads as before: nothing changed\./);
+  assert.match(error.hint, /the login page's "forgot password" asks Oracle to mail a link .* \(Synthetic_Export\) and the enterprise short name \(test-enterprise\)\. ra does not send it\. Unlike this reset, it leaves the present password working until the link is used\./);
+  assert.deepEqual(error.details, { status: 404, serverVersion: 'EBO 20.4.1.0.00007.20260902064312', reset: 'not in this Oracle version', changed: {} });
+  assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/clearPassword/${id(1)}`]); // no forgotPassword
+  assert.ok(!s.sent.some(entry => /forgotPassword/.test(entry.route)));
+});
+
+test('the order of permission and location IDs is not a change', () => {
+  assert.equal(differs('clientScopes', ['7002', '7003', '7009'], ['7009', '7002', '7003']), false);
+  assert.equal(differs('clientScopes', ['7002', '7003'], ['7002', '7009']), true);
+  assert.equal(differs('locationIdList', [70001, 70002], [70002, 70001]), false);
+  assert.equal(differs('redirectURLs', ['a', 'b'], ['b', 'a']), true);
+  assert.equal(differs('email', 'a', 'a'), false);
 });

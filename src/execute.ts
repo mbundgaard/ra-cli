@@ -1,4 +1,5 @@
 import { Writable } from 'node:stream';
+import type { IncomingHttpHeaders } from 'node:http';
 import { StateStore, activeState, baseUrl, bearerToken, type State } from './state.js';
 import { refreshCompanies } from './companies.js';
 import { deliverResponse, type ColumnFrame } from './responses.js';
@@ -59,8 +60,8 @@ export async function executeRead(store: StateStore, operation: string,
 }
 
 export const JSON_MAX_BYTES = 16 * 1024 * 1024;
-export interface JsonRead { exit: number; status?: number; value?: unknown }
-export interface BodyRead { exit: number; status?: number; body?: Buffer }
+export interface JsonRead { exit: number; status?: number; value?: unknown; refusal?: Buffer }
+export interface BodyRead { exit: number; status?: number; body?: Buffer; headers?: IncomingHttpHeaders; refusal?: Buffer }
 // Reads an already authorized request into memory for a command that handles the
 // response itself. A 2xx body is returned as `body`. Any other status is still written
 // verbatim, like deliverResponse, and only the exit code and the status are returned. A
@@ -74,8 +75,8 @@ export async function readBody(request: HttpRequest, operation: string, quiet = 
     if (bytes > JSON_MAX_BYTES) { tooLarge = true; done(new Error('Response too large')); return; }
     chunks.push(Buffer.from(chunk)); done();
   } });
-  let status: number;
-  try { status = (await requestInto(request, sink)).status; }
+  let status: number, headers: IncomingHttpHeaders;
+  try { ({ status, headers } = await requestInto(request, sink)); }
   catch (error) {
     if (error instanceof CliError) throw error;
     if (tooLarge) throw new CliError(Exit.api, `RA response for ${operation} exceeds 16 MiB; nothing was delivered`, 'Use the --raw option, where available, to save the complete response verbatim.');
@@ -85,14 +86,14 @@ export async function readBody(request: HttpRequest, operation: string, quiet = 
   const body = Buffer.concat(chunks);
   if (status < 200 || status >= 300) {
     if (printRefusal) await new Promise<void>((resolve, reject) => process.stdout.write(body, error => error ? reject(error) : resolve()));
-    return { exit: httpExit(status), status };
+    return { exit: httpExit(status), status, headers, refusal: body };
   }
-  return { exit: Exit.ok, status, body };
+  return { exit: Exit.ok, status, body, headers };
 }
 // As readBody, with a successful JSON body parsed and returned as `value`.
 export async function readJson(request: HttpRequest, operation: string, quiet = false, printRefusal = true): Promise<JsonRead> {
-  const { exit, status, body } = await readBody(request, operation, quiet, printRefusal);
-  if (body === undefined) return { exit, status };
+  const { exit, status, body, refusal } = await readBody(request, operation, quiet, printRefusal);
+  if (body === undefined) return { exit, status, refusal };
   try { return { exit: Exit.ok, status, value: JSON.parse(body.toString('utf8')) as unknown }; }
   catch { throw new CliError(Exit.api, `Oracle returned a non-JSON body for ${operation}; contents withheld`, 'Use the --raw option, where available, to save the response verbatim.'); }
 }
