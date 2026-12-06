@@ -159,29 +159,37 @@ Exit codes: 0 success, 1 unexpected local failure, 6 usage, 7 not configured, 8 
 Only synthetic loopback data belongs in tests. Tests must not use a real user's store,
 credentials, captured tenant data, or Oracle endpoints. The package check
 (`scripts/package-smoke.mjs`) packs the package, refuses any file that is not on its list
-(the commands, the fonts, the eight guides, README, changelog, licence), installs the
+(the commands, the fonts, the eight guides, README, changelog, licence, security,
+contributing, code of conduct), installs the
 archive globally into a throwaway prefix and runs the installed `ra` from outside the
 repository with a throwaway home folder: help, version, every guide, `auth env`, `auth
 status` and dry runs. It never reads the user's saved login and never contacts Oracle.
+Catalog, publishing and release-gate tests work in temporary folders and never contact
+npm, GitHub or MunerisTools.
 Passing local tests is not live API verification or proof of other platforms.
 
 ## What ships
 
 The package holds `bin/`, the compiled `dist/` (emptied before each build, so a module
 whose source is gone cannot ship), the fonts with their licences, `README.md`,
-`CHANGELOG.md`, `LICENSE`, and the eight guides in `docs/` that `ra docs` prints. The
-notes files, `AUTHENTICATION.md`, this file, `research/`, the tests and the scripts stay
-in the repository. A guide may name a notes file "in the source repository", but may not
-link to a file that does not ship; a test checks this, and that `files` in `package.json`
-lists exactly the guides in `GUIDES`. A new noun's guide must be added to `files`.
+`CHANGELOG.md`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and the
+eight guides in `docs/` that `ra docs` prints. The notes files, `AUTHENTICATION.md`, this
+file, `research/`, `catalog/`, the tests, the scripts and the workflows stay in the
+repository; the package check refuses them by name. A guide may name a notes file "in the
+source repository", but may not link to a file that does not ship; a test checks this,
+and that `files` in `package.json` lists exactly the guides in `GUIDES`. A new noun's
+guide must be added to `files` and to the catalog's documents (see below).
 
 ## Releases
 
 RaCli is published to npm as `@muneris/ra-cli` from a GitHub release, through npm's
-trusted publishing, the way `@muneris/sts-cli` is. Ordinary CI (`.github/workflows/ci.yml`:
-Windows, macOS and Linux, Node 22 and 24) never publishes. `.github/workflows/publish.yml`
-runs only when a **stable GitHub release is published**. Pushing commits or tags, saving a
-draft release and publishing a prerelease publish nothing.
+trusted publishing, and its page on the Muneris tools site is published by the same
+release, the way `@muneris/sts-cli` and `@muneris/bi-cli` are. The workflows and scripts
+are RaCli's own; no code, workflow or credential is shared with them. Ordinary CI
+(`.github/workflows/ci.yml`: Windows, macOS and Linux, Node 22 and 24) never publishes.
+`.github/workflows/publish.yml` runs only when a **stable GitHub release is published**.
+Pushing commits or tags, saving a draft release and publishing a prerelease publish
+nothing.
 
 What the publishing workflow does:
 
@@ -190,22 +198,27 @@ What the publishing workflow does:
    `v` and the package version; the version must be stable (`x.y.z`) and the same in
    `package.json` and both places in `package-lock.json`; the package must not be private,
    must publish publicly and must name `git+https://github.com/mbundgaard/ra-cli.git` as
-   its repository; `CHANGELOG.md` must have `## <version> - <yyyy-MM-dd>` and nothing under
-   `## Unreleased`; the repository must be public; and the version must not be on npm.
-   An answer it cannot read from GitHub or npm stops the release.
+   its repository; `CHANGELOG.md` must have `## <version> - <yyyy-MM-dd>` and nothing
+   under `## Unreleased` but, at most, the `- None.` placeholder; the real catalog
+   exporter must export the tagged tree; the repository must be public; and the version
+   must not be on npm. An answer it cannot read from GitHub or npm stops the release.
 3. Tests again, packs, and publishes that archive with `--provenance`, authenticated by a
    short-lived GitHub OIDC token. No npm token exists in the repository or its secrets.
+4. Then, and only if the publication succeeded, publishes the catalog page (see
+   "MunerisTools catalog publishing").
 
 ### Releasing a version
 
 1. On a branch: set the version with `npm version <x.y.z> --no-git-tag-version` (it
    changes `package.json` and `package-lock.json`), and in `CHANGELOG.md` move the notes
    under `## Unreleased` to a new heading `## <x.y.z> - not released yet` below it, leaving
-   `## Unreleased` empty. Merge to `main` and see CI pass.
+   `## Unreleased` empty. If coverage changed, update `catalog/tool.json` with the README.
+   Merge to `main` and see CI pass.
 2. On the release day, make the one edit: replace `not released yet` with the date,
    `yyyy-MM-dd`. Commit it to `main` and see CI pass.
-3. Run the gate on that commit: `npm run release:check -- v<x.y.z>`. It reads GitHub and
-   the npm registry and changes nothing. It must print `Ready to release v<x.y.z>`.
+3. Run the gate on that commit: `npm run release:check -- v<x.y.z>`. It runs the catalog
+   exporter into a temporary folder, reads GitHub and the npm registry, and changes
+   nothing. It must print `Ready to release v<x.y.z>`.
 4. Tag that commit and publish its GitHub release:
 
    ```sh
@@ -216,7 +229,9 @@ What the publishing workflow does:
 
    A release marked as a prerelease is skipped.
 5. Watch **Actions > Publish to npm**: six validation jobs, then "Publish the release
-   archive". Its last step prints `+ @muneris/ra-cli@<x.y.z>` and a provenance statement.
+   archive" (its last step prints `+ @muneris/ra-cli@<x.y.z>` and a provenance
+   statement), then "Publish catalog to MunerisTools" (it ends with
+   `Prepared site/tools/ra-cli for @muneris/ra-cli@<x.y.z>` and a push to MunerisTools).
 6. Verify (below). If the outcome of the publish step is uncertain, look at the registry
    before running anything again. Never re-run a publish blindly. A published version can
    never be published again: to release another build, raise the version.
@@ -231,6 +246,9 @@ Notes for the next version start again under `## Unreleased`.
   on GitHub Actions", linking to the workflow run and the commit).
 - In a clean shell, not in the repository: `npm install -g @muneris/ra-cli`, then
   `ra --version` prints the version and `ra docs` lists the eight guides.
+- MunerisTools has a commit `site: publish ra-cli v<x.y.z>`, its Pages deployment has run,
+  and https://tools.muneris.cloud/ shows RA CLI with the version, the install command and
+  the tabs; https://tools.muneris.cloud/llms.txt lists `ra-cli`.
 
 ### Once, before the first release (owner)
 
@@ -242,6 +260,17 @@ On GitHub:
   addresses, IDs and tokens on 2026-12-06.
 - Recommended: let only the owner create `v*` tags and publish releases (a tag ruleset),
   since publishing a release is what publishes the package.
+- **The catalog deploy key.** Make a new SSH key pair for RaCli alone (ed25519, no
+  passphrase), for example `ssh-keygen -t ed25519 -N "" -C "ra-cli catalog publish" -f ra-cli-catalog`.
+  On `mbundgaard/MunerisTools`: Settings, Deploy keys, Add deploy key, title
+  `ra-cli catalog publish`, the public half (`ra-cli-catalog.pub`), **Allow write access**.
+  On `mbundgaard/ra-cli`: Settings, Secrets and variables, Actions, New repository secret,
+  name `MUNERISTOOLS_DEPLOY_KEY`, value the whole private half (`ra-cli-catalog`). Then
+  delete both files from the machine. The STS and BI CLIs each have their own key; do not
+  reuse theirs.
+- MunerisTools has a folder `site/tools/iquery-cli/` ("IqueryCLI", "coming soon"), the
+  tool RaCli replaced. The release does not touch it; remove it in MunerisTools if it is
+  no longer wanted. RaCli's card uses the same place (`order` 6).
 
 On npm, from npm's documentation as read on 2026-12-06
 (https://docs.npmjs.com/trusted-publishers, `npm trust`, staged publishing):
@@ -286,6 +315,97 @@ again and **approve** instead: `0.1.0` is then published by hand, without proven
 `@muneris/sts-cli`'s first version was. Set the trusted publisher as in step 3; it is
 used from the next version on. Publish the `v0.1.0` GitHub release all the same: its
 workflow then stops at the release check ("already on npm") and publishes nothing, which
-is expected.
+is expected, and its catalog job does not run. Publish the catalog page by hand:
+**Actions > Publish catalog to MunerisTools > Run workflow** with the tag `v0.1.0`
+(`gh workflow run publish-catalog.yml -f tag=v0.1.0`).
 
 A manual publication with a token is not part of this process.
+
+### MunerisTools catalog publishing
+
+RaCli owns its public content. `catalog/tool.json` supplies the catalog-only metadata
+(name, icon, description, features, order, runtime, licence, distribution, source,
+support, agent guidance, screenshots); `scripts/export-catalog.mjs` exports a fixed list
+of documents, each a tab, plus generated npm release metadata (`release.json`: version,
+date, the exact install command, and the buttons):
+
+| Tab | Document | Order |
+| --- | --- | --- |
+| Overview | `README.md` | 1 |
+| Login | `docs/AUTH.md` | 2 |
+| Companies | `docs/COMPANY.md` | 3 |
+| Subjects | `docs/SUBJECTS.md` | 4 |
+| Reports | `docs/REPORTS.md` | 5 |
+| Checks | `docs/CHECKS.md` | 6 |
+| API activity | `docs/API-ACTIVITY.md` | 7 |
+| API accounts | `docs/API-ACCOUNTS.md` | 8 |
+| Password links | `docs/PASSWORD.md` | 9 |
+| Changelog | `CHANGELOG.md` | 100 |
+
+The siblings show Overview, Commands, Authentication and Changelog: one command
+reference and one login guide. RaCli has no single command reference; its equivalent is
+the eight guides that `ra docs` prints, one per noun, written for the agent using the
+CLI. They are all tabs, in `ra docs` order, so that the site and its `llms.txt` (which
+agents read) carry the same guides as the installed package. A test keeps the list in
+step with `GUIDES`. The notes files, `AUTHENTICATION.md`, this file, `SECURITY.md`,
+`CONTRIBUTING.md` and `research/` are not tabs; relative links in the exported documents
+are anchored to the release commit on GitHub, which is how they are reached from the
+site. No duplicate documentation tree is kept, and none of the catalog inputs or scripts
+enter the npm package.
+
+`catalog/tool.json` claims only what is implemented and verified. Its agent guidance is
+written from the guides: how to start, the rules for logins, passwords and customer data,
+and what is not verified live (the `cc` account writes, `reset-password`, a set link for
+`password set`) and that `people` is planned, not present. Update it with the README when
+coverage changes. `order` is 6, the place of the `iquery-cli` entry RaCli replaced (the
+STS CLI has 4, the BI CLI 5); `icon` is `terminal`, as for the other CLIs; `features` are
+the siblings' three.
+
+The tools site (https://tools.muneris.cloud/) is built from `site/tools/<slug>/` in
+`mbundgaard/MunerisTools`. Each tool publishes its own folder; the site does not poll
+for releases. For RaCli the last job of `publish.yml` does this, after npm publication
+has succeeded, by calling `.github/workflows/publish-catalog.yml` with the release tag:
+
+1. Check out the release tag, and separately the publishing tooling.
+2. `scripts/publish-catalog.mjs` checks that the tag is `v<package version>`, that it
+   has a published GitHub release (not a draft or prerelease) and that the version is
+   on npm. The registry can lag a publish by a few minutes, so that check retries.
+3. It runs the tag's own exporter, with no tokens in its environment, and replaces
+   `site/tools/ra-cli/` in a MunerisTools clone. It refuses to replace a newer catalog
+   version with an older one.
+4. The workflow commits as `muneris-ci` with `site: publish ra-cli v<version>` and pushes
+   to MunerisTools `main`; it refuses any change outside `site/tools/ra-cli`. That push
+   triggers the site's Pages deployment. Nothing is committed when the site already has
+   the same bundle.
+
+A catalog failure does not undo the npm release. Fix the cause, then re-run the failed
+job, or run **Publish catalog to MunerisTools > Run workflow** with the tag
+(`gh workflow run publish-catalog.yml -f tag=v1.2.3`). Running it again for the current
+version is safe. A manual run takes its tooling from the branch it is started on and its
+content from the tag.
+
+The workflow needs the repository secret `MUNERISTOOLS_DEPLOY_KEY` (see "Once, before the
+first release"): the private half of an SSH deploy key whose public half is a
+write-enabled deploy key named `ra-cli catalog publish` on MunerisTools. The key can write
+to that repository only. It is used over SSH with GitHub's host key pinned and strict
+host checking, never printed, and removed from the runner at the end. To rotate it, add a
+new deploy key there, update the secret here, then delete the old key.
+
+The exporter runs from the release tag, so an export failure cannot be fixed on main: the
+site stays without that release until another one is published. Two checks run the real
+exporter on the real tree before that can happen: the test `the gate runs the catalog
+exporter` (on a copy of the tree with the release-day date set) and
+`scripts/release-check.mjs`, which runs before `npm publish` on the tagged tree itself.
+A release's changelog must have a matching `## <version> - <yyyy-MM-dd>` heading, and its
+`Unreleased` section may be absent, empty, or hold exactly the `- None.` placeholder.
+
+For optional images, add reviewed public PNG/JPEG/GIF/WebP/AVIF files under
+`catalog/screenshots/` and list their filenames in `catalog/tool.json`'s `screenshots`
+array. Only listed files are copied. Review pixels and metadata for credentials, customer
+data and private paths. No screenshots are listed. Symlinks and paths that leave the
+folder are rejected.
+
+On 2026-12-06 the bundle of this tree (with the release-day date set) was exported and
+built into a copy of the MunerisTools site, whose own build and tests passed with it;
+MunerisTools itself was not changed. The automatic call from `publish.yml` is unproven for
+RaCli until its first release has run.

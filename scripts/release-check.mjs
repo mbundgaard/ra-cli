@@ -4,11 +4,16 @@
 //   npm run release:check -- v0.1.0
 //
 // It checks the tree (package name and version, lockfile, changelog, package settings that
-// trusted publishing depends on), then asks GitHub whether the repository is public and
-// the npm registry whether the version exists. It reads; it changes nothing. Every
+// trusted publishing depends on), runs the real catalog exporter on the tree into a
+// throwaway folder, as the catalog job will run it from the tag, then asks GitHub whether
+// the repository is public and the npm registry whether the version exists. It reads; it changes nothing. Every
 // problem found is listed, and the exit code is 1 when there is one.
-import { readFile, appendFile } from 'node:fs/promises';
+import { readFile, appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { exportCatalog, pendingNotes } from './export-catalog.mjs';
 
 export const PACKAGE = '@muneris/ra-cli';
 export const REPOSITORY = 'mbundgaard/ra-cli';
@@ -22,10 +27,11 @@ export function changelogHeading(changelog, version) {
   const match = new RegExp(`^## ${escape(version)} - (.+)$`, 'm').exec(changelog);
   return match ? match[1].trim() : undefined;
 }
-// The lines under "## Unreleased", up to the next heading, without blank lines.
+// The notes under "## Unreleased", one entry per non-blank line. An empty section, or one
+// holding only the "- None." placeholder, has none.
 export function unreleasedNotes(changelog) {
-  const match = /^## Unreleased[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(changelog);
-  return match ? match[1].split('\n').map(line => line.trim()).filter(Boolean) : [];
+  const notes = pendingNotes(changelog);
+  return notes ? notes.split('\n').map(line => line.trim()).filter(Boolean) : [];
 }
 const isDate = text => /^\d{4}-\d\d-\d\d$/.test(text) && new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) === text;
 
@@ -45,6 +51,16 @@ export function checkTree(tag, pkg, lock, changelog) {
   const unreleased = unreleasedNotes(changelog);
   if (unreleased.length) problems.push(`CHANGELOG.md has ${unreleased.length} line(s) under "## Unreleased"; move them under "## ${pkg.version}" or leave them for a later version on another commit`);
   return problems;
+}
+// After npm publication, publish-catalog.yml runs the tag's own exporter. A tree that
+// cannot be exported would leave the tools site without this release, so the real
+// exporter is run here on the real tree, for the version being released, into a
+// throwaway folder. Returns the problem, or undefined.
+export async function validateCatalogExport(root, pkg, sourceCommit, date = new Date().toISOString().slice(0, 10)) {
+  const temp = await mkdtemp(path.join(tmpdir(), 'ra-release-check-'));
+  try { await exportCatalog(root, path.join(temp, 'export'), { name: pkg.name, version: pkg.version, date, sourceCommit }); return undefined; }
+  catch (error) { return `the catalog export fails for ${pkg.version}: ${error.message}`; }
+  finally { await rm(temp, { recursive: true, force: true }); }
 }
 export const archiveName = pkg => `${pkg.name.replace(/^@/, '').replace('/', '-')}-${pkg.version}.tgz`;
 
@@ -74,14 +90,16 @@ async function remote(pkg) {
 async function main() {
   const tag = process.argv[2] ?? process.env.RA_RELEASE_TAG;
   const [pkg, lock, changelog] = await Promise.all([readFile('package.json', 'utf8').then(JSON.parse), readFile('package-lock.json', 'utf8').then(JSON.parse), readFile('CHANGELOG.md', 'utf8')]);
-  const problems = [...checkTree(tag, pkg, lock, changelog), ...await remote(pkg)];
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const catalog = await validateCatalogExport(process.cwd(), pkg, commit);
+  const problems = [...checkTree(tag, pkg, lock, changelog), ...(catalog ? [catalog] : []), ...await remote(pkg)];
   if (problems.length) {
     console.error(`Not ready to release ${tag ?? `v${pkg.version}`}:`);
     for (const problem of problems) console.error(`- ${problem}`);
     process.exitCode = 1; return;
   }
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `archive=${archiveName(pkg)}\n`);
-  console.log(`Ready to release ${tag}: the tree is consistent, the repository is public, and ${pkg.name}@${pkg.version} is not on npm.`);
+  console.log(`Ready to release ${tag}: the tree is consistent, the catalog exports, the repository is public, and ${pkg.name}@${pkg.version} is not on npm.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -24,11 +24,14 @@ try {
   const guides = new Set(GUIDES.map(guide => `docs/${guide.noun.toUpperCase()}.md`));
   const sources = new Set(readdirSync(path.join(root, 'src')).filter(name => name.endsWith('.ts') && !name.endsWith('.d.ts')).map(name => name.replace(/\.ts$/, '.js')));
   for (const { path: file } of pack.files) {
-    const ok = file === 'bin/ra.js' || file === 'README.md' || file === 'CHANGELOG.md' || file === 'LICENSE' || file === 'package.json'
+    const ok = ['bin/ra.js', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'package.json'].includes(file)
       || /^assets\/fonts\/[\w.-]+\.(ttf|txt)$/.test(file) || guides.has(file)
       || (/^dist\/[\w.-]+\.js$/.test(file) && sources.has(file.slice(5)));
     assert.ok(ok, `Unexpected package file: ${file}`);
   }
+  // Said outright, though the list above already refuses them: the catalog inputs, the
+  // release and catalog scripts, the workflows, tests, sources and research never ship.
+  for (const { path: file } of pack.files) assert.doesNotMatch(file, /^(catalog|scripts|\.github|tests|src|research|references)\/|^AGENTS\.md$/, `${file} must not ship`);
   for (const guide of guides) assert.ok(pack.files.some(file => file.path === guide), `Guide missing from the package: ${guide}`);
   for (const name of sources) assert.ok(pack.files.some(file => file.path === `dist/${name}`), `Compiled module missing from the package: dist/${name}`);
   assert.equal(pack.version, pkg.version);
@@ -91,5 +94,5 @@ try {
   const probe = `import(${JSON.stringify(renderer)}).then(async m=>{const pdf=await m.renderReport({title:'Package check',rows:0,warnings:[],components:[{id:'1',title:'Part',width:12,blocks:[{kind:'message',text:'Rendered from the installed package.',muted:false}]}]},{page:'A4',printedAt:'2026-01-31 08:00',parameters:[],locale:'invariant'});process.stdout.write(Buffer.from(pdf.subarray(0,5)).toString())})`;
   assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', probe], { cwd: work, encoding: 'utf8' }), '%PDF-');
 
-  console.log(`Package check passed: ${pack.files.length} files, ${GUIDES.length} guides, installed globally and run from outside the repository with a throwaway home. No live API or user state used.`);
+  console.log(`Package check passed: ${pack.files.length} files, ${GUIDES.length} guides, installed globally and run from outside the repository with a throwaway home; no catalog input, script or developer document ships. No live API or user state used.`);
 } finally { await rm(temp, { recursive: true, force: true }); }

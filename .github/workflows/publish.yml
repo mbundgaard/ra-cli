@@ -4,6 +4,7 @@ name: Publish to npm
 # draft release and publishing a prerelease do not publish anything.
 # It matches the npm trusted publisher of @muneris/ra-cli: GitHub Actions,
 # mbundgaard/ra-cli, workflow publish.yml, no environment. No npm token is used.
+# Its last job publishes the catalog page to the Muneris tools site.
 # See "Releases" in docs/DEVELOPMENT.md.
 on:
   release:
@@ -70,3 +71,14 @@ jobs:
         env:
           ARCHIVE: ${{ steps.release.outputs.archive }}
         run: npm publish "./$ARCHIVE" --access public --provenance --ignore-scripts
+
+  # Runs only after npm publication succeeded. A failure here leaves the npm release
+  # intact; re-run this job, or run "Publish catalog to MunerisTools" for the tag.
+  catalog:
+    name: Publish catalog to MunerisTools
+    needs: publish
+    uses: ./.github/workflows/publish-catalog.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+    secrets:
+      MUNERISTOOLS_DEPLOY_KEY: ${{ secrets.MUNERISTOOLS_DEPLOY_KEY }}

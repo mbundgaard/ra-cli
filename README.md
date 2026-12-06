@@ -1,4 +1,17 @@
-# ra: a command line for Oracle Simphony Reporting and Analytics
+<div align="center">
+
+# ra
+
+**Oracle Simphony Reporting and Analytics, from your terminal.**
+
+Data. Reports. Guest checks. API activity and API accounts.
+
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[Install](#install) · [First five minutes](#the-first-five-minutes) · [Nouns and guides](#nouns) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+</div>
 
 `ra` reads what Oracle Simphony's Reporting and Analytics (R&A) portal shows: the iQuery
 data behind it, the portal's reports as PDF, guest checks, the log of calls to the
@@ -10,6 +23,14 @@ agent, and nothing happens that the command line did not ask for.
 `ra` signs in with the user's own portal login and sees what that login may see. It is
 not Oracle's licensed Business Intelligence API, and it is not made or supported by
 Oracle. What a customer may use depends on Oracle and on the customer's configuration.
+
+- **One command, every platform.** Windows, macOS and Linux. Node.js 22+.
+- **One login per company.** Oracle's own sign-in, several saved companies, renewal only
+  when a command needs it.
+- **Guides for agents.** `ra docs <noun>` prints the guide for the installed version:
+  what to run, what to expect, what each refusal means.
+- **Nothing surprising.** No retries, no redirects, no background work, no telemetry.
+  Help and `--dry-run` never contact Oracle; changes at Oracle need `--confirm`.
 
 ## Install
 
@@ -109,26 +130,34 @@ version, and `ra <noun> --help` gives each command's options.
 - **Renewal.** Oracle's ID token lasts 15 minutes. A command that finds it run out renews
   it once with the saved refresh token. If Oracle refuses, run `ra auth login` again.
 
-## Changes and feedback
+## Documentation
 
-Changes are listed per noun in [CHANGELOG.md](CHANGELOG.md). Questions, problems and
-ideas: https://github.com/mbundgaard/ra-cli/issues. Never paste a password, a token,
-a password link or customer data into an issue.
+| Document | Contents |
+|---|---|
+| The eight guides (table above, or `ra docs <noun>`) | What to run for each noun, what to expect, what each refusal means |
+| [Changelog](CHANGELOG.md) | Changes per version and per noun |
+| [Security](SECURITY.md) | Where the login is kept, where credentials go, reporting a vulnerability |
+| [Contributing](CONTRIBUTING.md) | Local setup, tests, the contracts to preserve |
+| [Development](docs/DEVELOPMENT.md) | How `ra` is built, how a noun is added, how a version is released |
 
-## Development
+What was verified live for each noun, and what was not, is in its notes file in `docs/`
+in the repository (for example `docs/SUBJECTS-NOTES.md`).
 
-```sh
-npm ci
-npm test
-npm run test:package
-node bin/ra.js --help
-```
+## Support
 
-How RaCli is built, how a noun is added and how a version is released:
-[docs/DEVELOPMENT.md](https://github.com/mbundgaard/ra-cli/blob/main/docs/DEVELOPMENT.md).
-What was verified live for each noun is in its notes file in `docs/` in the repository.
+For direct help, email [support@muneris.dk](mailto:support@muneris.dk), or open an issue
+at https://github.com/mbundgaard/ra-cli/issues. Include `ra --version` and a short,
+sanitised description of the problem. **Never send a password, a token, a password link
+from Oracle's mail, a saved `RaCli.json`, or unreviewed customer data or API answers.**
+For security issues, follow [SECURITY.md](SECURITY.md) instead.
 
-## Licence
+## Contributing
 
-MIT; see [LICENSE](LICENSE). The Roboto and Roboto Mono fonts used in report PDFs are
+Bug reports, documentation improvements and focused pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md). Participation follows our
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Muneris. The Roboto and Roboto Mono fonts used in report PDFs are
 under the SIL Open Font License 1.1; their licence texts ship in `assets/fonts`.
