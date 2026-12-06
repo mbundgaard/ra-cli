@@ -8,7 +8,7 @@ nouns are ready in the installed version.
 
 ## 0.1.0 - not released yet
 
-The first published version. Eight nouns, all verified against a live system.
+The first published version. Nine nouns, all verified against a live system.
 
 - `auth`: log in to Oracle Reporting and Analytics with a user name and password, with
   built-in environments MTE2, MTE4 and MTE5. The login is renewed only when a data command
@@ -82,7 +82,16 @@ The first published version. Eight nouns, all verified against a live system.
   argument, and sets it with one request. The link, its token and the password are never
   printed or saved. A refused password names Oracle's rules with Oracle's sentences.
   Verified live with one reset link; a set link is not yet run.
+- `feedback`: `send` sends the user's remark (a problem, a wish, a question or praise) to
+  the tool's author through the author's Feedback service, only when it is run. What is
+  sent is the text, its category, `ra`'s name and version, the time, a submission ID,
+  the operating system family and the Node major version; nothing about the company, the
+  login or Oracle, and the saved login is not read. `--dry-run` prints the exact body.
+  The text is read from `--message` or `--message-file`, limited to the service's size,
+  and refused when it looks like it holds a token or a password. Nothing is retried; a
+  failed send repeats the text and its submission ID for a second attempt.
+  `RA_FEEDBACK_URL` replaces the service's address.
 - Report PDFs are made with `pdfmake` and `fontkit`, pinned to exact versions; the Roboto
   and Roboto Mono font files (SIL Open Font License 1.1) ship in the package.
-- The package holds the commands, the eight guides that `ra docs` prints, the README,
+- The package holds the commands, the nine guides that `ra docs` prints, the README,
   this changelog and the licence.

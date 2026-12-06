@@ -75,11 +75,13 @@ try {
   assert.equal(status.state, 'no-tokens'); assert.equal(status.activeCompany, null);
   assert.ok(path.resolve(status.configPath).startsWith(path.resolve(home)), `the installed ra used ${status.configPath}, not the throwaway home`);
 
-  // 5. Dry runs, which send nothing. One that needs no saved login, then with a saved
+  // 5. Dry runs, which send nothing. Two that need no saved login, then with a saved
   // company of invented values at a host that does not exist.
   const token = Buffer.from('00000000-0000-4000-8000-0000000000ab.SyntheticAbc1234').toString('base64').replace(/=+$/, '');
   const link = data(`password set --dry-run --link "https://ors-idm.mte2.oraclerestaurants.com/oidc-ui/?root=setpwd&token=${token}"`);
   assert.equal(link.networkSent, false); assert.ok(!JSON.stringify(link).includes(token));
+  const remark = data('feedback send --message "Package check" --category test --dry-run');
+  assert.equal(remark.networkSent, false); assert.equal(remark.body.product, 'ra-cli'); assert.equal(remark.body.productVersion, pkg.version);
   const auth = { authUrl: 'https://idm.example.invalid', apiUrl: 'https://portal.example.invalid', clientId: 'U3ludGhldGlj', orgName: 'SYNTHETIC', username: 'Synthetic_User' };
   const tokens = { idToken: 'synthetic-id', refreshToken: 'synthetic-refresh', codeVerifier: 'a'.repeat(43), obtainedAt: new Date().toISOString(), expiresIn: 3600 };
   await mkdir(path.dirname(status.configPath), { recursive: true });

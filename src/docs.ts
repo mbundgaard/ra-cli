@@ -24,6 +24,7 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'api-activity', status: 'ready', description: 'The log of calls to the Simphony APIs: list calls in a time window, read what one call sent and got back' },
   { noun: 'api-accounts', status: 'ready', description: 'The accounts integrations call the Simphony APIs with: read, create, change, disable and delete them' },
   { noun: 'password', status: 'ready', description: 'Set an account\'s password from the link Oracle mails, without a browser or a saved login' },
+  { noun: 'feedback', status: 'ready', description: 'Send the author of ra a remark: a problem, a wish, a question or praise; only when asked' },
 ];
 // The nouns the owner has decided to build next. They have no commands and no guide in
 // this version; they are named so a user knows what is coming, never as something to run.

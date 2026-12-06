@@ -21,10 +21,10 @@ async function fixture(t) {
   return { root, tool, out: path.join(root, 'export') };
 }
 
-test('the tabs are the README, the eight guides in the order ra docs lists them, and the changelog', () => {
+test('the tabs are the README, the nine guides in the order ra docs lists them, and the changelog', () => {
   assert.deepEqual(documents.map(d => d[0]), ['README.md', ...GUIDES.map(guide => `docs/${guide.noun.toUpperCase()}.md`), 'CHANGELOG.md']);
-  assert.deepEqual(documents.map(d => d[2]), ['Overview', 'Login', 'Companies', 'Subjects', 'Reports', 'Checks', 'API activity', 'API accounts', 'Password links', 'Changelog']);
-  assert.deepEqual(documents.map(d => d[3]), [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]);
+  assert.deepEqual(documents.map(d => d[2]), ['Overview', 'Login', 'Companies', 'Subjects', 'Reports', 'Checks', 'API activity', 'API accounts', 'Password links', 'Feedback', 'Changelog']);
+  assert.deepEqual(documents.map(d => d[3]), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100]);
   assert.equal(new Set(documents.map(d => d[1])).size, documents.length);
 });
 

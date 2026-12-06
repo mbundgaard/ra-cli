@@ -22,6 +22,7 @@ export const documents = [
   ['docs/API-ACTIVITY.md', 'API-ACTIVITY.md', 'API activity', 7],
   ['docs/API-ACCOUNTS.md', 'API-ACCOUNTS.md', 'API accounts', 8],
   ['docs/PASSWORD.md', 'PASSWORD.md', 'Password links', 9],
+  ['docs/FEEDBACK.md', 'FEEDBACK.md', 'Feedback', 10],
   ['CHANGELOG.md', 'CHANGELOG.md', 'Changelog', 100],
 ];
 async function safeSource(root, relative) {

@@ -133,6 +133,10 @@ against Oracle and the guide matches what was seen.
   cookie; nothing else, deliberately not asking for a link (api-accounts reset-password does that). The link, its token and
   the password are never printed or saved. See PASSWORD.md for use and
   PASSWORD-NOTES.md for the evidence.
+- feedback.ts: the noun `feedback`, one verb (send). One POST of the user's remark to the
+  owner's Feedback service (`RA_FEEDBACK_URL`, default https://feedback.muneris.cloud),
+  only when run; no saved login, nothing about the company or Oracle. See FEEDBACK.md
+  for use and FEEDBACK-NOTES.md for the design and the live test.
 - password.ts: the hidden terminal prompt, used by `auth login --interactive` and
   `password set`.
 - responses.ts: byte-preserving inline/file delivery with private storage. ColumnFrame
@@ -140,7 +144,8 @@ against Oracle and the guide matches what was seen.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.
 - output.ts: local output and exit codes. tableResult prints one record per line.
 
-The package has no update checker, feedback service or telemetry; it is published from a
+The package has no update checker and no telemetry: `feedback send` sends the user's own
+remark when it is run, and nothing else ever contacts the author. It is published from a
 GitHub release (see "Releases"). iQuery subjects are part of this CLI; there is no
 separate iQuery CLI and no runtime dependency on another project.
 
@@ -159,7 +164,7 @@ Exit codes: 0 success, 1 unexpected local failure, 6 usage, 7 not configured, 8 
 Only synthetic loopback data belongs in tests. Tests must not use a real user's store,
 credentials, captured tenant data, or Oracle endpoints. The package check
 (`scripts/package-smoke.mjs`) packs the package, refuses any file that is not on its list
-(the commands, the fonts, the eight guides, README, changelog, licence, security,
+(the commands, the fonts, the nine guides, README, changelog, licence, security,
 contributing, code of conduct), installs the
 archive globally into a throwaway prefix and runs the installed `ra` from outside the
 repository with a throwaway home folder: help, version, every guide, `auth env`, `auth
@@ -173,7 +178,7 @@ Passing local tests is not live API verification or proof of other platforms.
 The package holds `bin/`, the compiled `dist/` (emptied before each build, so a module
 whose source is gone cannot ship), the fonts with their licences, `README.md`,
 `CHANGELOG.md`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and the
-eight guides in `docs/` that `ra docs` prints. The notes files, `AUTHENTICATION.md`, this
+nine guides in `docs/` that `ra docs` prints. The notes files, `AUTHENTICATION.md`, this
 file, `research/`, `catalog/`, the tests, the scripts and the workflows stay in the
 repository; the package check refuses them by name. A guide may name a notes file "in the
 source repository", but may not link to a file that does not ship; a test checks this,
@@ -245,7 +250,7 @@ Notes for the next version start again under `## Unreleased`.
 - The package page on npmjs.com shows the version and the provenance ("Built and signed
   on GitHub Actions", linking to the workflow run and the commit).
 - In a clean shell, not in the repository: `npm install -g @muneris/ra-cli`, then
-  `ra --version` prints the version and `ra docs` lists the eight guides.
+  `ra --version` prints the version and `ra docs` lists the nine guides.
 - MunerisTools has a commit `site: publish ra-cli v<x.y.z>`, its Pages deployment has run,
   and https://tools.muneris.cloud/ shows RA CLI with the version, the install command and
   the tabs; https://tools.muneris.cloud/llms.txt lists `ra-cli`.
@@ -340,11 +345,12 @@ date, the exact install command, and the buttons):
 | API activity | `docs/API-ACTIVITY.md` | 7 |
 | API accounts | `docs/API-ACCOUNTS.md` | 8 |
 | Password links | `docs/PASSWORD.md` | 9 |
+| Feedback | `docs/FEEDBACK.md` | 10 |
 | Changelog | `CHANGELOG.md` | 100 |
 
 The siblings show Overview, Commands, Authentication and Changelog: one command
 reference and one login guide. RaCli has no single command reference; its equivalent is
-the eight guides that `ra docs` prints, one per noun, written for the agent using the
+the nine guides that `ra docs` prints, one per noun, written for the agent using the
 CLI. They are all tabs, in `ra docs` order, so that the site and its `llms.txt` (which
 agents read) carry the same guides as the installed package. A test keeps the list in
 step with `GUIDES`. The notes files, `AUTHENTICATION.md`, this file, `SECURITY.md`,
