@@ -76,8 +76,8 @@ const CRITERIA: [string, string][] = [
   ['--total <amount>', 'Check total equal to the amount'],
   ['--total-below <amount>', 'Check total below the amount'],
   ['--total-above <amount>', 'Check total above the amount'],
-  ['--employee-first-name <text>', 'Check employee first name, whole name; case is ignored'],
-  ['--employee-last-name <text>', 'Check employee last name, whole name; case is ignored'],
+  ['--employee-first-name <text>', 'Check employee first name; case is ignored; % stands for any letters, as in J%'],
+  ['--employee-last-name <text>', 'Check employee last name; case is ignored; % stands for any letters, as in Sm%'],
   ...LIST_NAMES.map((list): [string, string] => [`${LISTS[list].option} <id>`, `A ${LISTS[list].title.replace(/s$/, '')} ID from ra checks options --location`]),
   ['--reference <text>', 'Check reference'],
   ['--table <text>', 'Table reference equal to the text'],
@@ -170,7 +170,8 @@ export function registerChecks(root: Command, store: StateStore, setExit: (code:
   for (const [flag, description] of CRITERIA) find.option(flag, description);
   find.addHelpText('after', `
 Example: ra checks find --location <id> --date 2026-01-31 --total-above 100
-Give --date or --opened. Below and above are strict. Names match whole, ignoring case.
+Give --date or --opened. Below and above are strict. A name matches whole, ignoring case,
+unless it holds %, which stands for any letters: --employee-first-name 'J%'.
 A busy location's day can take a minute; find waits up to 120 seconds unless --timeout says otherwise.
 IDs are checked against the location's lists before the search is sent. No check found
 is not an error: count is 0. The guide is ra docs checks.
@@ -248,7 +249,7 @@ is not an error: count is 0. The guide is ra docs checks.
           }
           if (index === 0 && read.length === 1 && read[0]!.code === NO_CHECK)
             throw new CliError(Exit.usage, `No check ${ref.check} at location ${ref.location} on business date ${ref.date}`, 'Oracle has no such check. Use the locationId, businessDate and guestCheckId of one row of ra checks find; the check number is not the guest check ID.');
-          sections.push(...read.filter(section => section.code !== NO_CHECK && (section.message || Object.keys(section.fields ?? {}).length || section.rows?.length)));
+          sections.push(...read.filter(section => section.code !== NO_CHECK && (section.message || Object.keys(section.fields ?? {}).length || section.rows?.length || section.lines?.length)));
         }
         const failed = sections.filter(section => section.message);
         const base = { company: key, check: ref, ...(notAllowed.length ? { notAllowed } : {}) };

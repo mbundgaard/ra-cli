@@ -72,6 +72,24 @@ test('criteria are checked offline and refused with the reason', () => {
   assert.deepEqual(parseOpened('2026-01-31 23:45..2026-02-01 00:15:30'), { from: '2026-01-31 23:45:00', to: '2026-02-01 00:15:30' });
 });
 
+test('% is the wildcard in the two name options only, sent as typed; _ stays refused', () => {
+  const base = { location: '1001', date: yesterday };
+  assert.deepEqual(searchBody(readInput({ ...base, employeeFirstName: 'Syn%', employeeLastName: "%O'N%" })),
+    { searchLocationId: '1001', startBusinessDate: yesterday, endBusinessDate: yesterday, empFirstName: 'Syn%', empLastName: "%O''N%" });
+  assert.throws(() => readInput({ ...base, employeeFirstName: 'Syn_hetic' }), /may not contain quotes, _, ;, backslashes or control characters; % is the wildcard/);
+  assert.throws(() => readInput({ ...base, reference: 'Synthetic%' }), /may not contain apostrophes, quotes, %/);
+  assert.throws(() => readInput({ ...base, table: '1%' }), /%/);
+});
+
+test('the result is read by Oracle\'s headings, so a further column cannot shift the others', () => {
+  // As the guide says a reference criterion does: an extra column, here put first.
+  const row = { attr: { 'col-0': 'Synthetic-7', 'col-1': '4021', 'col-2': `${yesterday} 12:00:15.0`, 'col-3': '12.5', 'col-4': '7', 'col-5': 'Synthetic Server',
+    drilldown: { 'col-1': { reportId: 'CheckDetail_RPTGRP', params: { busdate: `${yesterday} 00:00:00.0`, locid: '1001', guestcheckid: '900000001' } } } } };
+  const answer = { topicReport: [{ type: 3, data: { rawData: [row], tableHeader: { 'col-0': 'Check Reference', 'col-1': 'Check Number', 'col-2': 'Check Opened Date and Time', 'col-3': 'Check Total', 'col-4': 'Item Count', 'col-5': 'Check Employee Name' } } }] };
+  assert.deepEqual(readSearch(answer).checks, [{ number: '4021', opened: `${yesterday} 12:00:15`, total: '12.5', items: '7', employee: 'Synthetic Server',
+    businessDate: yesterday, locationId: '1001', guestCheckId: '900000001', more: { 'Check Reference': 'Synthetic-7' } }]);
+});
+
 test('the portal\'s date rules: eight days at most, nothing after today, nothing older than the limit', () => {
   const now = new Date(2026, 0, 31, 12);
   const dates = (from, to) => ({ location: '1001', ids: {}, dates: { from, to } });

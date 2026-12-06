@@ -55,6 +55,8 @@ export interface Section {
   fields?: Record<string, Value>;
   /** A table: one object per row, under Oracle's headings. */
   columns?: string[]; rows?: Record<string, Value>[];
+  /** Content of a kind not seen yet (Oracle's guide names check notes), kept as its text. */
+  lines?: string[];
   /** Oracle answered the part with a message instead of content. */
   message?: string; code?: string;
 }
@@ -85,7 +87,15 @@ export function readPart(answer: unknown, title: string): Section[] {
       if (text) heading = text;
       continue;
     }
-    if (topic.type !== 3) continue; // Charts and links: not part of a check.
+    if (topic.typeProperty === 'titleLink') continue; // A link to another screen.
+    if (topic.type !== 3) {
+      // Not a table or grid. Oracle's guide describes the part Check Information as notes,
+      // a kind not seen yet: whatever text it holds is kept rather than dropped.
+      const lines = rows.flatMap(attr => columns(attr).map(key => value(attr[key], undefined))).flatMap(cell => Array.isArray(cell) ? cell : cell ? [cell] : []);
+      if (lines.length) sections.push({ title: heading, lines });
+      heading = title;
+      continue;
+    }
     const formatting = (attr: Json, key: string) => isObject(attr.formatting) ? attr.formatting[key] : undefined;
     if (isObject(data.tableHeader)) {
       const header = data.tableHeader, seen = new Map<string, number>();

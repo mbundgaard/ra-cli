@@ -94,13 +94,18 @@ export function parseAmount(value: string, op: Comparison, option: string): { op
 }
 // Text reaches Oracle's search as typed (names with an apostrophe doubled, as the page
 // does). Characters that could change the meaning of a database query or a pattern are
-// refused rather than tried: see docs/CHECKS-NOTES.md.
-const REFUSED = /[\u0000-\u001f\u007f"%_;\\]/;
-export function parseText(value: string, option: string, max: number, apostrophe: boolean): string {
+// refused rather than tried: see docs/CHECKS-NOTES.md. In the two name options `%` is
+// Oracle's documented wildcard and is allowed; seen live to match any run of letters at
+// the start, the end or in the middle of a name.
+const REFUSED = /[\u0000-\u001f\u007f"_;\\]/;
+/** `name`: an employee name, where an apostrophe and the wildcard `%` are allowed. */
+export function parseText(value: string, option: string, max: number, name: boolean): string {
   const text = value.trim();
   if (!text) throw new CliError(Exit.usage, `${option} needs a value`);
   if (text.length > max) throw new CliError(Exit.usage, `${option} takes at most ${max} characters, as the portal's form does`);
-  if (REFUSED.test(text) || (!apostrophe && text.includes("'"))) throw new CliError(Exit.usage, `${option} may not contain ${apostrophe ? '' : 'apostrophes, '}quotes, %, _, ;, backslashes or control characters`);
+  if (REFUSED.test(text) || (!name && /['%]/.test(text)))
+    throw new CliError(Exit.usage, name ? `${option} may not contain quotes, _, ;, backslashes or control characters; % is the wildcard`
+      : `${option} may not contain apostrophes, quotes, %, _, ;, backslashes or control characters`);
   return text;
 }
 export function parseCard(value: string): string {
@@ -162,8 +167,11 @@ export function searchBody(input: SearchInput): Record<string, string> {
 export interface FoundCheck {
   number: string; opened: string; total: string; items: string; employee: string;
   businessDate: string; locationId: string; guestCheckId: string;
+  /** Further columns under Oracle's headings. The guide says a check or table reference criterion adds one; not seen live. */
+  more?: Record<string, string>;
 }
 export const COLUMNS = ['Check Number', 'Check Opened Date and Time', 'Check Total', 'Item Count', 'Check Employee Name'] as const;
+const FIELDS = ['number', 'opened', 'total', 'items', 'employee'] as const;
 export type SearchResult = { checks: FoundCheck[]; headings: string[] } | { checks: []; message: string; code: string };
 export const NO_CHECKS = 'QE020';
 
@@ -179,16 +187,24 @@ export function readSearch(value: unknown): SearchResult {
   const data = topic && isObject(topic.data) ? topic.data : undefined;
   if (!data || !Array.isArray(data.rawData)) throw new CliError(Exit.api, 'Oracle answered the search without a table of checks');
   const header = isObject(data.tableHeader) ? data.tableHeader : {};
-  const headings = COLUMNS.map((_, index) => cell(header, index));
+  // Columns are found by Oracle's heading, so that a further column cannot shift them.
+  // Without headings, the five are taken in the order seen live.
+  const indexes = Object.keys(header).map(key => /^col-(\d+)$/.exec(key)).filter((match): match is RegExpExecArray => match !== null).map(match => Number(match[1])).sort((a, b) => a - b);
+  const headings = indexes.map(index => cell(header, index).trim());
+  const at = COLUMNS.map((name, position) => indexes.length ? (indexes[headings.indexOf(name)] ?? -1) : position);
+  const others = indexes.filter(index => !at.includes(index));
   const checks: FoundCheck[] = [];
   for (const row of data.rawData) {
     if (!isObject(row) || !isObject(row.attr)) continue;
-    const attr = row.attr, drill = isObject(attr.drilldown) && isObject(attr.drilldown['col-0']) ? attr.drilldown['col-0'] : undefined;
+    const attr = row.attr, drills = isObject(attr.drilldown) ? Object.values(attr.drilldown).filter(isObject) : [];
+    const drill = drills.find(item => isObject(item.params) && 'guestcheckid' in item.params);
     const params = drill && isObject(drill.params) ? drill.params : {};
     const text = (key: string): string => typeof params[key] === 'string' ? params[key] as string : typeof params[key] === 'number' ? String(params[key]) : '';
     const day = /^(\d{4}-\d{2}-\d{2})/.exec(text('busdate'));
-    checks.push({ number: cell(attr, 0), opened: tidy(cell(attr, 1)), total: cell(attr, 2), items: cell(attr, 3), employee: cell(attr, 4),
-      businessDate: day ? day[1]! : '', locationId: text('locid'), guestCheckId: text('guestcheckid') });
+    const found = Object.fromEntries(FIELDS.map((field, position) => [field, at[position]! < 0 ? '' : cell(attr, at[position]!)])) as Record<typeof FIELDS[number], string>;
+    const more = Object.fromEntries(others.map(index => [cell(header, index).trim() || `col-${index}`, tidy(cell(attr, index))]));
+    checks.push({ ...found, opened: tidy(found.opened), businessDate: day ? day[1]! : '', locationId: text('locid'), guestCheckId: text('guestcheckid'),
+      ...(others.length ? { more } : {}) });
   }
-  return { checks, headings };
+  return { checks, headings: indexes.length ? headings : [...COLUMNS] };
 }

@@ -85,7 +85,7 @@ dates further back than `monthsBack`, are refused.
 | `--number-below <n>`, `--number-above <n>` | with a check number strictly below or above n |
 | `--total <amount>` | with this check total, such as `12.50` |
 | `--total-below <amount>`, `--total-above <amount>` | with a total strictly below or above the amount |
-| `--employee-first-name <name>`, `--employee-last-name <name>` | of the check employee with this name. The whole name, upper or lower case alike; part of a name finds nothing. |
+| `--employee-first-name <name>`, `--employee-last-name <name>` | of the check employee with this name, upper or lower case alike. Without `%` the whole name must match; part of a name finds nothing. `%` stands for any letters: `J%` (starts with J), `%son` (ends with son), `J%n`. |
 | `--tender-type <id>` | paid with this tender type |
 | `--revenue-center <id>` | in this revenue centre |
 | `--menu-item <id>` | with this menu item on it |
@@ -102,9 +102,13 @@ Give at most one of the `--number` options, one of the `--total` options and one
 each one against the location's list before searching: a wrong ID is refused, not
 answered with "nothing found".
 
-Text options refuse quotes, `%`, `_`, `;`, backslashes and control characters, and the
-reference and table options also refuse apostrophes. If a user's reference contains one
-of these, search by another criterion.
+To find a check by part of an employee's name, put `%` where letters are unknown, and
+quote it in the shell: `--employee-first-name 'Mar%'`. A name with an apostrophe can be
+given as it is.
+
+Text options refuse quotes, `_`, `;`, backslashes and control characters. The reference
+and table options also refuse apostrophes and `%`. If a user's reference contains one of
+these, search by another criterion.
 
 ### What it prints
 
@@ -129,6 +133,7 @@ of these, search by another criterion.
 | `items` | The number of items on the check. |
 | `employee` | The check employee's name. |
 | `businessDate`, `locationId`, `guestCheckId` | What identifies the check. Keep them: they are what will open the check's details, journal and receipt. |
+| `more` | Only when Oracle adds a column, under Oracle's heading. Oracle's guide says a check reference or table reference criterion adds its own column; this has not been seen yet. |
 
 `searched` names what was searched for, with the names of the IDs given. No check found
 is not an error: `count` is 0 and `checks` is empty.
@@ -234,6 +239,32 @@ customer.
 
 Add `--dry-run` to see the requests and the search that would be sent, without
 contacting Oracle. A dry run cannot check IDs or dates against Oracle's lists.
+
+## From Oracle's guide
+
+Oracle's Reporting and Analytics documentation explains the following. `ra` has not
+seen all of it; each point is marked with what was seen.
+
+- **How long checks are kept.** Check details are kept three months as standard and
+  at most 36 months, as the company has bought (Reports Reference Guide, "Data
+  Retention Limits", `rarrg/c_data_retention_limits.htm`). `monthsBack` in
+  `ra checks options` is the company's own figure; the companies tried had between 3
+  and 36.
+- **Card digits** match only where the location uses Oracle's Simphony Payment
+  Interface or Payment Cloud Service (User Guide, "Searching for Guest Checks",
+  `rause/t_guest_checks.htm`). Elsewhere `--card-last4` finds nothing. Not tried on a
+  location that uses them.
+- **Check Detail** has a part "Check Information" with the check's notes, and, for
+  companies with Payment Cloud Service, "Payments Breakdown", which needs the Payment
+  Processing data permission (Reports Reference Guide, "Check Detail",
+  `rarrg/c_check_detail_add.htm`). Notes have not been seen yet; `show` prints any it
+  gets as `lines`. A part the account may not view is listed under `notAllowed`.
+- **Permission.** The Guest Checks screen needs the Sales and Operations data
+  permission (User Guide, `rause/t_guest_checks.htm`). What Oracle answers an account
+  without it has not been seen; whatever it is, `ra` prints it unchanged.
+- **Date range.** The guide says business dates are limited to "a maximum of 7 days".
+  The portal's form lets the end be seven days after the start, which is eight business
+  dates, start included; `ra` follows the form.
 
 ## What is not possible yet
 

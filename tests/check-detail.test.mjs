@@ -68,6 +68,9 @@ test('a check part is read into fields and rows, links left out, fixed-width tex
   assert.deepEqual(readPart(parts[802], 'Check Line Items')[0].rows, [
     { Count: '1', Name: 'Synthetic Soup', Amount: '4.5' }, { Count: '1', Name: 'Synthetic Bread', Amount: '0' }, { Count: '1', Name: 'Synthetic Butter', Amount: '0' }]);
   assert.deepEqual(readPart(parts[803], ''), []);
+  // Check notes, a kind of content not seen yet: kept as lines, not dropped.
+  assert.deepEqual(readPart(reply([{ type: 7, typeProperty: 'notes', data: { rawData: [cells(['Synthetic note one']), cells(['Synthetic note\r\ntwo lines\r\n'])] } }]), 'Check Information'),
+    [{ title: 'Check Information', lines: ['Synthetic note one', 'Synthetic note', 'two lines'] }]);
   assert.deepEqual(readPart(reply([table(['Adjustment Type', 'Name'], [cells([' ', 'Synthetic Soup'])])]), 'x')[0].rows, [{ 'Adjustment Type': '', Name: 'Synthetic Soup' }]);
   assert.deepEqual(readPart(NONE, 'Check Header'), [{ title: 'Check Header', message: NONE.reportMsg, code: 'QE020' }]);
   assert.deepEqual(journalOf([...readPart(parts[811], 'Journal Details'), ...readPart(parts[812], 'Journal Entries')]),

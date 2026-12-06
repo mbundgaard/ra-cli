@@ -47,6 +47,17 @@ Decisions made here, with the reason:
   numbers as decimals. For troubleshooting the seconds matter. The new reader keeps
   Oracle's values and only tidies them; it borrows `formatValue` for durations.
   `report-model.ts` is unchanged.
+- `%` is allowed in the two name options, and only there. It is Oracle's documented
+  wildcard for names and was seen to work (see "A third company"). `_` also works there
+  as a one-letter wildcard but stays refused, as the coordinator asked: one wildcard is
+  enough, and `_` in a reference or table text would change its meaning unnoticed.
+- The search result is read by Oracle's column headings, not by position, and any
+  further column is kept under its heading in `more`. Oracle's guide says a check or
+  table reference criterion adds a column; that was not seen, so the reader does not
+  depend on where it would go. The check's IDs are taken from whichever cell carries
+  the drill-down.
+- Content of a kind the reader does not know is kept as `lines`, not dropped: the
+  guide's "Check Information" (check notes) is such a kind and has not been seen.
 - `show` answers "no information" on its first part with "No check …", exit 6 (usage):
   the check header exists for every check seen, so the values given do not name one.
 - `journal` and `receipt` cannot say that. A check can be without a stored receipt (see
@@ -62,7 +73,7 @@ Decisions made here, with the reason:
 
 | Module | What it does |
 | --- | --- |
-| `src/check-search.ts` | The criteria: checking each one offline, the portal's date rules, and the request body built field by field as the page builds it. Reading Oracle's lists and the search result. Pure functions, no network. |
+| `src/check-search.ts` | The criteria: checking each one offline (`%` allowed in names only), the portal's date rules, and the request body built field by field as the page builds it. Reading Oracle's lists and the search result. Pure functions, no network. |
 | `src/check-detail.ts` | Part 2: reading a check report's definition, and each part's answer into fields (a grid), rows under Oracle's headings (a table, nested rows flattened in order), and lines (fixed-width text, split at its line ends, nothing trimmed). Grid rows that are links to another screen are left out. The journal's entries and the receipt's lines. Pure functions. |
 | `src/checks.ts` | The verbs, the help, and the order of requests. For `show`, `journal` and `receipt`: the definition, then each part in order with the three values; if the first part answers "no information", stop with "no such check". For `options` and `find`: the locations list first (to check the location and get the retention limit), then the list of each ID given (to check the ID), then the search. One request at a time, no retry. Nothing is saved. |
 
@@ -141,11 +152,11 @@ line added one criterion to that search, through RaCli's login.
 | unknown ID (menu item, revenue centre) | "no information" | not answered as "all" |
 | first name, whole | all 13 | |
 | first name, lower case | all 13 | case is ignored |
-| first name, first three letters | "no information" | whole names only, no partial match |
+| first name, first three letters | "no information" | without `%` the whole name must match; with `%` part of a name does (see "A third company") |
 | last name, whole | all 13 | |
 | discount, check reference, table reference (both operators), card digits | "no information" | accepted; no check here had them, so narrowing is not shown |
 | opened date and time, 23:45 to 00:15 across midnight | the 3 checks opened in that window | the times are the location's local time, as in the result |
-| business dates over 10 days | answered | **Oracle does not enforce the page's 7-day limit** |
+| business dates over 10 days | answered | **Oracle does not enforce the page's limit** (eight business dates; see "A third company") |
 | business dates in 2024 | "no information" | |
 
 `calendarLimit` is a number of months; the test company had a few years.
@@ -277,15 +288,73 @@ for a check that does not exist. `receipt` and `journal` were changed to say so 
 "Decisions"); the change is tested offline and was not run again live. Whether a
 journal can be missing the same way has not been seen.
 
+### A third company, and Oracle's guide, 2026-12-05
+
+The owner's own enterprise on MTE2: two locations, a retention of about two years, few
+checks (one location had 11 checks in an eight-day window, none at the other in
+the windows tried). 38 read-only requests through RaCli's login: the searches mostly
+through `ra checks find`, the name and reference tests sent directly because `ra`
+refused `%` at the time.
+
+Names, on one day with nine checks, all by one employee:
+
+| First or last name sent | Result |
+| --- | --- |
+| the whole first name | 9 checks |
+| its first two letters and `%` | 9 |
+| `%` and its last three letters | 9 |
+| its first letter, `%`, its last letter | 9 |
+| the name with its second letter replaced by `_` | 9 |
+| two letters that start no name, and `%` | no information |
+| the last name's first two letters and `%` | 9 |
+| through `ra checks find --employee-first-name` with two letters and `%`, after the change | 9 |
+
+So `%` is a wildcard for any letters anywhere in the name, as Oracle's guide says
+(`rause/t_guest_checks.htm`), and `_` one for a single letter, as in a database `LIKE`.
+
+Dates: the page's end-date picker is capped at the start date plus seven days (or
+today), the same for business dates and for opened times. A business-date search can
+therefore cover eight business dates, start included; the guide's "maximum of 7 days"
+counts the days after the start. Through `ra`, seven business dates and eight both
+answered with the same 11 checks. RaCli's rule was right; nothing was changed.
+
+References: a check reference of `%` and a table reference containing `%`, over the same
+eight days, both answered "no information": this company's checks carry no reference,
+or the check reference is matched exactly. The extra column the guide describes could
+not be seen.
+
+Check Detail on this company has the same five parts under other part IDs, which
+confirms reading them from the definition. The untitled fifth part (the guide's "Check
+Information") was empty here too, and there is no "Payments Breakdown" part.
+
+### From Oracle's guide, not seen by RaCli
+
+- Check details are kept three months as standard, at most 36 (Reports Reference Guide,
+  `rarrg/c_data_retention_limits.htm`). `calendarLimit` is the company's own figure;
+  the three companies tried had between 3 and 36 months.
+- Card digits match only where the location uses Simphony Payment Interface or Payment
+  Cloud Service (`rause/t_guest_checks.htm`).
+- Check Detail has "Check Information" (check notes) and, with Payment Cloud Service,
+  "Payments Breakdown", which also needs the Payment Processing data permission
+  (`rarrg/c_check_detail_add.htm`).
+- The Guest Checks screen needs the Sales and Operations data permission
+  (`rause/t_guest_checks.htm`).
+- A check or table reference criterion adds a column of its own to the result
+  (`rause/t_guest_checks.htm`).
+
 ## Not verified
 
 - Narrowing by order type, order channel, discount, check reference, table reference
-  and card digits: accepted, but the test location had no check that would differ.
+  and card digits: accepted, but no test location had a check that would differ. Card
+  digits need Oracle's payment interface or payment service at the location.
 - How check reference and table reference match (case, partial for `=`).
 - What characters in text criteria do. The page doubles apostrophes in names only,
   which suggests the text reaches a database query; RaCli does not test this and
-  restricts text instead: quotes, `%`, `_`, `;`, backslashes and control characters
-  are refused, and apostrophes too in reference and table text.
+  restricts text instead: quotes, `_`, `;`, backslashes and control characters are
+  refused everywhere, and apostrophes and `%` in reference and table text. `%` and `_`
+  in names were tried, as wildcards.
+- The extra result column for a check or table reference, and check notes.
+- What Oracle answers an account without the Sales and Operations data permission.
 - Through `ra checks`: `--number-below`, `--total`, `--total-below`, the last name,
   `--order-type`, `--order-channel`, `--discount`, `--reference`, `--table`,
   `--table-contains` and `--card-last4`. Their request fields were sent directly on
@@ -295,6 +364,6 @@ journal can be missing the same way has not been seen.
 - A check with discounts, voids, service charges or several payments: how they appear
   among the line items has not been seen.
 - A part of a check report that the account may not view (`notAllowed` in the output).
-- Environments and companies other than the two above; most criteria were tried on one
-  test location and day only.
+- Environments and companies other than the three above; most criteria were tried on
+  one test location and day only.
 - Why some checks have no stored receipt.

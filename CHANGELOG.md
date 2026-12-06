@@ -34,7 +34,8 @@ No version has been released yet.
   opened time with every criterion of the portal's search form, and prints the checks
   found with what identifies each one. `show`, `journal` and `receipt` read one found
   check: its header, line items, subtotals and taxes; its journal entries; and the
-  receipt, fixed-width text kept line by line.
+  receipt, fixed-width text kept line by line. The employee name options take `%` as
+  a wildcard, as in Oracle's search, to find a check by part of a name.
 - `api-activity`: Oracle's log of the calls made to the customer's Simphony APIs. `apis`
   lists the APIs Oracle keeps a log for; `list` gives the calls in a time window, newest
   first and one page at a time, narrowed by HTTP method, status code, location text or
