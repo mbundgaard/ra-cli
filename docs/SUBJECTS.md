@@ -14,7 +14,7 @@ Subjects are not RA portal reports. Subject IDs and report IDs are unrelated.
 
 ```sh
 ra subjects list                      # 1. find the subject and its ID
-ra subjects find <text>               #    or find it by a word in a subject or column name
+ra subjects find <text>               #    or find it by a word in a column name or display name
 ra subjects show <id>                 # 2. its columns, their filters, what a query needs
 ra subjects lookup <list>             # 3. IDs for columns whose filter is "id"
 ra subjects query <id> --columns ...  # 4. run the query
@@ -39,21 +39,35 @@ ra subjects find tip
   "text": "tip",
   "count": 2,
   "subjects": [
-    { "id": 10, "name": "Employee Daily Total", "columns": [ "tipAmt", "tipPaidAmt" ] },
-    { "id": 12, "name": "Guest Checks", "columns": [ "tipAmt" ] }
+    {
+      "id": 10,
+      "name": "Employee Daily Total",
+      "columns": [
+        { "name": "tipAmt", "displayName": "Tips Amount", "matched": "both" },
+        { "name": "tipPaidAmt", "displayName": "Tips Paid Amount", "matched": "both" }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Guest Checks",
+      "columns": [ { "name": "tipAmt", "displayName": "Tips Amount", "matched": "both" } ]
+    }
   ]
 }
 ```
 
-It lists each subject whose name or column names contain the text, with the matching
-columns. Upper and lower case are treated alike. A subject that matches only by its name
-has an empty `columns` list.
+(The values here are invented for the example.)
 
-Column names are Oracle's abbreviations, so search for short fragments and try more than
-one: `tip`, `disc` (discount), `srvc` (service charge), `tndr` (tender), `tax`, `guest`,
-`void`, `chk` (check), `sls` (sales). A full phrase such as `service charge` only matches
-subject names. There are no column descriptions; judge a column by its name and by a
-small query.
+It lists each subject whose name or display name, or one of whose columns' name or
+display name, contains the text, with the matching columns. Upper and lower case are
+treated alike. `matched` says where the text was found: `"name"` (Oracle's name),
+`"displayName"`, or `"both"`. A subject has `matched` only when its own name matched,
+and a subject that matches only by its name has an empty `columns` list.
+
+Column names are Oracle's abbreviations: search them with short fragments such as `tip`,
+`disc` (discount), `srvc` (service charge), `tndr` (tender), `chk` (check), `sls` (sales).
+Display names are words, so a phrase such as `service charge` or `net sales` finds
+columns by their display name. Both kinds of search work at once.
 
 The same figure often exists in several subjects at different levels of detail. Prefer a
 "Daily Total" subject for totals per day, a "Fixed Period Total" subject for time of day,
@@ -62,11 +76,12 @@ lines.
 
 ## What is saved and reused
 
-Three things are fetched from Oracle once and then saved for a week, per company:
+Four things are fetched from Oracle once and then saved for a week, per company:
 
 - **The subject metadata**: the subjects and their columns. `list`, `find` and `show`
   therefore normally answer without contacting Oracle, and `query` sends only the query
   itself.
+- **The display names**, read by `find` and `show` only (see "Display names" below).
 - **The `locations` lookup list.**
 - **The `revenuecenters` lookup list.**
 
@@ -74,11 +89,13 @@ How to tell, and how to get a fresh copy:
 
 - The output of `list`, `find` and `show` says where the metadata came from:
   `"metadata": { "from": "cache", "fetchedAt": "2026-01-31T08:00:00.000Z" }`, or
-  `"from": "oracle"` when it was just fetched.
+  `"from": "oracle"` when it was just fetched. `find` and `show` say the same about the
+  display names under `"names"`, or `"names": { "missing": "<reason>" }`.
 - `lookup` prints Oracle's list unchanged, so it says so on stderr instead:
   `[ra subjects lookup] locations from cache, fetched ...`.
 - Everything saved is fetched again after a week and after `ra auth login`.
-- Add `--refresh` to `list`, `find`, `show`, `lookup` or `query` to fetch it now. Do that
+- Add `--refresh` to `list`, `find`, `show`, `lookup` or `query` to fetch it now
+  (`find` and `show` then fetch the display names too). Do that
   when a subject, column, location or revenue centre you expect is missing, or when
   Oracle rejects a query that the CLI accepted.
 
@@ -94,11 +111,11 @@ lists (`menuitems`, `familygroups`, `majorgroups`, `ordertypes`, `orderchannels`
   "requires": [ "busDate range", "locName id" ],
   "aggregates": [ "sum", "count", "avg", "max", "min" ],
   "columns": [
-    { "name": "locName", "type": "string", "filter": "id", "lookup": "locations" },
+    { "name": "locName", "displayName": "Location Name", "type": "string", "filter": "id", "lookup": "locations" },
     { "name": "busDate", "type": "date", "filter": "businessDate" },
-    { "name": "chkNum", "type": "integer", "filter": "integer" },
-    { "name": "opnTime", "type": "date-time", "filter": "dateTime" },
-    { "name": "chkTtl", "type": "decimal2", "filter": "decimal", "aggregatable": true }
+    { "name": "chkNum", "displayName": "Check Number", "type": "integer", "filter": "integer" },
+    { "name": "opnTime", "displayName": "Opened At", "type": "date-time", "filter": "dateTime" },
+    { "name": "chkTtl", "displayName": "Check Total", "type": "decimal2", "filter": "decimal", "aggregatable": true }
   ],
   "filters": { "businessDate": "range <yyyy-MM-dd> | range <from>..<to>. Both days are included." }
 }
@@ -108,7 +125,9 @@ lists (`menuitems`, `familygroups`, `majorgroups`, `ordertypes`, `orderchannels`
 | --- | --- |
 | `requires` | Filters every query on this subject must include, as `<column> <operator>`. The CLI refuses a query without them. |
 | `aggregates` | The aggregate names you may put on a column. |
+| `displayName` | The subject's display name, shown only when it differs from `name`. |
 | `columns[].name` | The name to use in `--columns`, `--filter` and `--sort`. |
+| `columns[].displayName` | Oracle's display name for the column, when Oracle gives one. Never used in a query. |
 | `columns[].filter` | The column's filter class. Look the class up under `filters` for the exact syntax. No `filter` means the column cannot be filtered. |
 | `columns[].lookup` | For filter class `id`: the list to fetch IDs from with `ra subjects lookup`. |
 | `columns[].format` | Oracle's display hint, for example `hour-min-sec`. |
@@ -116,6 +135,27 @@ lists (`menuitems`, `familygroups`, `majorgroups`, `ordertypes`, `orderchannels`
 | `omitted` | Columns that exist but are never queried (`financialQuarter`, `financialPeriod`, `financialYear`). |
 | `filters` | The syntax for each filter class this subject uses. |
 | `guidance` | The same short rules as in "How Oracle answers" below. |
+
+(The display names in this example are invented.)
+
+### Display names
+
+`displayName` is the name Oracle's own report builder shows for a column, such as
+"Check Total" for `chkTtl`. `ra` reads it from Oracle at run time, from the same company,
+and adds it beside Oracle's column name. What it is and is not:
+
+- It is a label, not a description. It says what a column is called, not how Oracle
+  computes it. Two columns can have similar display names; judge them by a small query.
+- It is in the language Oracle answers in. So far that has been English; whether it
+  follows a user's language setting has not been seen.
+- A query never uses it. `--columns`, `--filter`, `--sort` and the query result use
+  Oracle's column names (`name`) only.
+- Some columns have none, and then `displayName` is left out. When the names cannot be
+  read at all (for example when Oracle refuses the request), `find`
+  and `show` work as without them, print a line on stderr, and say
+  `"names": { "missing": "<reason>" }`. A missing name never stops a query.
+- `list` does not show display names: the subject names Oracle's builder shows have been
+  the same as the subject names in `list`.
 
 ## Columns and aggregates
 

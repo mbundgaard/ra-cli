@@ -33,11 +33,18 @@ Owner decisions, 2026-12-04:
 - Filters are generic: each column gets rules for what it can be filtered on, and the
   agent builds the filters it needs.
 
+Owner decision, 2026-12-06: `show` and `find` give each column Oracle's readable name,
+read from Oracle at run time. Nothing of Oracle's documentation is kept in the
+repository. See "Display names" below.
+
 ## Modules
 
 - `src/subjects.ts`: the five verbs, the curated view, the search, required filters,
   help text.
-- `src/metadata.ts`: the saved copies of Oracle's metadata and of the two lookup lists.
+- `src/metadata.ts`: the saved copies of Oracle's metadata, the display names and the
+  two lookup lists.
+- `src/subject-names.ts`: the display names request, reading its answer, and matching a
+  subject area to an iQuery subject.
 - `src/filters.ts`: the filter class of a column, filter syntax, and Oracle's filter objects.
 - `src/query.ts`: query syntax, checks against the curated subject, request body.
 - `src/responses.ts` `ColumnFrame`: writes the column names around Oracle's rows.
@@ -47,10 +54,11 @@ Owner decisions, 2026-12-04:
 `GET /query-service/v1/metadata` returns every subject with all its columns in one
 response (about 170 KB for the tested company). It is schema, not business data. The
 locations and revenue centres lists are IDs and names, change rarely, and are needed by
-most queries. These three responses are saved; nothing else is.
+most queries. These three responses are saved, and the display names (below); nothing
+else is.
 
 - **Where:** `subjects/<hash>.<kind>.json` in the RaCli state directory, where kind is
-  `metadata`, `locations` or `revenuecenters`. The hash is of the company key, which can
+  `metadata`, `names`, `locations` or `revenuecenters`. The hash is of the company key, which can
   hold characters a file name cannot. Each file records its company key and kind and is
   ignored if they do not match.
 - **What:** Oracle's response with the time it was fetched. The metadata is kept as
@@ -78,6 +86,106 @@ most queries. These three responses are saved; nothing else is.
 
 Live check: the first command fetched and saved the metadata; `find`, `show` and `query`
 afterwards used the saved copy, and `query` sent only the query.
+
+## Display names
+
+### Where Oracle serves them
+
+iQuery's metadata has no readable names. It has `translationPrefix` (`iQry` on every
+company seen) and, on a few columns only, a `transKey` (27 of about 1,700 columns). The
+key for a column without `transKey` was assumed to be its name, but no Oracle answer that
+resolves such keys was found:
+
+| Request (GET, company's bearer) | Answer |
+| --- | --- |
+| `/{org}/enterprise/v1/translation/ui/builder/en-US` | 204, empty |
+| `/{org}/enterprise/v1/translation/ui/iQry/en-US` | 204, empty |
+| `/{org}/enterprise/v1/translation/ui/iquery/en-US` | 204, empty |
+| `/{org}/enterprise/v1/translation/ui/reports/en-US` | 204, empty |
+
+The portal modules seen in browser captures (`global`, `system`, `apiaccount`,
+`administrationOverview`, `my-reports-cca`, `message-cca`, `hierachy-selection-cca`)
+hold screen texts, not subject or column names. The Excel plugin research does not say
+where the plugin gets its texts.
+
+The names come instead from the portal's report builder (Reports, Report Builder). Its
+page code (`ra-modules/builder-utils/SelfServiceReportsDetailsVM.js`, read from the
+public portal JavaScript) fills its subject list from:
+
+```text
+GET /{org}/reports/v1/selfServiceReports/subjectAreas
+```
+
+```json
+{ "items": [ { "subjectAreaId": 1, "subjectAreaName": "...", "subjectAreaAlias": "...",
+    "dataPermissionsRequired": [ "..." ],
+    "columns": [ { "columnId": 1, "columnAlias": "<iQuery column name>", "columnName": "<display name>",
+      "columnDataType": "string", "aggregateValue": null, "transKey": null, "parameter": true, "aggregate": false } ] } ],
+  "count": 52 }
+```
+
+The builder shows `columnName (columnAlias)` for each column. `columnAlias` is the iQuery
+column name and `subjectAreaId` the iQuery subject ID. Where the metadata has a
+`transKey`, this answer has a related one with `@` marks (`slsNet@VAT@AftDisc`) and an
+already resolved `columnName`; RaCli uses `columnName` and ignores `transKey`.
+
+### What RaCli does with them
+
+- `src/subject-names.ts` sends the request with the company's bearer, like the reports
+  noun, and reads only `subjectAreaId`, `subjectAreaName`, `subjectAreaAlias`,
+  `columnAlias` and `columnName`. An unknown shape gives no names at all.
+- A subject area is used for an iQuery subject only when its ID is the subject's ID and
+  its name or alias is the subject's name (case aside). A copy subject has its own
+  subject area. A column name given twice differently in one area is dropped.
+- `show` adds `displayName` to each column that has one, and to the subject when the
+  name differs from Oracle's subject name. `find` also searches the display names and
+  says what matched. `list` and `query` do not read the names: the subject names were
+  all identical, and a query needs none.
+- The answer (about 330 KB) is saved like the metadata, as `names`, for a week; `find`
+  and `show` with `--refresh` fetch it again. It is saved only when it could be read.
+- If the request fails, is refused or cannot be read, `find` and `show` answer without
+  names, print `display names missing: <reason>` on stderr and put
+  `"names": { "missing": "<reason>" }` in their output. Oracle's refusal is not printed,
+  so the output stays one JSON document. Nothing is saved, so the next command tries
+  again: an account without access sends one refused request per `find` or `show`.
+
+### What was verified
+
+Live on 2026-12-06, read-only, on one company (MTE2), 15 requests in all, including the
+public portal files and the translation routes above:
+
+- The request answered 200 through RaCli's own transport, with 52 subject areas and
+  1,787 columns, none without a `columnName`.
+- All 51 iQuery subjects of that company had a subject area with the same ID and the
+  same name; there was one extra area (Inventory Daily Total) that the company's iQuery
+  metadata does not list. Every one of the 1,765 iQuery columns, copies included, had a
+  display name; there were no other differences in column sets.
+- An `Accept-Language: de-DE` header returned the same bytes. RaCli sends none.
+- `ra subjects find chk` printed the names from Oracle.
+
+Compared with the extract of Oracle's User Guide kept outside the repository (65
+subjects, 2,043 rows; counted, not copied):
+
+- 50 of the 52 subject areas are in the guide; the other two differ only in wording.
+  The guide's 13 Gift and Loyalty subjects are not served by this company.
+- Of the guide's 1,759 rows for those 50 subjects, 1,667 have a column of the same name
+  in the answer. 1,445 of those have the guide's display name; 222 differ: 106 only in
+  singular and plural ("Discount Amount", "Discounts Amount"), 24 in the tax wording (the
+  guide says "VAT/GST/Taxes" where this company says "VAT"), 8 in case or punctuation,
+  and 84 otherwise, mostly "Location" for "Location Name".
+- 92 guide rows have no column in the answer and 121 columns are not in the guide.
+
+So the names are Oracle's current names for this company, not the guide's, and the tax
+wording may depend on the company's settings.
+
+### Not verified
+
+- Other companies, environments and Oracle versions; whether the answer depends on the
+  user's language setting in the portal (it did not depend on the request header).
+- Which permission the request needs. An account without access to the report builder
+  is expected to be refused; how is not known.
+- Whether the subject area ID always equals the iQuery subject ID. RaCli therefore also
+  requires the names to agree.
 
 ## Oracle's protocol
 
@@ -221,6 +329,9 @@ When a rule here turns out wrong for another environment, fix `classify` in
 `src/filters.ts` or the `LOCATION_REQUIRED` table, and record the new evidence here.
 
 ## Not implemented
+
+- Display names in `list`, in query results, or in a language other than the one Oracle
+  answers in.
 
 - Saved queries.
 - A date-time or date range operator, `LIKE`, OR, and filters on totals.

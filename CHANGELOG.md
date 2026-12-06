@@ -17,6 +17,12 @@ No version has been released yet.
   `lookup` gives the IDs for location, revenue centre and other ID filters, and `query`
   runs a query with columns, aggregates, filters and sort. Subject metadata and the
   locations and revenue centres lists are saved per company for a week. Ready.
+- `subjects`: `show` gives each column Oracle's display name (`displayName`) beside its
+  column name, read from Oracle at run time from the report builder's subject areas and
+  saved per company for a week like the metadata. `find` also matches display names and
+  says whether it matched the name, the display name or both. When the names cannot be
+  read, `show` and `find` work as before and say the names are missing. `list` and query
+  results are unchanged.
 - `docs`: `ra docs` lists the nouns, whether each is ready, and its guide; `ra docs <noun>`
   prints the guide shipped with the installed version.
 - `reports`: the portal's predefined reports, delivered as a PDF that resembles the

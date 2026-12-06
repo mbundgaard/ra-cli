@@ -1,11 +1,12 @@
 import { Command } from 'commander';
-import { StateStore, type State } from './state.js';
+import { StateStore, activeState, type State } from './state.js';
 import { apiRequest, executeRead, openSession, pinCompany, readBody, readJson, type Options, type Session } from './execute.js';
 import { readOptions } from './reports.js';
 import { ColumnFrame, deliverBytes, deliverResponse } from './responses.js';
 import { buildQuery, columnLabels, parseQuery } from './query.js';
 import { FILTER_SYNTAX, LOOKUP_KINDS, classify, type FilterClass } from './filters.js';
-import { SAVED_LISTS, readCachedList, readCachedMetadata, writeCachedList, writeCachedMetadata, type CachedMetadata } from './metadata.js';
+import { SAVED_LISTS, readCachedList, readCachedMetadata, readCachedNames, writeCachedList, writeCachedMetadata, writeCachedNames, type CachedMetadata } from './metadata.js';
+import { namesFor, namesRequest, parseNames, type NameIndex } from './subject-names.js';
 import { CliError, Exit, localResult, tableResult } from './output.js';
 
 // iQuery calls these "subjects". RA portal reports are a different API and ID namespace.
@@ -35,13 +36,16 @@ export const QUERY_GUIDANCE: readonly string[] = [
 ];
 
 export interface SubjectSummary { id: number; name: string; columns: number | null; copyOf?: string }
-export interface SubjectMatch { id: number; name: string; columns: string[] }
+// What a search matched: Oracle's name, the display name, or both.
+export type Matched = 'name' | 'displayName' | 'both';
+export interface ColumnMatch { name: string; displayName?: string; matched: Matched }
+export interface SubjectMatch { id: number; name: string; displayName?: string; matched?: Matched; columns: ColumnMatch[] }
 export interface SubjectColumn {
-  name: string; type: string; filter?: FilterClass; lookup?: string; format?: string;
+  name: string; displayName?: string; type: string; filter?: FilterClass; lookup?: string; format?: string;
   aggregatable?: true; aggregates?: string[];
 }
 export interface SubjectDetail {
-  id: number; name: string; copyOf?: string; requires?: string[]; aggregates: string[];
+  id: number; name: string; displayName?: string; copyOf?: string; requires?: string[]; aggregates: string[];
   columns: SubjectColumn[]; omitted?: string[]; filters: Partial<Record<FilterClass, string>>;
 }
 interface RawColumn { name: string; type: string; lookup?: string; format?: string; aggregates?: string[]; flagged: boolean }
@@ -110,11 +114,18 @@ function requirements(name: string, columns: SubjectColumn[]): string[] {
   return [...(date ? [`${date.name} range`] : []), ...(location ? [`${location.name} id`] : [])];
 }
 
+// The display name of a subject, when Oracle's builder names it differently.
+const subjectDisplayName = (id: number, name: string, names?: NameIndex): string | undefined => {
+  const entry = namesFor(names, id, name);
+  return entry && entry.displayName !== name ? entry.displayName : undefined;
+};
+
 // One subject, reduced to what is needed to build a query: each column's name and type,
 // the filter class it accepts, its display format, and whether it can be aggregated.
 // Aggregates use the root list's spelling. `aggregatable` means every root aggregate;
-// a column offering only some of them lists those in `aggregates` instead.
-export function describeSubject(metadata: unknown, id: number): SubjectDetail {
+// a column offering only some of them lists those in `aggregates` instead. With the
+// builder's names, each column also gets its display name where Oracle gives one.
+export function describeSubject(metadata: unknown, id: number, names?: NameIndex): SubjectDetail {
   const { aggregates, entries } = parse(metadata);
   const matches = entries.filter(entry => entry.id === id);
   if (matches.length === 0) throw new CliError(Exit.usage, `Subject ${id} is not in the metadata for this company`, 'Run ra subjects list to see the available subject IDs.');
@@ -122,12 +133,14 @@ export function describeSubject(metadata: unknown, id: number): SubjectDetail {
   const entry = matches[0]!;
   const all = resolveColumns(entries, entry);
   if (!all) throw new CliError(Exit.api, `Subject ${id} has no column list and its copy source cannot be resolved`, 'Run ra subjects list --raw to save the verbatim metadata for inspection.');
+  const display = namesFor(names, entry.id, entry.name)?.columns;
   const columns = usable(all).map((column): SubjectColumn => {
     const offered = new Set((column.aggregates ?? []).map(name => name.toLowerCase()));
     const allowed = aggregates.filter(name => offered.has(name.toLowerCase()));
     const { filter, lookup } = classify(column);
+    const displayName = display?.get(column.name);
     return {
-      name: column.name, type: column.type, ...(filter ? { filter } : {}), ...(lookup ? { lookup } : {}),
+      name: column.name, ...(displayName === undefined ? {} : { displayName }), type: column.type, ...(filter ? { filter } : {}), ...(lookup ? { lookup } : {}),
       ...(column.format === undefined ? {} : { format: column.format }),
       ...(allowed.length === 0 ? {} : allowed.length === aggregates.length ? { aggregatable: true as const } : { aggregates: allowed }),
     };
@@ -136,8 +149,10 @@ export function describeSubject(metadata: unknown, id: number): SubjectDetail {
   const requires = requirements(entry.name, columns);
   const used = new Set(columns.map(column => column.filter));
   const filters = Object.fromEntries(Object.entries(FILTER_SYNTAX).filter(([name]) => used.has(name as FilterClass)));
+  const subjectName = subjectDisplayName(entry.id, entry.name, names);
   return {
-    id: entry.id, name: entry.name, ...(entry.copies === undefined ? {} : { copyOf: entry.copies }),
+    id: entry.id, name: entry.name, ...(subjectName === undefined ? {} : { displayName: subjectName }),
+    ...(entry.copies === undefined ? {} : { copyOf: entry.copies }),
     ...(requires.length ? { requires } : {}), aggregates, columns, ...(omitted.length ? { omitted } : {}), filters,
   };
 }
@@ -151,7 +166,14 @@ const CACHE_HELP = `Subject metadata (the subjects and their columns) is fetched
 saved per company for a week, so list, find and show normally need no network. It is
 fetched again after a week, after ra auth login, or when you add --refresh. The output
 says where it came from: "metadata": { "from": "cache" | "oracle", "fetchedAt": ... }.
-The locations and revenuecenters lookup lists are saved the same way.`;
+The display names that find and show add, and the locations and revenuecenters lookup
+lists, are saved the same way; for the names the output says "names": { ... }.`;
+
+const NAMES_HELP = `displayName is Oracle's display name for a subject or column, as Oracle's report
+builder shows it, read from Oracle in the language Oracle answers in (English so far).
+It is a label, not a description, and some columns have none. A query always uses the
+column name, never the display name. When the names cannot be read, find and show
+work without them and say so: "names": { "missing": "<reason>" }.`;
 
 // A lookup list is only saved when it is what the filters need: JSON with an items list.
 function isLookupList(body: Buffer): boolean {
@@ -215,15 +237,27 @@ reused, and nothing is retried.
 Full guide and more examples: ra docs subjects.
 `;
 
-// Subjects whose name, or any of whose usable column names, contains the text
-// (case-insensitively), ordered by ID, each with its matching column names.
-export function findSubjects(metadata: unknown, text: string): SubjectMatch[] {
+// Which of the two names contain the text, if any.
+function matchOf(wanted: string, name: string, displayName: string | undefined): Matched | undefined {
+  const byName = name.toLowerCase().includes(wanted), byDisplay = displayName !== undefined && displayName.toLowerCase().includes(wanted);
+  return byName && byDisplay ? 'both' : byName ? 'name' : byDisplay ? 'displayName' : undefined;
+}
+// Subjects whose name or display name, or any of whose usable columns' name or display
+// name, contains the text (case-insensitively), ordered by ID, each with its matching
+// columns. `matched` says which of the two names contained the text.
+export function findSubjects(metadata: unknown, text: string, names?: NameIndex): SubjectMatch[] {
   const wanted = text.toLowerCase();
   const { entries } = parse(metadata);
-  return entries.map(entry => {
-    const columns = usable(resolveColumns(entries, entry) ?? []).map(column => column.name).filter(name => name.toLowerCase().includes(wanted));
-    return { id: entry.id, name: entry.name, columns, hit: columns.length > 0 || entry.name.toLowerCase().includes(wanted) };
-  }).filter(match => match.hit).map(({ id, name, columns }) => ({ id, name, columns })).sort((a, b) => a.id - b.id);
+  return entries.flatMap((entry): SubjectMatch[] => {
+    const own = namesFor(names, entry.id, entry.name);
+    const columns = usable(resolveColumns(entries, entry) ?? []).flatMap((column): ColumnMatch[] => {
+      const displayName = own?.columns.get(column.name), matched = matchOf(wanted, column.name, displayName);
+      return matched ? [{ name: column.name, ...(displayName === undefined ? {} : { displayName }), matched }] : [];
+    });
+    const displayName = subjectDisplayName(entry.id, entry.name, names), matched = matchOf(wanted, entry.name, displayName);
+    if (!matched && columns.length === 0) return [];
+    return [{ id: entry.id, name: entry.name, ...(displayName === undefined ? {} : { displayName }), ...(matched ? { matched } : {}), columns }];
+  }).sort((a, b) => a.id - b.id);
 }
 
 type MetadataOptions = Options & { refresh?: boolean };
@@ -249,14 +283,62 @@ async function loadMetadata(store: StateStore, operation: string, key: string, c
   catch { if (!opts.quiet) process.stderr.write(`[ra ${operation}] could not save the subject metadata cache; continuing without it\n`); }
   return { exit: Exit.ok, value: read.value, source: { from: 'oracle', fetchedAt }, session };
 }
+// The display names for show and find: from the week-long cache when it is fresh,
+// otherwise from Oracle. They are extra: whatever goes wrong, the command goes on
+// without them, says so on stderr and in its output, and leaves nothing saved.
+type NamesSource = Source | { missing: string };
+interface LoadedNames { index?: NameIndex; source: NamesSource }
+async function loadNames(store: StateStore, operation: string, key: string, loaded: Loaded, opts: MetadataOptions): Promise<LoadedNames> {
+  const missing = (reason: string): LoadedNames => {
+    if (!opts.quiet) process.stderr.write(`[ra ${operation}] display names missing: ${reason}; shown without them\n`);
+    return { source: { missing: reason } };
+  };
+  const cached = opts.refresh ? undefined : await readCachedNames(store.directory, key);
+  if (cached) {
+    try {
+      const index = parseNames(cached.names);
+      if (!opts.quiet) process.stderr.write(`[ra ${operation}] display names from cache, fetched ${cached.fetchedAt}; --refresh fetches them again\n`);
+      return { index, source: { from: 'cache', fetchedAt: cached.fetchedAt } };
+    } catch { /* A saved copy this version cannot read is fetched again. */ }
+  }
+  let value: unknown;
+  try {
+    const session = loaded.session ?? await openSession(store, key, opts);
+    const read = await readJson(session.authorize(namesRequest(session.state, opts.timeout)), `${operation} names`, opts.quiet, false);
+    if (read.value === undefined) return missing(`Oracle answered HTTP ${read.status}`);
+    value = read.value;
+  } catch (error) {
+    return missing(error instanceof Error ? error.message.replace(/[.;]\s.*$/s, '') : 'the request failed');
+  }
+  let index: NameIndex;
+  try { index = parseNames(value); }
+  catch (error) { return missing((error as Error).message); }
+  let fetchedAt = new Date().toISOString();
+  try { fetchedAt = await writeCachedNames(store.directory, key, value); }
+  catch { if (!opts.quiet) process.stderr.write(`[ra ${operation}] could not save the display names; continuing without the saved copy\n`); }
+  return { index, source: { from: 'oracle', fetchedAt } };
+}
 // Shared start of list, show and find: pin the company, look for a fresh cache, and
-// answer a dry run without touching the network.
-async function prepareMetadata(store: StateStore, operation: string, opts: MetadataOptions): Promise<{ key: string; loaded?: Loaded }> {
+// answer a dry run without touching the network. For show and find, the dry run also
+// says how the display names would be read; the commands read them with loadNames.
+async function prepareMetadata(store: StateStore, operation: string, opts: MetadataOptions, withNames = false): Promise<{ key: string; loaded?: Loaded }> {
   const { key, preview } = await pinCompany(store, metadataRequest(opts.timeout));
   const cached = opts.refresh ? undefined : await readCachedMetadata(store.directory, key);
   if (opts.dryRun) {
+    const requests = cached ? [] : [{ method: preview.method, url: preview.url }];
+    let names: unknown;
+    if (withNames) {
+      const saved = opts.refresh ? undefined : await readCachedNames(store.directory, key);
+      if (saved) names = { from: 'cache', fetchedAt: saved.fetchedAt };
+      else {
+        names = 'would be fetched from Oracle';
+        try { const request = namesRequest(activeState(await store.loadCompanies()), opts.timeout); requests.push({ method: request.method, url: request.url }); }
+        catch (error) { names = { missing: (error as Error).message }; }
+      }
+    }
     localResult(operation, { dryRun: true, company: key, networkSent: false,
-      ...(cached ? { metadata: { from: 'cache', fetchedAt: cached.fetchedAt }, requests: [] } : { metadata: 'would be fetched from Oracle', requests: [{ method: preview.method, url: preview.url }] }) });
+      metadata: cached ? { from: 'cache', fetchedAt: cached.fetchedAt } : 'would be fetched from Oracle',
+      ...(withNames ? { names } : {}), requests });
     return { key };
   }
   return { key, loaded: await loadMetadata(store, operation, key, cached, opts) };
@@ -270,6 +352,7 @@ ${WORKFLOW}
 
 list, find and show print a curated view of Oracle's subject metadata, not Oracle's bytes
 (list --raw gives the metadata verbatim). show prints one line per column:
+  displayName   Oracle's display name for the column, where Oracle gives one
   filter        the filter class the column accepts; the "filters" section of the same
                 output gives the syntax for each class. No "filter" means not filterable.
   lookup        for filter "id": the list to get IDs from with ra subjects lookup
@@ -279,6 +362,8 @@ list, find and show print a curated view of Oracle's subject metadata, not Oracl
 show also prints "requires" (filters every query on the subject must include) and
 "guidance". Columns financialQuarter, financialPeriod and financialYear are never
 queried; show names them under "omitted".
+
+${NAMES_HELP}
 
 ${CACHE_HELP}
 
@@ -296,33 +381,41 @@ The essentials for a query, with examples: ra subjects query --help.
       tableResult('subjects list', { company: key, metadata: loaded.source, count: items.length, subjects: items });
       setExit(Exit.ok);
     });
-  cacheOptions(subjects.command('find <text>').description('[read-only][network] Find subjects by a word in a subject name or column name'))
+  cacheOptions(subjects.command('find <text>').description('[read-only][network] Find subjects by a word in a subject or column name or display name'))
     .addHelpText('after', `
 Example: ra subjects find tip
-Lists every subject whose name, or one of whose column names, contains the text, with
-the matching column names. Upper and lower case are treated alike. Column names are
-Oracle's abbreviations, so try short fragments: tip, disc, tax, srvc, tndr, guest, void.
+Lists every subject whose name or display name, or one of whose columns' name or display
+name, contains the text, with the matching columns. Upper and lower case are treated
+alike. "matched" says which name contained the text: "name", "displayName" or "both";
+a subject listed only for its columns has no "matched". Column names are Oracle's
+abbreviations (try tip, disc, tndr); display names are words (try discount, tender).
 Then run ra subjects show <id> on a subject to see what its columns accept.
+
+${NAMES_HELP}
 
 ${CACHE_HELP}
 `)
     .action(async (text: string, opts: MetadataOptions) => {
       const wanted = text.trim();
       if (!wanted || /[\u0000-\u001f\u007f]/.test(wanted)) throw new CliError(Exit.usage, 'Give the text to look for, such as: ra subjects find tip');
-      const { key, loaded } = await prepareMetadata(store, 'subjects find', opts);
+      const { key, loaded } = await prepareMetadata(store, 'subjects find', opts, true);
       if (!loaded) { setExit(Exit.ok); return; }
       if (loaded.value === undefined) { setExit(loaded.exit); return; }
-      const matches = findSubjects(loaded.value, wanted);
-      tableResult('subjects find', { company: key, metadata: loaded.source, text: wanted, count: matches.length, subjects: matches });
+      findSubjects(loaded.value, wanted); // Unreadable metadata stops here, before the names are read.
+      const names = await loadNames(store, 'subjects find', key, loaded, opts);
+      const matches = findSubjects(loaded.value, wanted, names.index);
+      tableResult('subjects find', { company: key, metadata: loaded.source, names: names.source, text: wanted, count: matches.length, subjects: matches });
       setExit(Exit.ok);
     });
   cacheOptions(subjects.command('show <id>').description('[read-only][network] Show one subject\'s columns, their filters and what a query needs'))
     .action(async (value: string, opts: MetadataOptions) => {
       const id = subjectId(value);
-      const { key, loaded } = await prepareMetadata(store, 'subjects show', opts);
+      const { key, loaded } = await prepareMetadata(store, 'subjects show', opts, true);
       if (!loaded) { setExit(Exit.ok); return; }
       if (loaded.value === undefined) { setExit(loaded.exit); return; }
-      tableResult('subjects show', { company: key, metadata: loaded.source, subject: describeSubject(loaded.value, id), guidance: QUERY_GUIDANCE });
+      describeSubject(loaded.value, id); // An unknown ID stops here, before the names are read.
+      const names = await loadNames(store, 'subjects show', key, loaded, opts);
+      tableResult('subjects show', { company: key, metadata: loaded.source, names: names.source, subject: describeSubject(loaded.value, id, names.index), guidance: QUERY_GUIDANCE });
       setExit(Exit.ok);
     });
   cacheOptions(subjects.command('lookup <list>').description('[read-only][network] List the IDs and names that an "id" filter takes'))

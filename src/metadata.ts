@@ -7,7 +7,9 @@ import { DAY } from './state.js';
 // company and reused for a week (owner decisions, 2026-12-04):
 //   - the subject metadata: every subject and its columns, in one response;
 //   - the locations and revenue centres lookup lists, which most queries need;
-//   - the report catalogue: every report's ID, name, description and category.
+//   - the report catalogue: every report's ID, name, description and category;
+//   - the subject areas of the report builder, which give the subjects' and columns'
+//     display names (owner decision, 2026-12-06).
 // It is schema and names, not business data. Only this CLI reads the files. Query
 // results, report definitions, report answers and the other lookup lists are never saved.
 //
@@ -55,6 +57,15 @@ export async function readCachedMetadata(directory: string, company: string, now
 }
 export function writeCachedMetadata(directory: string, company: string, metadata: unknown, now = new Date()): Promise<string> {
   return write(directory, company, 'metadata', metadata, now);
+}
+
+export interface CachedNames { fetchedAt: string; names: unknown }
+export async function readCachedNames(directory: string, company: string, now = Date.now()): Promise<CachedNames | undefined> {
+  const saved = await read(directory, company, 'names', now);
+  return saved && saved.content && typeof saved.content === 'object' ? { fetchedAt: saved.fetchedAt, names: saved.content } : undefined;
+}
+export function writeCachedNames(directory: string, company: string, names: unknown, now = new Date()): Promise<string> {
+  return write(directory, company, 'names', names, now);
 }
 
 export interface CachedCatalogue { fetchedAt: string; catalogue: unknown }

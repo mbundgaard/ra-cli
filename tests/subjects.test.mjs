@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { setup, tokens } from './helpers.mjs';
 import { summarizeSubjects, describeSubject } from '../dist/subjects.js';
+import { parseNames, namesFor } from '../dist/subject-names.js';
 import { FILTER_SYNTAX, OPERATORS, LOOKUP_KINDS, classify } from '../dist/filters.js';
 
 // Synthetic metadata only. Deliberately unsorted, with a copy, an unresolvable copy,
@@ -44,6 +45,16 @@ const summary = [
   { id: 7, name: 'Synthetic Checks', columns: 1 },
   { id: 9, name: 'Orphan Copy', columns: null, copyOf: 'Missing Subject' },
 ];
+// Synthetic display names in the report builder's shape, with fields RaCli ignores.
+const names = { count: 3, items: [
+  { subjectAreaId: 1, subjectAreaName: 'Synthetic Totals Shown', subjectAreaAlias: 'Synthetic Totals', dataPermissionsRequired: ['x'], columns: [
+    { columnId: 10, columnAlias: 'locName', columnName: 'Synthetic Location', columnDataType: 'string', transKey: null, parameter: true, aggregate: false },
+    { columnId: 11, columnAlias: 'hours', columnName: ' Synthetic Hours ', transKey: 't' },
+    { columnId: 12, columnAlias: 'partial', columnName: null },
+    { columnId: 13, columnAlias: 'financialYear', columnName: 'Synthetic Year' }] },
+  { subjectAreaId: 2, subjectAreaName: 'Synthetic Totals (Copy)', subjectAreaAlias: 'Synthetic Totals (Copy)', columns: [{ columnAlias: 'locName', columnName: 'Synthetic Copy Location' }] },
+  { subjectAreaId: 7, subjectAreaName: 'Something Else', subjectAreaAlias: 'Something Else', columns: [{ columnAlias: 'a', columnName: 'Synthetic A' }] },
+] };
 async function withTokens(t, handler) {
   const s = await setup(t, handler);
   await s.store.mutate(async profile => { profile.tokens = tokens(); });
@@ -101,22 +112,56 @@ test('subject detail is curated: filters, formats and aggregates kept; omitted c
   assert.throws(() => describeSubject({ subjects: [{ id: 1, name: 'a', columns: [] }, { id: 1, name: 'b', columns: [] }] }, 1), /unexpected shape/);
 });
 
-test('subjects show prints one column per line from a single metadata read; bad IDs stay offline', async t => {
+test('display names are read strictly and matched by subject ID and name', () => {
+  const index = parseNames(names);
+  assert.deepEqual([...index.keys()], [1, 2, 7]);
+  assert.equal(namesFor(index, 1, 'synthetic totals').displayName, 'Synthetic Totals Shown'); // By alias, case aside.
+  assert.deepEqual([...namesFor(index, 1, 'Synthetic Totals Shown').columns], [['locName', 'Synthetic Location'], ['hours', 'Synthetic Hours'], ['financialYear', 'Synthetic Year']]);
+  assert.equal(namesFor(index, 7, 'Synthetic Checks'), undefined); // Same ID, other subject: no names.
+  assert.equal(namesFor(index, 9, 'Orphan Copy'), undefined); assert.equal(namesFor(undefined, 1, 'Synthetic Totals'), undefined);
+  // Two different names for one column in one subject area: neither is used.
+  const twice = parseNames({ items: [{ subjectAreaId: 1, subjectAreaName: 'x', columns: [{ columnAlias: 'a', columnName: 'A' }, { columnAlias: 'a', columnName: 'B' }, { columnAlias: 'b', columnName: 'C' }, { columnAlias: 'b', columnName: 'C' }] }] });
+  assert.deepEqual([...twice.get(1).columns], [['b', 'C']]);
+  for (const bad of [null, [], {}, { items: {} }, { items: [null] }, { items: [{ subjectAreaId: '1', subjectAreaName: 'x', columns: [] }] },
+    { items: [{ subjectAreaId: 1, subjectAreaName: ' ', columns: [] }] }, { items: [{ subjectAreaId: 1, subjectAreaName: 'x' }] },
+    { items: [{ subjectAreaId: 1, subjectAreaName: 'x', subjectAreaAlias: 5, columns: [] }] },
+    { items: [{ subjectAreaId: 1, subjectAreaName: 'x', columns: [] }, { subjectAreaId: 1, subjectAreaName: 'y', columns: [] }] },
+    ...[null, {}, { columnAlias: '' }, { columnAlias: 'a', columnName: 5 }].map(column => ({ items: [{ subjectAreaId: 1, subjectAreaName: 'x', columns: [column] }] }))]) {
+    assert.throws(() => parseNames(bad), /unexpected shape/);
+  }
+});
+
+test('subject detail carries the display names where Oracle gives them, and nothing else changes', () => {
+  const index = parseNames(names), plain = describeSubject(metadata, 1), named = describeSubject(metadata, 1, index);
+  assert.equal(named.displayName, 'Synthetic Totals Shown');
+  assert.deepEqual(named.columns.map(column => column.displayName), ['Synthetic Location', undefined, undefined, undefined, undefined, 'Synthetic Hours', undefined, undefined]);
+  assert.deepEqual(named.columns.map(({ displayName, ...rest }) => rest), plain.columns); // Same columns, same order.
+  assert.deepEqual(Object.keys(named.columns[0]), ['name', 'displayName', 'type', 'filter', 'lookup']);
+  assert.deepEqual({ ...named, displayName: undefined, columns: plain.columns }, { ...plain, displayName: undefined });
+  // A copy uses its own subject area's names; the same name is not repeated as a display name.
+  const copy = describeSubject(metadata, 2, index);
+  assert.equal(copy.displayName, undefined); assert.equal(copy.columns[0].displayName, 'Synthetic Copy Location');
+  assert.deepEqual(describeSubject(metadata, 7, index), describeSubject(metadata, 7)); // ID 7 names another subject.
+});
+
+test('subjects show prints one column per line from one metadata read and one names read; bad IDs stay offline', async t => {
   const s = await withTokens(t, (req, res) => {
     assert.equal(req.method, 'GET'); assert.equal(req.headers.authorization, 'Bearer synthetic-id');
-    res.end(JSON.stringify(metadata));
+    res.end(JSON.stringify(req.url.endsWith('/selfServiceReports/subjectAreas') ? names : metadata));
   });
   const result = await s.run(['subjects', 'show', '2']);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(s.calls, ['/query-service/v1/metadata']);
+  assert.deepEqual(s.calls, ['/query-service/v1/metadata', '/test-enterprise/reports/v1/selfServiceReports/subjectAreas']);
+  assert.match(result.stderr, /\[ra subjects show\] HTTP 200\n\[ra subjects show names\] HTTP 200/);
   const output = JSON.parse(result.stdout);
   assert.equal(output.ok, true); assert.equal(output.command, 'subjects show');
-  assert.match(output.data.company, /^test-enterprise@/); assert.equal(output.data.metadata.from, 'oracle');
-  assert.deepEqual(output.data.subject, describeSubject(metadata, 2));
+  assert.match(output.data.company, /^test-enterprise@/); assert.equal(output.data.metadata.from, 'oracle'); assert.equal(output.data.names.from, 'oracle');
+  assert.deepEqual(output.data.subject, describeSubject(metadata, 2, parseNames(names)));
   assert.equal(output.data.guidance.length, 5);
   assert.match(output.data.guidance[0], /start with a few/); assert.match(output.data.guidance[2], /name:sum/);
   const lines = result.stdout.split('\n');
-  assert.ok(lines.includes('        { "name": "locName", "type": "string", "filter": "id", "lookup": "locations" },'));
+  assert.ok(lines.includes('        { "name": "locName", "displayName": "Synthetic Copy Location", "type": "string", "filter": "id", "lookup": "locations" },'));
+  assert.ok(lines.includes('        { "name": "locNum", "type": "string", "filter": "text" },'));
   assert.ok(lines.includes('        { "name": "partial", "type": "decimal2", "filter": "decimal", "aggregates": [ "count" ] },'));
   assert.ok(lines.includes('      "requires": [ "busDate range" ],'));
   assert.ok(lines.includes('      "aggregates": [ "sum", "count" ],'));
@@ -127,7 +172,7 @@ test('subjects show prints one column per line from a single metadata read; bad 
   assert.equal(missing.code, 6); assert.equal(missing.stdout, '');
   for (const bad of ['0', '-1', '1.5', 'abc', '01']) assert.equal((await s.run(['subjects', 'show', bad])).code, 6);
   assert.equal((await s.run(['subjects', 'show', '2', '--dry-run'])).code, 0);
-  assert.equal(s.calls.length, 1); // One read; the unknown ID was answered from the saved metadata.
+  assert.equal(s.calls.length, 2); // One read each; the unknown ID was answered from the saved metadata.
 });
 
 test('subjects list reads metadata once with the bearer only and prints one subject per line', async t => {

@@ -159,11 +159,12 @@ A subject is an iQuery data set you query by column; it is not an RA portal repo
 the IDs are separate. The verbs follow the steps of a query:
 
 - `list` gives each subject's id, name and usable column count.
-- `find` lists the subjects whose name or column names contain a word, with the matching
-  columns.
-- `show` gives one line per column: name, type, the filter class it accepts, display
-  format and whether it can be aggregated. It also states the filters every query on the
-  subject must include, the syntax of each filter class, and short guidance.
+- `find` lists the subjects whose name or column names, or their display names, contain
+  a word, with the matching columns.
+- `show` gives one line per column: name, Oracle's display name, type, the filter class
+  it accepts, display format and whether it can be aggregated. It also states the
+  filters every query on the subject must include, the syntax of each filter class,
+  and short guidance.
 - `lookup` lists the IDs and names that an `id` filter takes, such as locations.
 - `query` takes `--columns` (optionally `name:sum`, `count`, `avg`, `max`, `min`), any
   number of `--filter "<column> <operator> [value]"`, and `--sort`. It returns
@@ -174,9 +175,10 @@ the IDs are separate. The verbs follow the steps of a query:
 it verbatim. The columns `financialQuarter`, `financialPeriod` and `financialYear` are
 never queried. Large results are saved to a private file as described under Reports.
 
-Oracle's subject metadata and the `locations` and `revenuecenters` lookup lists are saved
-per company, in `subjects/` in the RaCli state directory, and reused for a week. `list`,
-`find` and `show` then need no network, and `query` sends only the query. They are
+Oracle's subject metadata, the display names (read from the report builder's subject
+areas) and the `locations` and `revenuecenters` lookup lists are saved per company, in
+`subjects/` in the RaCli state directory, and reused for a week. `list`, `find` and
+`show` then need no network, and `query` sends only the query. They are
 fetched again after a week, after `ra auth login`, or with `--refresh`. Query results and
 the other lookup lists are never saved or reused.
 
