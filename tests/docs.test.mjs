@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { setup } from './helpers.mjs';
+import { setup, tokens } from './helpers.mjs';
 import { createProgram } from '../dist/cli.js';
 import { GUIDES, PLANNED, guideFile, nounSummary, plannedSummary } from '../dist/docs.js';
 
@@ -99,6 +99,33 @@ test('a planned noun is named as planned, has no command and no guide, and is ne
   const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
   for (const { noun } of PLANNED) { assert.match(readme, new RegExp(`^Planned next, not in this version: \`${noun}\``, 'm')); assert.ok(!readme.includes(`| \`${noun}\` |`)); }
   assert.equal(s.calls.length, 0);
+});
+
+test('every command in the README is accepted by the CLI, offline', async t => {
+  const s = await setup(t);
+  await s.store.mutate(async profile => { profile.tokens = tokens(); });
+  const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const blocks = [...readme.matchAll(/```sh\n([\s\S]*?)```/g)].map(match => match[1]);
+  const token = Buffer.from('00000000-0000-4000-8000-0000000000ab.SyntheticAbc1234').toString('base64').replace(/=+$/, '');
+  const fill = { '<shortname>': 'SYNTHETIC', '<user>': 'Synthetic_User', '<link>': `https://ors-idm.mte2.oraclerestaurants.com/oidc-ui/?root=setpwd&token=${token}` };
+  const commands = blocks.flatMap(block => block.split('\n')).map(line => line.trim()).filter(line => line.startsWith('ra ')).map(line => line.replace(/\s+#.*$/, ''));
+  assert.ok(commands.length >= 14, `only ${commands.length} commands found`);
+  for (const command of commands) {
+    const args = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2]).slice(1).map(arg => Object.entries(fill).reduce((text, [key, value]) => text.replace(key, value), arg));
+    assert.ok(args.every(arg => !/[<>]/.test(arg)), `${command}: unfilled placeholder`);
+    const before = s.calls.length;
+    if (args[0] === 'auth' && args[1] === 'login') {
+      // A hidden prompt needs a terminal, which a test has not: refused before anything is sent.
+      const result = await s.run(args);
+      assert.equal(result.code, 6, command); assert.match(result.stderr, /terminal/, command);
+    } else {
+      const help = (await s.run([...args.filter(arg => arg.startsWith('-') ? false : true).slice(0, 3), '--help'])).stdout;
+      const dry = /--dry-run/.test(help) && !args.includes('--dry-run') ? ['--dry-run'] : [];
+      const result = await s.run([...args, ...dry]);
+      assert.equal(result.code, 0, `${command}\n${result.stderr}`);
+    }
+    assert.equal(s.calls.length, before, `${command} contacted the server`);
+  }
 });
 
 test('every query in the subjects guide is accepted by the query parser', async t => {
