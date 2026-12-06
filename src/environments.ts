@@ -1,10 +1,15 @@
 import { CliError, Exit } from './output.js';
 
-// Public service endpoints, not customer identity or credentials.
+// Public service endpoints, not customer identity or credentials. Each pair was used
+// through RaCli before it was added here.
 export const environments = {
   mte2: {
     authUrl: 'https://ors-idm.mte2.oraclerestaurants.com',
     apiUrl: 'https://simphony-home.mte2.oraclerestaurants.com',
+  },
+  mte4: {
+    authUrl: 'https://mte4-ohra-idm.oracleindustry.com',
+    apiUrl: 'https://simphony-home.mte4.oraclemicros.com',
   },
   mte5: {
     authUrl: 'https://ors-idm.mte5.oraclerestaurants.com',

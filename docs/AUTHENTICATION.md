@@ -17,9 +17,17 @@ untagged legacy files, unknown fields and malformed state are rejected, not rese
 - Auth: `https://ors-idm.mte2.oraclerestaurants.com`
 - API: `https://simphony-home.mte2.oraclerestaurants.com`
 
-The user's stated MTE2 or MTE5 provisioning is sufficient to select that preset. If the
-provisioning environment is unspecified or unsupported, ask for the sign-in and
-post-login portal URLs instead of guessing. Only MTE2 and MTE5 are currently included.
+`auth config --env mte4` sets:
+
+- Auth: `https://mte4-ohra-idm.oracleindustry.com`
+- API: `https://simphony-home.mte4.oraclemicros.com`
+
+The MTE4 pair was used through RaCli with explicit addresses for weeks before it was
+added as a preset (owner, 2026-12-06).
+
+The user's stated MTE2, MTE4 or MTE5 provisioning is sufficient to select that preset. If
+the provisioning environment is unspecified or unsupported, ask for the sign-in and
+post-login portal URLs instead of guessing. Only MTE2, MTE4 and MTE5 are included.
 
 Explicit `--auth-url` and `--api-url` flags override the preset, independently and
 regardless of argument order. Both concrete URLs are persisted, not derived again

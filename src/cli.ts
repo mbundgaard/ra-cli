@@ -80,7 +80,7 @@ login and never takes the password as an argument.
   auth.command('env').description('[read-only][local] List available environment URL presets')
     .action(() => localResult('auth env', { environments }));
   auth.command('config').description('[writes-state][local] Prepare RA login configuration; saved companies/tokens remain unchanged')
-    .option('--env <name>', 'Apply an explicit environment preset (mte2, mte5); URL flags override it')
+    .option('--env <name>', `Apply a built-in environment (${Object.keys(environments).join(', ')}; see ra auth env); URL flags override it`)
     .option('--auth-url <url>', 'Oracle IDM HTTPS origin; overrides the environment preset')
     .option('--api-url <url>', 'RA portal HTTPS origin; overrides the environment preset')
     .option('--username <user>', 'Oracle portal username; case is preserved')

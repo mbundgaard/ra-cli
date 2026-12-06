@@ -9,7 +9,7 @@ No version has been released yet.
 ## Unreleased
 
 - `auth`: log in to Oracle Reporting and Analytics with a user name and password, with
-  built-in environments MTE2 and MTE5. The login is renewed only when a data command
+  built-in environments MTE2, MTE4 and MTE5. The login is renewed only when a data command
   needs it; nothing runs in the background. Ready.
 - `company`: keep several saved logins, and list, select and delete them. Ready.
 - `subjects`: query iQuery subjects. `list` and `find` locate a subject, `show` gives its

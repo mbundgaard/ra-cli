@@ -12,6 +12,10 @@ test('environment listing is local and does not modify configuration', async t =
   assert.deepEqual(JSON.parse(result.stdout).data.environments.mte2, {
     authUrl: 'https://ors-idm.mte2.oraclerestaurants.com', apiUrl: 'https://simphony-home.mte2.oraclerestaurants.com',
   });
+  assert.deepEqual(JSON.parse(result.stdout).data.environments.mte4, {
+    authUrl: 'https://mte4-ohra-idm.oracleindustry.com', apiUrl: 'https://simphony-home.mte4.oraclemicros.com',
+  });
+  assert.deepEqual(Object.keys(JSON.parse(result.stdout).data.environments), ['mte2', 'mte4', 'mte5']);
   assert.equal(await readFile(s.store.file, 'utf8'), before);
   assert.equal(s.calls.length, 0);
 });
@@ -26,6 +30,18 @@ test('mte5 preset persists both resolved URLs in staged config without touching 
   assert.equal(after.activeCompany, before.activeCompany);
   assert.equal(after.pending.auth.authUrl, environments.mte5.authUrl);
   assert.equal(after.pending.auth.apiUrl, environments.mte5.apiUrl);
+  assert.equal(s.calls.length, 0);
+});
+
+test('mte4 preset stages its two URLs; a password link on its login host is known', async t => {
+  const s = await setup(t);
+  assert.equal((await s.run(['auth', 'config', '--env', 'mte4'])).code, 0);
+  const auth = (await s.store.load()).auth;
+  assert.equal(auth.authUrl, 'https://mte4-ohra-idm.oracleindustry.com'); assert.equal(auth.apiUrl, 'https://simphony-home.mte4.oraclemicros.com');
+  const token = Buffer.from('00000000-0000-4000-8000-0000000000ab.SyntheticAbc1234').toString('base64').replace(/=+$/, '');
+  const link = await s.run(['password', 'set', '--link', `https://mte4-ohra-idm.oracleindustry.com/oidc-ui/?root=setpwd&token=${token}`, '--dry-run']);
+  assert.equal(link.code, 0, link.stderr); assert.equal(JSON.parse(link.stdout).data.loginHostKnownFrom, 'built-in environment mte4');
+  assert.match((await s.run(['auth', 'config', '--help'])).stdout, /mte2, mte4, mte5/);
   assert.equal(s.calls.length, 0);
 });
 

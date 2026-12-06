@@ -40,7 +40,7 @@ called merely to validate code; get explicit account, location/date and operatio
   login age. Never delete saved tokens because an ID token expired; never ask for a login
   that a refresh can avoid.
 - Product `ra`; fixed per-user RaCli state. Reject foreign/untagged state. Never load sibling tokens.
-- When the user states MTE2 or MTE5, use `auth config --env mte2|mte5`. See `auth env` for known
+- When the user states MTE2, MTE4 or MTE5, use `auth config --env mte2|mte4|mte5`. See `auth env` for known
   presets. If no known environment is supplied, ask for the sign-in and post-login
   portal URLs. Never guess host mappings or send credentials to an inferred host.
   Explicit --auth-url/--api-url override preset values; resolved URLs are persisted.
