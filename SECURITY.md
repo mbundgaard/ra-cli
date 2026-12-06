@@ -50,7 +50,9 @@ older versions.
 - **Changes at Oracle.** The `ra api-accounts` commands that change an account send
   nothing without `--confirm` and never send a request twice. `delete` cannot be undone.
 - **No telemetry.** `ra` sends nothing anywhere but to the Oracle services of the saved
-  configuration: no update checks, usage data or feedback.
+  configuration: no update checks and no usage data. The one exception is
+  `ra feedback send`, which sends the user's own remark to the author's Feedback service
+  when it is run, and nothing about the company, the login or Oracle.
 - Dependency, package or release compromise should be reported through the private
   channel above.
 

@@ -13,6 +13,7 @@ import { registerApiActivity } from './api-activity.js';
 import { registerApiAccounts } from './api-accounts.js';
 import { registerApiAccountWrites } from './api-account-writes.js';
 import { registerPassword } from './password-link.js';
+import { registerFeedback } from './feedback.js';
 import { GUIDES, GUIDE_HINT, nounSummary, plannedSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -59,6 +60,8 @@ enable, delete, send-details and reset-password change something or make Oracle 
 mail: they send nothing without --confirm, and never send anything twice. It saves nothing.
 password set sets an account's password from the link Oracle mails; it needs no saved
 login and never takes the password as an argument.
+feedback send sends the user's remark to the author of ra, only when run; it is the only
+thing that sends anything to the author, and only what the user wrote.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
@@ -154,6 +157,7 @@ login and never takes the password as an argument.
   registerApiAccounts(root, store, setExit);
   registerApiAccountWrites(root, store, setExit);
   registerPassword(root, store, setExit);
+  registerFeedback(root, setExit);
   registerDocs(root);
   // Every noun's help ends by naming its guide.
   for (const guide of GUIDES) root.commands.find(command => command.name() === guide.noun)?.addHelpText('after', `\n${GUIDE_HINT(guide.noun)}\n`);

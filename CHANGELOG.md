@@ -8,7 +8,7 @@ nouns are ready in the installed version.
 
 ## 0.1.0 - not released yet
 
-The first published version: eight nouns, each verified against a live system. Each
+The first published version: nine nouns, each verified against a live system. Each
 noun's guide (`ra docs <noun>`) says what it does in full.
 
 - `auth`: log in to Oracle Reporting and Analytics with a user name and password. Ready.
@@ -90,10 +90,20 @@ noun's guide (`ra docs <noun>`) says what it does in full.
     Oracle's sentences.
   - The link, its token and the password are never printed or saved.
   - Verified live with one reset link; a set link is not yet run.
+- `feedback`: `send` sends the user's remark (a problem, a wish, a question or praise) to
+  the tool's author through the author's Feedback service, only when it is run. Ready.
+  - What is sent is the text, its category, `ra`'s name and version, the time, a
+    submission ID, the operating system family and the Node major version; nothing about
+    the company, the login or Oracle, and the saved login is not read. `--dry-run` prints
+    the exact body.
+  - The text is read from `--message` or `--message-file`, limited to the service's size,
+    and refused when it looks like it holds a token or a password.
+  - Nothing is retried; a failed send repeats the text and its submission ID for a second
+    attempt. `RA_FEEDBACK_URL` replaces the service's address.
 - `docs`: `ra docs` lists the nouns, whether each is ready, and its guide; `ra docs <noun>`
   prints the guide shipped with the installed version. `people` (portal users, their roles
   and what the roles allow) is named as the noun planned next; it has no commands yet.
-- The package holds the commands, the eight guides that `ra docs` prints, the README,
+- The package holds the commands, the nine guides that `ra docs` prints, the README,
   this changelog, the licence, and the security, contributing and conduct notes. Report
   PDFs are made with `pdfmake` and `fontkit`, pinned to exact versions; the Roboto and
   Roboto Mono font files (SIL Open Font License 1.1) ship in the package.

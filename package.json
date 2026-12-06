@@ -42,7 +42,8 @@
     "docs/CHECKS.md",
     "docs/API-ACTIVITY.md",
     "docs/API-ACCOUNTS.md",
-    "docs/PASSWORD.md"
+    "docs/PASSWORD.md",
+    "docs/FEEDBACK.md"
   ],
   "engines": {
     "node": ">=22"

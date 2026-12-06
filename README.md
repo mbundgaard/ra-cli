@@ -106,6 +106,7 @@ A command reads `ra <noun> <verb>`: the noun says what it works on, the verb wha
 | `api-activity` | ready | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
 | `api-accounts` | ready | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create, change, disable, enable and delete them, send details, reset a password, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
 | `password` | ready | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
+| `feedback` | ready | Send the author of `ra` a remark: a problem, a wish, a question or praise, only when asked and only what the user wrote | [docs/FEEDBACK.md](docs/FEEDBACK.md) |
 
 Planned next, not in this version: `people` (portal users, their roles and what the roles allow, and resetting a person's password). It has no commands yet.
 
@@ -124,7 +125,9 @@ version, and `ra <noun> --help` gives each command's options.
   stdout. A report is a PDF, not data to read figures from; for figures, use `subjects`.
 - **No surprises.** No retries, no redirects, no background process, no automatic login,
   no dates or locations assumed, no update checks, no telemetry. Help, local commands and
-  dry runs do not contact Oracle.
+  dry runs do not contact Oracle. `ra feedback send` is the only thing that sends anything
+  to the tool's author, only when it is run, and only what the user wrote (with the
+  version of `ra`, the operating system family and the Node version).
 - **Passwords and tokens.** A password is used for the login it was typed for and never
   saved or printed. The saved login (tokens) is kept in `RaCli.json` in the user's own
   application data folder (`ra auth status` prints the path), as plain JSON: treat the
@@ -136,7 +139,7 @@ version, and `ra <noun> --help` gives each command's options.
 
 | Document | Contents |
 |---|---|
-| The eight guides (table above, or `ra docs <noun>`) | What to run for each noun, what to expect, what each refusal means |
+| The nine guides (table above, or `ra docs <noun>`) | What to run for each noun, what to expect, what each refusal means |
 | [Changelog](CHANGELOG.md) | Changes per version and per noun |
 | [Security](SECURITY.md) | Where the login is kept, where credentials go, reporting a vulnerability |
 | [Contributing](CONTRIBUTING.md) | Local setup, tests, the contracts to preserve |
@@ -151,7 +154,8 @@ For direct help, email [support@muneris.dk](mailto:support@muneris.dk), or open 
 at https://github.com/mbundgaard/ra-cli/issues. Include `ra --version` and a short,
 sanitised description of the problem. **Never send a password, a token, a password link
 from Oracle's mail, a saved `RaCli.json`, or unreviewed customer data or API answers.**
-For security issues, follow [SECURITY.md](SECURITY.md) instead.
+For security issues, follow [SECURITY.md](SECURITY.md) instead. A remark that needs no
+answer can also be sent from the command line with `ra feedback send`; see its guide.
 
 ## Contributing
 
