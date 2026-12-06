@@ -60,7 +60,7 @@ export async function executeRead(store: StateStore, operation: string,
 }
 
 export const JSON_MAX_BYTES = 16 * 1024 * 1024;
-export interface JsonRead { exit: number; status?: number; value?: unknown; refusal?: Buffer }
+export interface JsonRead { exit: number; status?: number; value?: unknown; refusal?: Buffer; headers?: IncomingHttpHeaders }
 export interface BodyRead { exit: number; status?: number; body?: Buffer; headers?: IncomingHttpHeaders; refusal?: Buffer }
 // Reads an already authorized request into memory for a command that handles the
 // response itself. A 2xx body is returned as `body`. Any other status is still written
@@ -92,8 +92,8 @@ export async function readBody(request: HttpRequest, operation: string, quiet = 
 }
 // As readBody, with a successful JSON body parsed and returned as `value`.
 export async function readJson(request: HttpRequest, operation: string, quiet = false, printRefusal = true): Promise<JsonRead> {
-  const { exit, status, body, refusal } = await readBody(request, operation, quiet, printRefusal);
-  if (body === undefined) return { exit, status, refusal };
-  try { return { exit: Exit.ok, status, value: JSON.parse(body.toString('utf8')) as unknown }; }
+  const { exit, status, body, refusal, headers } = await readBody(request, operation, quiet, printRefusal);
+  if (body === undefined) return { exit, status, refusal, headers };
+  try { return { exit: Exit.ok, status, value: JSON.parse(body.toString('utf8')) as unknown, headers }; }
   catch { throw new CliError(Exit.api, `Oracle returned a non-JSON body for ${operation}; contents withheld`, 'Use the --raw option, where available, to save the response verbatim.'); }
 }

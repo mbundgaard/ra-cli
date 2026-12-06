@@ -365,7 +365,7 @@ test('a 404 to the reset is explained by the Oracle version, and nothing is sent
   const result = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm']);
   assert.equal(result.code, 11); assert.match(result.stdout, /RESOURCE_NOT_FOUND/);
   const { error } = JSON.parse(result.stderr.trim().split('\n').at(-1));
-  assert.match(error.message, /That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20\.4\.2 and answered 404 RESOURCE_NOT_FOUND on EBO 20\.4\.1, and this environment reports EBO 20\.4\.1\.0\.00007\.20260902064312\. The account's password is untouched\. It was not sent again\. Read afterwards: the account reads as before: nothing changed\./);
+  assert.match(error.message, /That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20\.4\.2\.0\.00002\.20261111172725 and answered 404 RESOURCE_NOT_FOUND on EBO 20\.4\.1\.0\.00007\.20260902064312, and this environment reports EBO 20\.4\.1\.0\.00007\.20260902064312\. The account's password is untouched\. It was not sent again\. Read afterwards: the account reads as before: nothing changed\./);
   assert.match(error.hint, /the login page's "forgot password" asks Oracle to mail a link .* \(Synthetic_Export\) and the enterprise short name \(test-enterprise\)\. ra does not send it\. Unlike this reset, it leaves the present password working until the link is used\./);
   assert.deepEqual(error.details, { status: 404, serverVersion: 'EBO 20.4.1.0.00007.20260902064312', reset: 'not in this Oracle version', changed: {} });
   assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/clearPassword/${id(1)}`]); // no forgotPassword

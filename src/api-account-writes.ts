@@ -193,7 +193,7 @@ export function noReset(refused: BodyRead, username: string, org: string): Retur
   if (code !== 'RESOURCE_NOT_FOUND') return undefined;
   const header = refused.headers?.['x-server-version'], version = typeof header === 'string' ? header : undefined;
   return {
-    text: `That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20.4.2 and answered 404 RESOURCE_NOT_FOUND on EBO 20.4.1${version ? `, and this environment reports ${version}` : ''}. The account's password is untouched.`,
+    text: `That means this Oracle environment has no reset for API accounts: the request was seen working on EBO 20.4.2.0.00002.20261111172725 and answered 404 RESOURCE_NOT_FOUND on EBO 20.4.1.0.00007.20260902064312${version ? `, and this environment reports ${version}` : ''}. The account's password is untouched.`,
     hint: `Where the reset is missing, the login page's "forgot password" asks Oracle to mail a link to reset the password, with the account name (${username}) and the enterprise short name (${org}). ra does not send it. Unlike this reset, it leaves the present password working until the link is used.`,
     details: { serverVersion: version ?? null, reset: 'not in this Oracle version' },
   };
@@ -685,8 +685,9 @@ watched or sent.`} The new password is set from the link, with ra password set o
 browser. ra never sees the link or the password.
 
 Not every Oracle version has this reset. It was watched working on an Oracle reporting
-EBO 20.4.2; one reporting EBO 20.4.1 answered it with 404 RESOURCE_NOT_FOUND and left the
-account as it was. The command then says so, with the version Oracle reports, and names
+EBO 20.4.2.0.00002.20261111172725; one reporting EBO 20.4.1.0.00007.20260902064312
+answered it with 404 RESOURCE_NOT_FOUND and left the account as it was. ra api-accounts
+types shows the version of the active company's Oracle as "serverVersion". The command then says so, with the version Oracle reports, and names
 the login page's "forgot password" as the way to a reset there; ra does not send that.
 
 Without --confirm nothing is sent: the command finds the account, reads it and prints

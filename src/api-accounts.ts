@@ -474,18 +474,23 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
   // Oracle's flag for every type. A family that refuses the question is reported as not
   // offered, with the status, the way the portal's page hides such a type.
   interface Offered { type: string; command: string; api: string; flag: string; enabled: boolean; http?: number }
-  const offered = async (session: Session, operation: string, opts: Options): Promise<{ types: Offered[]; unknown: string[] }> => {
+  // serverVersion: the x-server-version header of Oracle's answers, as Oracle sends it.
+  // What an environment offers depends on it (the reset was seen on 20.4.2, not on 20.4.1).
+  const offered = async (session: Session, operation: string, opts: Options): Promise<{ types: Offered[]; unknown: string[]; serverVersion?: string }> => {
     const types: Offered[] = [], unknown = new Set<string>();
+    let serverVersion: string | undefined;
     for (const type of TYPES) {
       const answer = await readJson(session.authorize(read(session.state, features(type), opts.timeout)), `${operation} ${type.word} features`, opts.quiet, false);
       if (answer.exit === Exit.auth) throw new CliError(Exit.auth, 'Oracle no longer accepts the saved login; nothing else was sent', 'Run ra auth login.');
+      const version = answer.headers?.['x-server-version'];
+      if (serverVersion === undefined && typeof version === 'string' && version.trim()) serverVersion = version.trim();
       const head = { type: type.type, command: typeCommand(type), api: type.api, flag: type.flag };
       if (answer.value === undefined) { types.push({ ...head, enabled: false, http: answer.status ?? 0 }); continue; }
       const read_ = readFeatures(answer.value, type);
       types.push({ ...head, enabled: read_.enabled });
       for (const flag of read_.unknown) unknown.add(flag);
     }
-    return { types, unknown: [...unknown] };
+    return { types, unknown: [...unknown], ...(serverVersion ? { serverVersion } : {}) };
   };
   const notes = (found: { types: Offered[]; unknown: string[] }): string[] => [
     ...found.types.filter(type => type.http !== undefined).map(type => `Oracle answered HTTP ${type.http} when asked whether the company has ${type.type} accounts; the type is shown as not offered.${type.http === 403 ? ' Either the company has no such accounts, or the login\'s role may not administer them (by Oracle\'s guide, the right is given per type).' : ''}`),
@@ -498,13 +503,16 @@ One line per type: Oracle's value for it, the command for its accounts, the API 
 access to, and "enabled": whether Oracle offers accounts of that type for the active
 company. "flag" is the name of Oracle's own field behind it. Three requests, one per
 type. The accounts are listed per type: ra api-accounts bi list, sts list, cc list.
+"serverVersion" is the version Oracle reports for itself (its x-server-version header),
+as Oracle sends it; absent when it sends none. What Oracle offers can depend on it:
+reset-password was seen working on EBO 20.4.2 and missing on 20.4.1.
 `)
     .action(async (opts: Options) => {
       let state: State | undefined;
       const { key } = await pinCompany(store, pinned => { state = pinned; return read(pinned, featurePlan[0]!.relative, opts.timeout); });
       if (opts.dryRun) { dry('api-accounts types', key, state!, opts, featurePlan); return; }
       const found = await offered(await openSession(store, key, opts), 'api-accounts types', opts), remarks = notes(found);
-      tableResult('api-accounts types', { company: key, count: found.types.length, types: found.types, ...(remarks.length ? { notes: remarks } : {}) });
+      tableResult('api-accounts types', { company: key, ...(found.serverVersion ? { serverVersion: found.serverVersion } : {}), count: found.types.length, types: found.types, ...(remarks.length ? { notes: remarks } : {}) });
       setExit(Exit.ok);
     });
 

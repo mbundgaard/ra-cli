@@ -39,7 +39,7 @@ async function oracle(t, overrides = {}) {
     assert.equal(req.headers.cookie, undefined); assert.equal(req.headers.authorization, 'Bearer synthetic-id'); assert.ok(req.url.startsWith(BASE));
     const route = req.url.slice(BASE.length);
     sent.push({ method: req.method, route, body: text });
-    const send = (value, status = 200, type = 'application/json') => { res.writeHead(status, type ? { 'Content-Type': type } : {}); res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)); };
+    const send = (value, status = 200, type = 'application/json', extra = {}) => { res.writeHead(status, { ...(type ? { 'Content-Type': type } : {}), ...extra }); res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)); };
     const key = `${req.method} ${route}`;
     if (overrides[key]) return overrides[key](send, text);
     if (req.method === 'GET') {
@@ -322,4 +322,14 @@ test('a company whose login may not see a type gets a plain refusal, not Oracle\
   const other = await oracle(t, { 'GET apiaccounts/getAvailableFeatures': send => send('{"status":500,"code":"SYNTHETIC"}', 500) });
   const raw = await run(other, ['sts', 'list']);
   assert.equal(raw.code, 11); assert.equal(raw.stdout, '{"status":500,"code":"SYNTHETIC"}'); assert.match(raw.stderr, /did not deliver the STS features; its answer is printed unchanged/);
+});
+
+test('types shows the version Oracle reports for itself, as Oracle sends it, and nothing when it sends none', async t => {
+  const version = 'EBO 20.4.1.0.00007.20260902064312';
+  const flag = { apiaccounts: 'simphonyEnabled', biapiaccounts: 'biApiEnabled', cncapiaccounts: 'cncapiEnabled' };
+  const s = await oracle(t, Object.fromEntries(Object.entries(flag).map(([family, on]) => [`GET ${family}/getAvailableFeatures`, send => send(flags(on), 200, 'application/json', { 'x-server-version': version })])));
+  const out = data(await run(s, ['types']));
+  assert.equal(out.serverVersion, version); assert.deepEqual(Object.keys(out).slice(0, 3), ['company', 'serverVersion', 'count']);
+  const none = await oracle(t);
+  assert.ok(!('serverVersion' in data(await run(none, ['types']))));
 });
