@@ -71,7 +71,7 @@ No version has been released yet.
   shows whose link it is (`--check` stops there), takes the new password at a hidden
   prompt typed twice, from `--password-file` or from `--password-stdin`, never as an
   argument, and sets it with one request. The link, its token and the password are never
-  printed or saved. A refused password names Oracle's rules with Oracle's sentences. In
-  progress: verified live with one reset link; a set link is not yet run.
+  printed or saved. A refused password names Oracle's rules with Oracle's sentences.
+  Verified live with one reset link; a set link is not yet run.
 - New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
   font files (SIL Open Font License 1.1) in the package.

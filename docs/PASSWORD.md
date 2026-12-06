@@ -12,7 +12,7 @@ It works for any account the link belongs to, a person's or an API account's, an
 the one `ra` command that **needs no saved login**: the link is the authority. No saved
 company is used or changed.
 
-The noun is in progress. It was verified live on 2026-12-05 with one reset link for one
+It was verified live on 2026-12-05 with one reset link for one
 API account in one environment: the check, a refused password, the set, and the link
 refused once used. A "set" link (after an account is created) has not been run through
 the command yet, nor the hidden prompt on a real terminal.

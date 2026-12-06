@@ -23,7 +23,7 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'checks', status: 'ready', description: 'Find guest checks by the portal\'s search criteria, for troubleshooting' },
   { noun: 'api-activity', status: 'ready', description: 'The log of calls to the Simphony APIs: list calls in a time window, read what one call sent and got back' },
   { noun: 'api-accounts', status: 'in-progress', description: 'The accounts integrations call the Simphony APIs with: read, create, change, disable and delete them' },
-  { noun: 'password', status: 'in-progress', description: 'Set an account\'s password from the link Oracle mails, without a browser or a saved login' },
+  { noun: 'password', status: 'ready', description: 'Set an account\'s password from the link Oracle mails, without a browser or a saved login' },
 ];
 const STATUS_MEANING: Record<NounStatus, string> = {
   ready: 'verified against a live system; use it',
