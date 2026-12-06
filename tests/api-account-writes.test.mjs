@@ -348,7 +348,7 @@ test('every write in the guide is accepted offline, and the guide says what is n
 test('bi disable posts the whole account as an update would, with isUserDisabled true, once the name is given twice', async t => {
   const s = await oracle(t);
   const preview = data(await s.run(['api-accounts', 'bi', 'disable', 'synthetic_export']));
-  assert.equal(Object.keys(preview)[0], 'effect'); assert.equal(preview.builtFrom, 'page code');
+  assert.equal(Object.keys(preview)[0], 'effect'); assert.ok(!('builtFrom' in preview)); // run for real since
   assert.deepEqual(preview.request.body, { ...updateBody(byLevel(), { email: 'export@example.invalid', access: { mode: 'level', level: '7001' }, scopes: ['7002', '7009', '7010'] }), isUserDisabled: true });
   const refused = await s.run(['api-accounts', 'bi', 'disable', 'synthetic_export', '--confirm', '--confirm-name', 'synthetic_export']);
   assert.equal(refused.code, 6); assert.deepEqual(s.posts(), []);

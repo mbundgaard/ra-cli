@@ -136,7 +136,7 @@ test('sts create checks the name, the scope and the IDs, posts the page\'s body 
   const preview = await run(s, args);
   assert.equal(preview.code, 0, preview.stderr);
   const shown = data(preview);
-  assert.equal(shown.sent, false); assert.equal(shown.builtFrom, 'page code'); assert.match(shown.note, /Built from Oracle's page code; not yet sent to Oracle by ra\./);
+  assert.equal(shown.sent, false); assert.ok(!('builtFrom' in shown)); assert.match(shown.note, /^Nothing was sent\. This is what --confirm would send, once\. Oracle would then mail/); // run for real since
   assert.deepEqual(shown.create, { username: 'Synthetic_New', email: 'new@example.invalid', locationScope: 'selected', count: 2, locations: [{ id: '70002', locationName: 'Synthetic Station', locRef: '102' }, { id: '70001', locationName: 'Synthetic Harbour', locRef: '101' }], clientScope: 'LOCAL', redirectURLs: ['https://example.invalid/cb'] });
   assert.deepEqual(shown.request.body, { isUserDisabled: false, userId: '', username: 'Synthetic_New', clientId: '', email: 'new@example.invalid', type: 'STS', clientScopes: [], isOrgAccessAllowed: false, creationStatus: true, isApiAccountDeleted: false, clientScope: 'LOCAL', locationIdList: ['70002', '70001'], orgLevelId: null, redirectURLs: ['https://example.invalid/cb'] });
   assert.deepEqual(s.posts(), []);
@@ -223,7 +223,7 @@ test('send-details and reset-password post to the account\'s own family, once, w
   const s = await oracle(t);
   for (const [word, family, account, userId, detail] of [['sts', 'apiaccounts', 'Synthetic_Till', id(1), `apiaccounts/${id(1)}?type=STS`], ['cc', 'cncapiaccounts', 'Synthetic_Menus', id(21), `cncapiaccounts/${id(21)}`]]) {
     const details = data(await run(s, [word, 'send-details', account]));
-    assert.deepEqual(details.request, { method: 'POST', url: `${s.url}${BASE}${family}/sendApiDetails/${userId}`, body: null }); assert.equal(details.builtFrom, 'page code'); assert.match(details.mail.holds, /Not seen for/);
+    assert.deepEqual(details.request, { method: 'POST', url: `${s.url}${BASE}${family}/sendApiDetails/${userId}`, body: null }); assert.equal(details.builtFrom, word === 'cc' ? 'page code' : undefined); assert.match(details.mail.holds, /Not seen for/);
     const reset = data(await run(s, [word, 'reset-password', account]));
     assert.deepEqual(reset.request, { method: 'POST', url: `${s.url}${BASE}${family}/clearPassword/${userId}`, body: null }); assert.equal(Object.keys(reset)[0], 'effect');
     assert.equal('builtFrom' in reset, word === 'cc');
@@ -316,7 +316,7 @@ test('a company whose login may not see a type gets a plain refusal, not Oracle\
   const s = await oracle(t, { 'GET cncapiaccounts/getAvailableFeatures': send => send('{"status":403,"code":"FORBIDDEN"}', 403) });
   const result = await run(s, ['cc', 'list']);
   assert.equal(result.code, 6); assert.equal(result.stdout, '');
-  assert.match(err(result), /Oracle does not let this login see CNC accounts \(Configuration and Content API\) for this company: it answered HTTP 403 when asked whether the company has them\. Nothing else was read/);
+  assert.match(err(result), /Oracle refused this login CNC accounts \(Configuration and Content API\) for this company: it answered HTTP 403 when asked whether the company has them\. Either the company has no such accounts, or the login's role may not administer them\. Nothing else was read/);
   assert.deepEqual(s.sent.map(entry => entry.route), ['cncapiaccounts/getAvailableFeatures']);
   // Another refusal is still printed unchanged.
   const other = await oracle(t, { 'GET apiaccounts/getAvailableFeatures': send => send('{"status":500,"code":"SYNTHETIC"}', 500) });

@@ -463,8 +463,9 @@ ra api-accounts bi show before sending anything again. Nothing is ever sent twic
     return { account: shown(account), access: stsAccess(account, places) };
   };
   const FROM_CODE = 'Built from Oracle\'s page code; not yet sent to Oracle by ra.';
+  const RAN = 'Built from Oracle\'s page code, and run for real once (on an Oracle reporting EBO 20.4.1).';
 
-  writeOptions(sts.command('create').description('[changes-oracle][network] Create an STS account; Oracle mails a link to set its password to the address given. Built from Oracle\'s page code, not yet run for real'))
+  writeOptions(sts.command('create').description('[changes-oracle][network] Create an STS account; Oracle mails a link to set its password to the address given'))
     .option('--name <name>', 'Required. The account name: 1 to 40 characters')
     .option('--email <address>', 'Required. The email address Oracle mails the link to set the password to')
     .option('--all-locations', 'The account may reach every location')
@@ -482,9 +483,8 @@ scope is BOTH unless --client-scope says otherwise. Redirect addresses are optio
 the default, apiaccount://callback, is always there and cannot be changed. A redirect
 address starts with https://, has 5 to 256 characters, and at most three can be given.
 
-${FROM_CODE} The request is the one Oracle's page builds for a Transaction Services
-account; the same page's request for a Business Intelligence account was watched and
-matched it field for field. The first real run will show whether Oracle takes it.
+${RAN} The request is the one Oracle's page builds for a Transaction Services
+account, and Oracle took it as built.
 
 Creating an account makes Oracle mail a link to set the account's password to the
 address given, by itself (seen for a BI account). ra never sees the link or the
@@ -519,9 +519,9 @@ itself, and sending it again by hand could make a second account.
       const wanted: StsWanted = { email, access: stsWantedAccess(!!opts.allLocations, locations, lists.places)!, clientScope: clientScopeValue(opts.clientScope ?? 'BOTH', lists.scopes), redirectURLs: redirects };
       const body = stsCreateBody(username, wanted), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, STS.family, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      const head = { company: key, type: STS.type, builtFrom: 'page code', create: { username, email, ...describeStsAccess(wanted.access, lists.places), clientScope: wanted.clientScope, redirectURLs: wanted.redirectURLs } };
+      const head = { company: key, type: STS.type, create: { username, email, ...describeStsAccess(wanted.access, lists.places), clientScope: wanted.clientScope, redirectURLs: wanted.redirectURLs } };
       const mail = { to: email, holds: MAIL_PASSWORD };
-      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = 'Look for the name before anything else: ra api-accounts sts list. Sending the request again could make a second account.';
       const answer = await send(session.authorize(write(session.state, STS.family, text, opts.timeout)), operation, 'create the account', opts, lookFor, listCheck(session, STS, operation, opts, account => account.username.toLowerCase() === username.toLowerCase(), `an account named ${username} is now listed: Oracle made it. Do not create it again.`, `no account named ${username} is listed: Oracle did not make it.`));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
@@ -536,7 +536,7 @@ itself, and sending it again by hand could make a second account.
       setExit(Exit.ok);
     });
 
-  writeOptions(sts.command('update <account>').description('[changes-oracle][network] Change an STS account: its email address, locations, client scope, redirect addresses. Built from Oracle\'s page code, not yet run for real'))
+  writeOptions(sts.command('update <account>').description('[changes-oracle][network] Change an STS account: its email address, locations, client scope, redirect addresses'))
     .option('--email <address>', 'The account\'s new email address')
     .option('--all-locations', 'Let the account reach every location')
     .option('--locations <ids>', 'Limit the account to these locations: ids from ra api-accounts sts options, separated by commas')
@@ -554,8 +554,10 @@ Give at least one of the options; what is not given stays as it is. --all-locati
 --locations exclude each other. --locations and --redirect-url replace what the account
 has; they do not add to it. --clear-redirect-urls removes them all.
 
-${FROM_CODE} The body is what Oracle's page posts: the whole account as Oracle answered
-it, with the changes. The same for a Business Intelligence account was watched.
+${RAN} The body is what Oracle's page posts: the whole account as Oracle answered it,
+with the changes. A location that is not set up for Transaction Services is refused
+(HTTP 500, locConfiguration.not.found), and the rest of the same update can be saved
+all the same: the command then reads the account and says what changed.
 
 Without --confirm nothing is sent: the command finds the account, reads it and Oracle's
 lists, checks every value against them, and prints "changes" and the whole "request".
@@ -594,11 +596,11 @@ ever sent twice.
       if (!sameStsAccess(now.access, wanted.access)) changes.access = { from: describeStsAccess(now.access, lists.places), to: describeStsAccess(wanted.access, lists.places) };
       if (wanted.clientScope !== now.clientScope) changes.clientScope = { from: now.clientScope ?? raw.clientScope ?? null, to: wanted.clientScope };
       if (wanted.redirectURLs.length !== now.redirectURLs.length || !wanted.redirectURLs.every(url => now.redirectURLs.includes(url))) changes.redirectURLs = { from: now.redirectURLs, to: wanted.redirectURLs };
-      const head = { company: key, type: STS.type, builtFrom: 'page code', account: { userId: detail.userId, username: detail.username, status: detail.status } };
+      const head = { company: key, type: STS.type, account: { userId: detail.userId, username: detail.username, status: detail.status } };
       if (!Object.keys(changes).length) { tableResult(operation, { ...head, sent: false, changes, note: 'The account already is as asked. Nothing was sent.' }); setExit(Exit.ok); return; }
       const relative = `${STS.family}/${detail.userId}`, body = stsUpdateBody(raw, wanted), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
+      if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: NOT_SENT }); setExit(Exit.ok); return; }
       const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts sts show ${detail.userId}`, accountCheck(session, raw, STS, operation, opts));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts, STS);
@@ -610,9 +612,9 @@ ever sent twice.
 
   // send-details, under every type: the same request in each family, by the page code.
   for (const type of [BI, STS, TYPES.find(each => each.type === 'CNC')!]) {
-    const command = typeCommand(type), operation = `api-accounts ${type.word} send-details`, seen = type === BI;
+    const command = typeCommand(type), operation = `api-accounts ${type.word} send-details`, seen = type === BI, fromCode = type.type === 'CNC';
     const holds = seen ? MAIL_DETAILS : `Not seen for ${type.type} accounts. For a BI account the mail held: ${MAIL_DETAILS}`;
-    writeOptions(subs.get(type)!.command('send-details <account>').description(`[changes-oracle][network] Have Oracle mail ${an(type)} account's connection details to the account's email address${seen ? '' : '. Built from Oracle\'s page code, not yet run for real'}`))
+    writeOptions(subs.get(type)!.command('send-details <account>').description(`[changes-oracle][network] Have Oracle mail ${an(type)} account's connection details to the account's email address${fromCode ? '. Built from Oracle\'s page code, not yet run for real' : ''}`))
       .addHelpText('after', `
 Examples:
   ${command} send-details Synthetic_Export
@@ -621,12 +623,13 @@ Examples:
 Oracle mails the account's connection details to the account's own email address.
 ${seen ? `The mail was seen to hold the account name, the enterprise short name, the
 authentication server, the application server and the client ID, with a link to
-Oracle's documentation.` : `${FROM_CODE} It is the request Oracle's page sends for every
+Oracle's documentation.` : `${fromCode ? FROM_CODE : 'Run for real once for an STS account (on an Oracle reporting EBO 20.4.1): Oracle took it.'} It is the request Oracle's page sends for every
 type; it was seen for a BI account, whose mail held the account name, the enterprise
 short name, the authentication server, the application server and the client ID, with
 a link to Oracle's documentation. What it mails for ${an(type)} account is not known.`}
 It holds no password and no link to set one: this does not reset a password
-(${command} reset-password does). The address cannot be chosen here${type.type === 'CNC' ? ', and ra cannot\nchange it for this type yet' : `; ${command} update\nchanges it`}.
+(${command} reset-password does). The address cannot be chosen here; ${command} update --email
+changes it.
 
 Without --confirm nothing is sent: the command finds the account, reads it and prints
 the request it would send and the address the mail would go to. With --confirm the
@@ -645,9 +648,9 @@ account does not tell. The request is never sent again by itself.
         changeable(detail, 'its details cannot be sent');
         if (typeof detail.email !== 'string' || !detail.email) throw new CliError(Exit.api, 'Oracle gave no email address for the account; nothing was sent');
         const relative = `${type.family}/sendApiDetails/${detail.userId}`;
-        const head = { company: key, type: type.type, ...(seen ? {} : { builtFrom: 'page code' }), account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
+        const head = { company: key, type: type.type, ...(fromCode ? { builtFrom: 'page code' } : {}), account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
         const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds };
-        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: seen ? NOT_SENT : `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
+        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: fromCode ? `${NOT_SENT} ${FROM_CODE}` : NOT_SENT }); setExit(Exit.ok); return; }
         const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'send the account\'s details', opts, 'Whether the mail went out cannot be read from the account. Ask the owner of the address before sending again.', accountCheck(session, opened.raw, type, operation, opts));
         const back = await readBack(session, detail.userId, operation, opts, type);
         if (failed(back)) { tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, readBack: back.failed, note: 'Oracle accepted the request. The account could not be read afterwards; the request was not sent again.' }); setExit(Exit.api); return; }
@@ -680,6 +683,11 @@ BI and STS accounts.` : `It was watched for
 BI and STS accounts; for ${type.type} accounts the same request is assumed, and has not been
 watched or sent.`} The new password is set from the link, with ra password set or in a
 browser. ra never sees the link or the password.
+
+Not every Oracle version has this reset. It was watched working on an Oracle reporting
+EBO 20.4.2; one reporting EBO 20.4.1 answered it with 404 RESOURCE_NOT_FOUND and left the
+account as it was. The command then says so, with the version Oracle reports, and names
+the login page's "forgot password" as the way to a reset there; ra does not send that.
 
 Without --confirm nothing is sent: the command finds the account, reads it and prints
 what the reset does, the address the mail would go to and the request. With --confirm
@@ -884,6 +892,7 @@ second account.
   } as const;
   type StatusVerb = keyof typeof STATUS;
   const STATUS_FROM_CODE = 'Built from Oracle\'s page code; not yet run for real.';
+  const STATUS_RAN = 'Built from Oracle\'s page code, and run for real once (on an Oracle reporting EBO 20.4.1): Oracle changed only the status, and a deleted account was gone from the list.';
   // Help paragraphs built from parts, wrapped to the width of the rest of the help.
   const wrap = (text: string, width = 86): string => text.split(/\n\n/).map(paragraph => paragraph.replace(/\s+/g, ' ').trim().split(' ').reduce<string[]>((lines, word) => {
     const last = lines.at(-1);
@@ -909,7 +918,7 @@ second account.
   const LISTS_OF = (type: AccountType): Planned[] => type === BI ? NAMES : type === STS ? STS_LISTS : CNC_LISTS;
   for (const verb of ['disable', 'enable', 'delete'] as const satisfies readonly StatusVerb[]) for (const type of [BI, STS, CNC]) {
     const command = typeCommand(type), operation = `api-accounts ${type.word} ${verb}`, info = STATUS[verb];
-    writeOptions(subs.get(type)!.command(`${verb} <account>`).description(`[changes-oracle][network] ${info.what} ${an(type)} account${verb === 'delete' ? ' for good' : ''}; needs --confirm-name. Built from Oracle's page code, not yet run for real`))
+    writeOptions(subs.get(type)!.command(`${verb} <account>`).description(`[changes-oracle][network] ${info.what} ${an(type)} account${verb === 'delete' ? ' for good' : ''}; needs --confirm-name${type.type === 'CNC' ? '. Built from Oracle\'s page code, not yet run for real' : ''}`))
       .option('--confirm-name <name>', 'With --confirm, required: the account name exactly as Oracle gives it, upper and lower case included')
       .addHelpText('after', `
 Examples:
@@ -918,7 +927,7 @@ Examples:
 
 ${wrap(`${info.effect(type).join(' ')}
 
-${STATUS_FROM_CODE} Oracle's page saves this like any other change: the whole account, as Oracle answered it, posted back to the account's address with ${verb === 'delete' ? 'isApiAccountDeleted true' : `isUserDisabled ${verb === 'disable'}`}.
+${type.type === 'CNC' ? STATUS_FROM_CODE : STATUS_RAN} Oracle's page saves this like any other change: the whole account, as Oracle answered it, posted back to the account's address with ${verb === 'delete' ? 'isApiAccountDeleted true' : `isUserDisabled ${verb === 'disable'}`}.
 
 The account is named twice. <account> finds it, as for ${command} show; with --confirm, --confirm-name must also be given and must be the account name exactly as Oracle gives it (the preview prints it). If the two do not name the same account, nothing is sent.
 
@@ -934,7 +943,7 @@ Without --confirm nothing is sent: the command finds the account, reads it with 
         if (opts.confirmName !== undefined && opts.confirmName !== detail.username) throw new CliError(Exit.usage, `--confirm-name ${JSON.stringify(opts.confirmName)} is not the account's name as Oracle gives it, ${JSON.stringify(detail.username)}; nothing was sent`, 'Give the name exactly, upper and lower case included.');
         if (detail.creationStatus !== true) throw new CliError(Exit.usage, `Oracle did not finish creating this account (status failed); it cannot be ${verb === 'delete' ? 'deleted' : `${verb}d`} here, and nothing was sent`, 'The portal offers only "Try again" for such an account. That is not built.');
         const effect = info.effect(type);
-        const head = { effect, company: key, type: type.type, builtFrom: 'page code', account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
+        const head = { effect, company: key, type: type.type, ...(type.type === 'CNC' ? { builtFrom: 'page code' } : {}), account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
         if (verb === 'delete' && detail.isUserDisabled !== true) throw new CliError(Exit.usage, `The account is ${detail.status}; only a disabled account can be deleted, as in the portal. Nothing was sent`, `Disable it first: ${command} disable ${detail.username}`);
         if (verb !== 'delete' && detail.isUserDisabled === (verb === 'disable')) { tableResult(operation, { ...head, sent: false, note: `The account already is ${info.to}. Nothing was sent.` }); setExit(Exit.ok); return; }
         const whole = await asIs(type, raw, session, operation, opts);
@@ -942,7 +951,7 @@ Without --confirm nothing is sent: the command finds the account, reads it with 
         const body = verb === 'delete' ? { ...whole, isUserDisabled: true, isApiAccountDeleted: true } : { ...whole, isUserDisabled: verb === 'disable' };
         const relative = `${type.family}/${detail.userId}`, text = JSON.stringify(body);
         const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
-        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, confirmName: detail.username, note: `${NOT_SENT} ${STATUS_FROM_CODE} To send it: add --confirm --confirm-name ${detail.username}` }); setExit(Exit.ok); return; }
+        if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, confirmName: detail.username, note: `${NOT_SENT} ${type.type === 'CNC' ? `${STATUS_FROM_CODE} ` : ''}To send it: add --confirm --confirm-name ${detail.username}` }); setExit(Exit.ok); return; }
         const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, `${verb} the account`, opts, `Read the account before sending anything again: ${command} show ${detail.userId}`, verb === 'delete' ? listCheck(session, type, operation, opts, account => account.userId === detail.userId, 'the account is still listed.', 'the account is no longer listed: Oracle deleted it.') : accountCheck(session, raw, type, operation, opts));
         const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body) };
         if (verb === 'delete') {

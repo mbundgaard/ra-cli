@@ -57,9 +57,12 @@ No version has been released yet.
   until a new password is set from the mailed link; `disable`, `enable` and `delete`
   need the account's name a second time. These send nothing without `--confirm`, check
   every value against Oracle's lists, never send a request twice, and read the account
-  back. What was watched in Oracle's page and what is built from its page code only is
-  marked in each command's help and in the guide; none has been sent by `ra` yet. A
-  type or verb that does not exist is answered with the ones that do. The commands wait
+  back. The writes for Business Intelligence and Transaction Services accounts were run for
+  real once; what rests on a watched page or on page code only is marked in each
+  command's help and in the guide. After a write Oracle refuses, the account is read
+  again and the command says what changed all the same. `reset-password` says so when
+  the Oracle version has no reset (seen on EBO 20.4.1). A type or verb that does not
+  exist is answered with the ones that do. The commands wait
   up to 120 seconds for an answer. In progress.
 - `password`: `set` sets an account's password from the link Oracle mails ("set" after
   an account is created, "reset" after a reset was asked for), without a browser and

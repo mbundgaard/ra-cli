@@ -159,7 +159,7 @@ test('types asks each family, and a family that refuses is shown as not offered'
   assert.deepEqual(data(result), { company: COMPANY, count: 3, types: [
     { type: 'STS', command: 'ra api-accounts sts', api: 'Simphony Transaction Services', flag: 'simphonyEnabled', enabled: true }, { type: 'BI', command: 'ra api-accounts bi', api: 'Business Intelligence API', flag: 'biApiEnabled', enabled: false },
     { type: 'CNC', command: 'ra api-accounts cc', api: 'Configuration and Content API', flag: 'cncapiEnabled', enabled: false, http: 403 }],
-  notes: ['Oracle answered HTTP 403 when asked whether the company has CNC accounts; the type is shown as not offered. The login may lack the right to see it.', 'Oracle reports ctapiEnabled as true. This version knows no account type for it.'] });
+  notes: ['Oracle answered HTTP 403 when asked whether the company has CNC accounts; the type is shown as not offered. Either the company has no such accounts, or the login\'s role may not administer them (by Oracle\'s guide, the right is given per type).', 'Oracle reports ctapiEnabled as true. This version knows no account type for it.'] });
   assert.doesNotMatch(result.stdout, /FORBIDDEN/); // the refused answer is not mixed into the output
   assert.ok(result.stdout.split('\n').includes('      { "type": "STS", "command": "ra api-accounts sts", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },'));
   assert.match(result.stderr, /\[ra api-accounts types sts features\] HTTP 200\n\[ra api-accounts types bi features\] HTTP 200\n\[ra api-accounts types cc features\] HTTP 403\n$/);

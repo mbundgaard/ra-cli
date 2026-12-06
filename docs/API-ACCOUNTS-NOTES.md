@@ -8,7 +8,8 @@ differ from this file, this file is right.
 Stage 1 of the noun is everything that only reads. Stage 2 built the writes that were
 watched in a browser, for BI accounts. Stage 3 built every verb for every type, from
 what was watched where it was, and from Oracle's page code where it was not; "Stage 3"
-says which is which and what the first real run of each must show. "What the writes will
+says which is which and what the first real run of each must show. Stage 4 ran the
+writes for real, for BI and STS, and says what Oracle did. "What the writes will
 need", at the end, keeps apart what has been seen, what is only read from Oracle's page
 code, and what is unknown.
 
@@ -919,6 +920,8 @@ verb take words it should refuse.
 
 ### Live requests in stage 3
 
+(The live runs of stage 4 are in their own section.)
+
 Before the owner's rule below: `ra api-accounts types` once (three GET, answered 200;
 the first run of `types` as a command), and once `ra api-accounts bi list extra` by
 mistake, while checking that a stray word is refused (it was not, at that moment; the
@@ -936,6 +939,8 @@ Both on the first company, with a token renewal. Nothing since. No POST.
   watched; the text of the page's delete warning.
 
 ### First real runs
+
+Run on 2026-12-06: see "Stage 4". What follows is the plan as it was made.
 
 **Live testing of accounts is done only on the owner's own enterprise**, reads as well
 as writes. **No new account may ever be created on the first company**, by anyone, for
@@ -961,6 +966,150 @@ output kept:
    be undone.
 
 Nothing under `cc`.
+
+## Stage 4: the first real writes
+
+On the owner's own enterprise, 2026-12-06, on the coordinator's instruction, in the order
+proposed under "First real runs" in stage 3. Rules: the active company checked before
+every command; writes only on two accounts made for the run, `RACLI_TEST_BI` and
+`RACLI_TEST_STS`, whose address was that of the owner's own BI test account (taken at run
+time, written nowhere); every other account read-only; one write at a time, never
+retried; at the end both test accounts disabled and deleted and every other account as
+before. The enterprise has BI and Transaction Services accounts; the question whether it
+has Configuration and Content accounts is answered 403. Its Oracle reports itself as
+`EBO 20.4.1.0.00007.20260902064312` (`x-server-version`).
+
+Every command ran through a scratch preload that let through the token renewal, GETs to
+the three account families, and at most one POST per process, only to the exact address
+named for that command; it counted reads and writes against the budget. The log of every
+write, kept outside the repository, has the command, Oracle's status, what the read-back
+showed and what differed.
+
+22 writes and 160 reads (the last read for the question under "Oracle's own guide"). In short:
+
+| Step | Writes | Oracle | Read back |
+| --- | --- | --- | --- |
+| create | `bi create` by level with one totals permission; `sts create --all-locations` | 200, the account | as asked: a client ID at once; BI `islocationLevel` true and the three permissions; STS every location, scope `BOTH` |
+| send-details | both | 200, empty | unchanged |
+| update | `--email` to an `@example.invalid` address and back (no mail to anyone else); BI level → location → level with `--permissions`; STS every location → one location with `--client-scope LOCAL` → every location with `BOTH` and a redirect address → `--clear-redirect-urls` | 200, the account, except one (below) | as asked every time |
+| reset-password | both | **404** `RESOURCE_NOT_FOUND` | nothing changed |
+| disable, enable, disable | both | 200 | only `isUserDisabled` and the status changed |
+| delete | both | 200, the account | gone from the list; the answer named the account |
+
+**The page code held.** Every body built from it (STS create and update, the status
+verbs, delete) was taken as built; no field read back differently from what was asked.
+The bodies watched for BI were taken as well, and `--permissions`, never watched, did
+what the page code said: one totals permission and both definitions permissions, each
+once.
+
+What was learned:
+
+- **A refused update can be saved in part.** `sts update --locations <a location>
+  --client-scope LOCAL --email <address>` was answered HTTP 500
+  `{"code":"RESOURCE_CREATE_FAILED","message":"locConfiguration.not.found"}`. A read
+  afterwards found locations and scope as before, **but the new address saved**. Since
+  then every write that Oracle refuses or does not answer reads the account again (a
+  create or a delete: the list) and ends with what changed, before and after, under
+  `error.details` (`send` with `accountCheck` or `listCheck`).
+- **`locConfiguration.not.found`** is one of the answers the page code knows for a
+  create. Here it came to an update, for a location that is not set up for Transaction
+  Services: the same update for the company's other location was taken. The BI family
+  took the first location without complaint.
+- **The reset is not in this Oracle version.** `clearPassword` was answered 404
+  `RESOURCE_NOT_FOUND`, "Cannot connect to the URL you specified. Check the URL and try
+  again." for both accounts, and nothing changed. The coordinator found the cause in the
+  `x-server-version` header: the reset was watched working on an environment reporting
+  `EBO 20.4.2.0…` (built in November), and this one reports
+  `EBO 20.4.1.0.00007.20260902064312` (built in September). The copy of the page code
+  RaCli has is older than the button, which fits. `reset-password` now says this when it
+  meets that answer, gives the version, says the password is untouched, and names the
+  login page's "forgot password" (with the account name and the enterprise short name)
+  as the way to a reset there. It does not send it: the owner decided against that
+  request in this noun, and it is a different thing (it leaves the old password working
+  until the link is used).
+- **Oracle changes the order of permission IDs.** After a disable the BI account held
+  the same four IDs in another order. `differs()` now ignores the order of
+  `clientScopes`, `locationIdList` and `locationRefList` when it says what changed.
+- `send-details` was taken for accounts whose password had never been set.
+- A new account reads `isOrgAccessAllowed: false` on BI whatever its mode, as stage 2
+  found; on STS it reads `true` for every location and `false` with `locationIdList` (as
+  numbers) for selected ones.
+- Oracle's answers to create, update and delete are the account (BI 19 to 23 fields, STS
+  18), including `isApiAccountDeleted`, `isClientDisabled` and `authZRole`.
+- A 403 to the feature question for a type (CNC here) printed Oracle's raw answer; it is
+  now a plain refusal, exit code 6, "Oracle does not let this login see CNC accounts".
+
+**End state:** both test accounts deleted. The final `bi list` and `sts list` held the 2
+and 3 accounts that were there before, every field identical to the lists read before
+the first write.
+
+**Not run for real:** anything under `cc` (no such accounts there); `reset-password`
+(not in this version); `create` by locations; a create for a location without
+Transaction Services. What disable does to a signed-in integration was not tested: no
+integration used the test accounts.
+
+**Version dependence.** Reads ran on both environments with the same shapes; writes on
+20.4.1 only. Every request built from the page code copy existed on 20.4.1. A request
+first seen on a newer version (the reset) can be missing on an older one; one present
+in the copy could in principle be gone in a newer one, though none was seen. Where a
+request was watched, the version it was watched on is worth keeping with it.
+
+## Oracle's own guide
+
+Oracle's Reporting and Analytics User Guide, release 20.1, chapter "API Accounts"
+(`c_API_accounts`, `t_api_permission`, `c_BI_API_permissions`,
+`c_STSG2_API_permissions`, `t_api_cc_add`, `t_api_user_acct_edit`), was read by another
+worker on 2026-12-06. What it says is Oracle's description of the portal, **not what
+RaCli has seen**; where it is used in the guide, the guide says so.
+
+- **The right to administer API accounts is given per type** (Roles, Privileges, API
+  Accounts, then the types). So a 403 to a family's feature question can mean the
+  login's role may not administer that type, not only that the company has none. The
+  commands now say both: `types` in its note for a family answered 403, and every
+  other command in its refusal ("Oracle refused this login CNC accounts ...: either the
+  company has no such accounts, or the login's role may not administer them"). On the
+  owner's enterprise, which has no such accounts as far as anyone knows, it is 403.
+- **Labels.** `7009` is "Point-of-sale definitions" ("All point of sale definitions"),
+  `7010` "Personal Identifiable Information" ("Definitions with personal identifiable
+  information"). The guide's permission table has a column with what each permission
+  covers, from Oracle's guide. The type selector calls CNC "Content and Configuration
+  API"; the chapter's own headings say "Configuration and Content API". `ra` keeps the
+  latter.
+- **Totals permissions and personal information.** The guide says any totals permission
+  "also grants the API account access to all the point of sale definitions"; it does
+  not name personal identifiable information. The page adds both definitions
+  permissions (`7009` and `7010`) and so does RaCli. The guide now says that a totals
+  permission brings `7010` with it, and that an account that must not have it can have
+  no totals permission.
+- **Client scope**: BOTH is location-based and cloud-based APIs, LOCAL location-based,
+  CLOUD cloud-based. Not tested.
+- **BI level or locations**: a level covers every location under it and follows the
+  hierarchy as it changes; selected locations do not grow when locations are added.
+- **STS "Selected" has a Hierarchy tab, to grant an entire level.** Checked against the
+  page code and one read on the owner's enterprise: `apiaccounts/getAllLocationsAndHierarchies?type=locationHierarchy`
+  answers 200 with levels (`type: 1`) and locations (`type: 0`), in the BI shape; the
+  page hands both addresses to its chooser (`oj-rna-hierachy-selection-cca`). But
+  `locationApplyButton()` keeps only the selected items whose `type` is 0: picking a
+  level selects the locations under it, and only those are sent. An STS account holds
+  locations, never a level, so it does not follow the hierarchy. No contradiction with
+  RaCli's all-or-selected; RaCli has no way to pick by level for STS (the locations
+  under a level can be given with `--locations`).
+- **And when every item is selected,** the chooser sets `isAll` (its
+  `applyFilterEvent`: the count selected equals the count offered), and `submit()` then
+  sends "every location" (`isOrgAccessAllowed: true`, no list) for a type that is not
+  BI. RaCli sends the locations given, also when they are all of them. Not changed;
+  the difference is that such an account would not follow new locations.
+- **Redirect addresses for BI and CNC.** The guide shows "Add Redirect URL" for all three
+  types. In the page code copy, the redirect template (`redirectURL`) has no condition
+  on the type: it is the "Redirect URLs" tab of an existing account (the handoff of the
+  first browser session saw that tab on a BI account) and is saved by the same
+  `submit()`, `redirectURLs` from that list. Only an older CNC-only block in the add
+  form is switched off (`typeSelected() === 'CNC' && false`). So the page code lets a
+  BI and a CNC account have redirect addresses as an STS account does; it is not a
+  version difference as far as the copy shows. RaCli builds `--redirect-url` for `sts`
+  only (run for real); for `bi` and `cc` it would be the same field and rules.
+- **Not in the guide at all:** deleting an account, and resetting an API account's
+  password. Nothing there settles the reset on a version without the button.
 
 ## What the writes will need
 

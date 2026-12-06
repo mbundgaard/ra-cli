@@ -300,8 +300,10 @@ permissions.
 ${CHANGES('bi')}
 
 ${RULES}
-Watched: create, update of the address, level and locations, send-details and
-reset-password. Changing an account's name or redirect URLs is not possible yet.
+Run for real once (on an Oracle reporting EBO 20.4.1): create, update, send-details,
+disable, enable and delete. reset-password was watched on EBO 20.4.2; on 20.4.1 Oracle
+answers it with 404, and the command says so.
+Changing an account's name or redirect URLs is not possible yet.
 ${RESET}
 `,
   sts: `
@@ -320,7 +322,10 @@ ${CHANGES('sts')}
 options lists every location with its name and its location reference: that is where
 a reference from ra api-activity is translated into a name.
 ${RULES}
-Watched: reset-password. Changing an account's name is not possible yet.
+Run for real once (on an Oracle reporting EBO 20.4.1): create, update, send-details,
+disable, enable and delete. reset-password was watched on EBO 20.4.2; on 20.4.1 Oracle
+answers it with 404, and the command says so.
+Changing an account's name is not possible yet.
 ${RESET}
 `,
   cc: `
@@ -429,7 +434,7 @@ export function accountReader(store: StateStore, setExit: (code: number) => void
       throw error;
     }
     if (offered.value === undefined) {
-      if (offered.status === 403) throw new CliError(Exit.usage, `Oracle does not let this login see ${type.type} accounts (${type.api}) for this company: it answered HTTP 403 when asked whether the company has them. Nothing else was read`, 'ra api-accounts types says which types the company offers. If it should have this one, the login may lack the right to see it.');
+      if (offered.status === 403) throw new CliError(Exit.usage, `Oracle refused this login ${type.type} accounts (${type.api}) for this company: it answered HTTP 403 when asked whether the company has them. Either the company has no such accounts, or the login's role may not administer them. Nothing else was read`, 'ra api-accounts types shows which types Oracle answers for. By Oracle\'s guide, the right to administer API accounts is given per type: Roles, Privileges, API Accounts.');
       if (offered.refusal) process.stdout.write(offered.refusal);
       process.stderr.write(`[ra ${operation} features] Oracle did not deliver the ${type.type} features; its answer is printed unchanged. Nothing else was sent.\n`);
       setExit(offered.exit); return undefined;
@@ -483,7 +488,7 @@ export function registerApiAccounts(root_: Command, store: StateStore, setExit: 
     return { types, unknown: [...unknown] };
   };
   const notes = (found: { types: Offered[]; unknown: string[] }): string[] => [
-    ...found.types.filter(type => type.http !== undefined).map(type => `Oracle answered HTTP ${type.http} when asked whether the company has ${type.type} accounts; the type is shown as not offered. The login may lack the right to see it.`),
+    ...found.types.filter(type => type.http !== undefined).map(type => `Oracle answered HTTP ${type.http} when asked whether the company has ${type.type} accounts; the type is shown as not offered.${type.http === 403 ? ' Either the company has no such accounts, or the login\'s role may not administer them (by Oracle\'s guide, the right is given per type).' : ''}`),
     ...(found.unknown.length ? [`Oracle reports ${found.unknown.join(', ')} as true. This version knows no account type for it.`] : [])];
   const featurePlan: Planned[] = TYPES.map(type => ({ relative: features(type), note: `whether Oracle offers ${type.type} accounts for the company` }));
 

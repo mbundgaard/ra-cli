@@ -34,10 +34,13 @@ connection details or reset its password: see "Changing accounts". This guide is
 written for an agent using the `ra` command. How it works inside is in
 API-ACCOUNTS-NOTES.md in the source repository.
 
-The noun is in progress and its commands may still change. **No command that changes
-something has been sent to Oracle by `ra` yet.** Each rests on one of two things, and
-the table says which:
+The noun is in progress and its commands may still change. Each command rests on one of
+three things, and the table says which:
 
+- **Run for real**: `ra` itself sent the request to Oracle and read the answer. The
+  writes were run once, on the owner's own enterprise, on accounts made for the test,
+  on an Oracle environment that reports itself as `EBO 20.4.1.0.00007.20260902064312`
+  (the `x-server-version` header).
 - **Watched**: Oracle's own page was watched in a browser sending that request, and
   Oracle's answers were kept. `ra` sends the same.
 - **Page code**: built from Oracle's page code only. The one create that was watched
@@ -48,14 +51,18 @@ the table says which:
 | Verb | `bi` | `sts` | `cc` |
 | --- | --- | --- | --- |
 | `list`, `show`, `options` | run for real | run for real | run for real |
-| `create` | watched | page code | page code |
-| `update` | watched (`--email`, `--level`, `--locations`); page code (`--permissions`) | page code | watched (`--email`); page code (`--role`, `--unit`) |
-| `send-details` | watched | page code | page code |
-| `reset-password` | watched | watched | assumed: the request watched for `bi` and `sts` |
-| `disable`, `enable`, `delete` | page code | page code | page code |
+| `create` | run for real | run for real | page code |
+| `update` | run for real (`--email`, `--level`, `--locations`, `--permissions`) | run for real (`--email`, `--all-locations`, `--locations`, `--client-scope`, `--redirect-url`, `--clear-redirect-urls`) | watched (`--email`); page code (`--role`, `--unit`) |
+| `send-details` | run for real | run for real | page code |
+| `reset-password` | watched on EBO 20.4.2; refused with 404 on 20.4.1 when run for real | the same | assumed: the request watched for `bi` and `sts` |
+| `disable`, `enable`, `delete` | run for real | run for real | page code |
 
-"Run for real" means `ra` itself sent the requests and read Oracle's answers. The table
-is updated as the commands are run.
+Nothing under `cc` can be run for real for now: the enterprise where accounts are
+tested has none. The table is updated as the commands are run.
+
+**What an Oracle environment offers depends on its version.** The account page's reset
+(`reset-password`) was watched working on `EBO 20.4.2.0`, and the same request was
+answered 404 on `EBO 20.4.1.0`: see "Resetting a password".
 
 ## The steps
 
@@ -291,10 +298,14 @@ Every type has `connection`: the values an integration needs beside the account.
 ```
 
 - `clientScope`: the values an account's `clientScope` can have. The portal labels them
-  Both, Local and Cloud. Oracle sends only the values; what each one allows is not
-  established.
+  Both, Local and Cloud. By Oracle's Reporting and Analytics User Guide, release 20.1, chapter "API Accounts" (not tested by `ra`): `BOTH` is
+  location-based and cloud-based APIs, `LOCAL` location-based APIs, `CLOUD` cloud-based
+  APIs.
 - `locations`: the locations an account can be limited to. An account may reach all
-  locations, or the selected ones.
+  locations, or the selected ones. The portal also offers to pick "an entire level"
+  (its Hierarchy tab), but what it saves is the locations under that level at that
+  moment: an `sts` account holds locations, never a level, so a location added under
+  the level later is not included.
 
 ### bi (Oracle: BI)
 
@@ -305,23 +316,26 @@ Every type has `connection`: the values an integration needs beside the account.
   with `id`, `locationName`, `locRef` and `numTotalLocations`.
 - `locations`: the locations an account can be limited to.
 
-An account is limited either to one level or to selected locations.
+An account is limited either to one level or to selected locations. By Oracle's Reporting and Analytics User Guide, release 20.1, chapter "API Accounts": a
+level covers every location under it and follows the hierarchy, so a location added
+under the level later is included; selected locations stay as they are when locations
+are added. Use a level unless the account must reach exactly those locations.
 
 Oracle sends keys of its own texts as titles, not the texts. These were seen, with the
-labels the portal shows where they are known:
+labels the portal shows. "What it covers" is from Oracle's Reporting and Analytics User Guide, release 20.1, chapter "API Accounts", not from anything `ra` read:
 
-| `id` | `title` | Group | Portal label |
-| --- | --- | --- | --- |
-| `7002` | `biapi.salesAndOperations` | totals and definitions (`7000`) | Sales And Operations |
-| `7003` | `biapi.kitchenPerformance` | totals and definitions | Kitchen Performance |
-| `7004` | `biapi.cashManagement` | totals and definitions | Cash Management |
-| `7005` | `biapi.employeePerformance` | totals and definitions | Employee Performance |
-| `7006` | `biapi.laborGeneral` | totals and definitions | Labor General |
-| `7007` | `biapi.fiscal` | totals and definitions | Fiscal |
-| `7008` | `biapi.extensibility` | totals and definitions | Extensibility |
-| `7033` | `biapi.employeeTCDandPayRates` | totals and definitions | Employee Time Card Details and Pay Rates |
-| `7009` | `biapi.pointOfSaleDefinitions` | definitions only (`7001`) | not recorded |
-| `7010` | `biapi.personalIdentifiableInformation` | definitions only | not recorded |
+| `id` | `title` | Group | Portal label | What it covers |
+| --- | --- | --- | --- | --- |
+| `7002` | `biapi.salesAndOperations` | totals and definitions (`7000`) | Sales And Operations | Operational daily totals, guest checks, non-sale transactions, journal log, control totals |
+| `7003` | `biapi.kitchenPerformance` | totals and definitions | Kitchen Performance | The kitchen display system's performance details |
+| `7004` | `biapi.cashManagement` | totals and definitions | Cash Management | Cash management and its adjustments |
+| `7005` | `biapi.employeePerformance` | totals and definitions | Employee Performance | A person's daily totals |
+| `7006` | `biapi.laborGeneral` | totals and definitions | Labor General | Job code daily totals and time card details |
+| `7007` | `biapi.fiscal` | totals and definitions | Fiscal | Fiscal invoice data, totals and invoice control data |
+| `7008` | `biapi.extensibility` | totals and definitions | Extensibility | Guest check extensibility data |
+| `7033` | `biapi.employeeTCDandPayRates` | totals and definitions | Employee Time Card Details and Pay Rates | Time card details |
+| `7009` | `biapi.pointOfSaleDefinitions` | definitions only (`7001`) | Point-of-sale definitions | All point of sale definitions |
+| `7010` | `biapi.personalIdentifiableInformation` | definitions only | Personal Identifiable Information | Definitions with personal identifiable information |
 
 Read the list from Oracle rather than rely on this table: it can differ between
 versions and companies.
@@ -413,7 +427,13 @@ printed as Oracle now holds it.
   list`) and decide from what you find. Sending again can make a second account or a
   second mail.
 - If Oracle refuses a request, its answer is printed unchanged and the command ends
-  with exit code 11. Nothing is sent again.
+  with exit code 11. Nothing is sent again. **A refused change can still have been
+  saved in part**: Oracle once answered HTTP 500 to an update of locations, client
+  scope and address, and saved the new address. So after a refusal, and after a request
+  that got no answer, the command reads the account again (for a create or a delete,
+  the list) and says what it found under `error.details`: `changed: {}` when nothing
+  changed, or each field that changed with its value `before` and `after`. Read that
+  before doing anything else.
 - If the request was accepted but the account could not be read afterwards, the
   output says `"sent": true` with `readBack` saying why, and the exit code is 11. The
   change was made: read the account, do not send it again.
@@ -423,8 +443,8 @@ printed as Oracle now holds it.
   disabled account (status `inactive`) is refused by `update`, `send-details` and
   `reset-password`, as the portal locks it: `enable` it first.
 - **A command built from page code has never been run for real.** Its preview is the
-  page code's request; the first real run is the check. Prefer the watched commands
-  where both would do.
+  page code's request; the first real run is the check. Prefer the commands run for
+  real where both would do.
 
 ### Creating an account
 
@@ -515,9 +535,13 @@ Give every permission a `bi` account is to have, by `id`. The permissions come i
 groups (see "What Oracle offers"):
 
 - **Any "totals and definitions" permission brings both "definitions only"
-  permissions with it.** Oracle's page adds them, and every account read that had a
-  totals permission held both. So `ra` adds them too, and names them under
-  `addedByRule`. You need not give them.
+  permissions with it, personal identifiable information (`7010`) included.** Oracle's
+  page adds both, every account read that had a totals permission held both, and so
+  `ra` adds them too and names them under `addedByRule`. You need not give them.
+  Oracle's guide says a totals permission "also grants ... access to all the point of
+  sale definitions" and does not name personal information; the page grants it all the
+  same. **If the account must not have personal identifiable information, it can have
+  no totals permission**: give `7009` alone, and check `addedByRule` in the preview.
 - **"Definitions only" permissions alone** are given as they are, for an account that
   is to read definitions only.
 - A group's own ID (`7000`, `7001` on the company read) is not a permission and is
@@ -532,9 +556,10 @@ under `duplicatesRemoved`.
 An `sts` account has a fixed default redirect address, `apiaccount://callback`, which
 cannot be changed and is not sent. Beside it, Oracle's page takes at most three
 addresses, by these rules, and so does `ra`: each starts with `https://`, has 5 to 256
-characters, and holds letters, digits and `- ; : & = + $ , ! # ' ( ) . * / ? @ _ ` ~`
+characters, and holds letters, digits and ``- ; : & = + $ , ! # ' ( ) . * / ? @ _ ` ~``
 only (no `#` right after `https://`); no address twice, upper and lower case counting.
-Every account read had none.
+Oracle stored an address `ra` added and removed it again with `--clear-redirect-urls`;
+no other account read had one.
 
 ### Sending an account its details
 
@@ -577,6 +602,16 @@ It was watched for `bi` and `sts` accounts; for `cc` it is assumed to be the sam
 has not been watched. Oracle's answer says that it took the request, **not that a mail
 was delivered**. `ra api-accounts` never sees the link or the password.
 
+**Not every Oracle version has it.** The reset was watched working on an environment
+that reports `EBO 20.4.2.0`. Run for real on one that reports
+`EBO 20.4.1.0.00007.20260902064312`, the same request was answered for a `bi` and an
+`sts` account with HTTP 404 `RESOURCE_NOT_FOUND`, "Cannot connect to the URL you
+specified", and nothing about the account changed. When that happens the command says
+so, gives the version Oracle reports, and says that the password is untouched. On such
+an environment the way to a reset is the login page's "forgot password", with the
+account name and the enterprise short name: it mails a link too, but leaves the present
+password working until the link is used. `ra` does not send it.
+
 It is not the login page's "forgot password", which leaves the present password
 working until the link is used.
 
@@ -589,10 +624,12 @@ ra api-accounts sts enable Synthetic_Till --confirm --confirm-name Synthetic_Til
 ra api-accounts cc delete Synthetic_Menus
 ```
 
-**These can break a live integration, and none of them has been run for real or
-watched.** They are built from Oracle's page code: the page saves a status like any
-other change, posting the whole account back with `isUserDisabled` true or false; a
-delete is the same request with `isApiAccountDeleted` true.
+**These can break a live integration.** They were built from Oracle's page code and
+have since been run for real for `bi` and `sts` accounts, on accounts made for the
+test: the page saves a status like any other change, posting the whole account back
+with `isUserDisabled` true or false, and a delete is the same request with
+`isApiAccountDeleted` true. Oracle answered 200 each time, changed only the status, and
+after a delete the account was gone from the list. For `cc` they are page code only.
 
 - **`disable`**: the portal then shows the account as inactive and locks it. What that
   does to an integration using it has not been seen: assume it stops. Whether tokens it
@@ -633,6 +670,10 @@ refusal, and nothing is retried.
 | Exit 10, "did not deliver" | No answer to a read within `--timeout`, or no connection. Lists can be slow: raise `--timeout`. Nothing was changed. |
 | Exit 10, "was sent and no answer came back" | A change was sent and its outcome is not known. Read the account before anything else; never send it again blindly. |
 | Exit 11, "does not say with certainty" | The account's present limits could not be told from Oracle's answer, so nothing was sent. Make the change in the portal, and report it. |
+| Exit 11, "Oracle refused the request ... Read afterwards" | Oracle refused a change. The message ends with what the account now holds: "nothing changed", or the fields that changed all the same (`error.details.changed`). Read the account before doing anything else. |
+| Oracle's answer `RESOURCE_CREATE_FAILED`, `locConfiguration.not.found` (HTTP 500) | A location given is not set up for Transaction Services. Oracle's page code knows this answer. It was seen for an `sts` update with `--locations`; another location of the same company was taken. Part of the same update can have been saved: read the account. |
+| Exit 11, "has no reset for API accounts" | `reset-password` on an Oracle version without the reset (404 `RESOURCE_NOT_FOUND`). The password is untouched. See "Resetting a password". |
+| Exit 6, "Oracle refused this login ... accounts" | Oracle answered 403 when asked whether the company has that type. Either the company has no such accounts, or the login's role may not administer that type: by Oracle's guide, the privilege is given per type (Roles, Privileges, API Accounts). `ra api-accounts types` shows the type as not offered, with `"http": 403`. |
 | Exit 11, "holds 2 roles" | A `cc` account with more than one role: the page would send one back. Nothing was sent. |
 | HTTP 400, `VALIDATION_ERRORS`, on an account | Oracle does not know that `userId` under that type. It can only happen when the account was deleted while the command ran. |
 | Exit 11, "unexpected shape" | Oracle answered something this version cannot read. Nothing of it is printed. |
@@ -665,31 +706,33 @@ Also not possible:
 
 ## What is not known
 
-- What `LOCAL` and `CLOUD` allow, beyond their names.
+- What `LOCAL` and `CLOUD` allow beyond what Oracle's guide says (see "What Oracle
+  offers"): `ra` has not tested it.
 - What `isClientDisabled` stands for, and the time zone of `lastSignIn`.
 - What a `failed` account looks like in full: none existed. An account read in the
   portal once answered HTTP 500; whether that was a failed one is not known.
 - An `sts` account limited to several locations, and a `bi` account limited to several:
   every limited account that was read had one location or one level.
-- A redirect address on an account: every account read had none.
-- How Oracle answers when the company does not have a type, or when the login may not
-  see API accounts. The company that was read has all three types.
+- A redirect address on an account that `ra` did not set: every account read had none.
+- How Oracle answers when the login may not see API accounts at all. On a company
+  without Configuration and Content accounts, the question whether it has them was
+  answered 403.
 - Whether every location in the Transaction Services log of `ra api-activity` is a
   `locRef` of this list. The two were not compared value by value.
 - Whether more account types exist. Oracle's answers carry a fourth flag,
   `ctapiEnabled`; it was false, and `ra` knows no type for it. If it is ever true,
   `types` says so in a note.
-- Whether any of this differs on another company or in another Oracle environment.
-  Everything was read on one company.
-- **How Oracle answers `ra`'s own writes.** None has been sent by `ra`. The first real
-  run of each will show it; see the table at the top for what each rests on.
-- What Oracle answers to a create; what it answers to a name that exists already; and
-  whether a name must be unique across the types (`create` checks the list of its own
-  type only).
+- Which other requests depend on the Oracle version, as the reset does. Reads were made
+  on two environments (EBO 20.4.2 and 20.4.1); the writes were run on 20.4.1 only.
+- What Oracle answers to a name that exists already, and whether a name must be unique
+  across the types (`create` checks the list of its own type only).
+- Whether a create made for a location that is not set up for Transaction Services is
+  refused the way an update was.
 - What happens to an account's tokens, and to an integration signed in with it, when
   the account is changed, disabled or enabled.
 - Whether changing the email address mails anything.
 - What `send-details` mails for an `sts` or `cc` account, or for an account whose
-  password was never set.
+  password was never set. Oracle took it for both, for accounts whose password was not
+  set yet.
 - **Nothing under `cc` can be run for real for now**: the company where accounts are
   tested has no Configuration and Content accounts.
