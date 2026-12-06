@@ -34,7 +34,10 @@ connection details or reset its password: see "Changing accounts". This guide is
 written for an agent using the `ra` command. How it works inside is in
 API-ACCOUNTS-NOTES.md in the source repository.
 
-The noun is in progress and its commands may still change. Each command rests on one of
+The noun is ready. Its `bi` and `sts` commands were run for real on one enterprise,
+reads and writes. Its `cc` commands were run for real for reading; its `cc` writes are
+built from Oracle's page code, with one update watched in a browser. `reset-password`
+was watched working on EBO 20.4.2 and is refused on 20.4.1. Each command rests on one of
 three things, and the table says which:
 
 - **Run for real**: `ra` itself sent the request to Oracle and read the answer. The
@@ -613,10 +616,11 @@ that reports `EBO 20.4.2.0.00002.20261111172725`. Run for real on one that repor
 `EBO 20.4.1.0.00007.20260902064312`, the same request was answered for a `bi` and an
 `sts` account with HTTP 404 `RESOURCE_NOT_FOUND`, "Cannot connect to the URL you
 specified", and nothing about the account changed. When that happens the command says
-so, gives the version Oracle reports, and says that the password is untouched. On such
-an environment the way to a reset is the login page's "forgot password", with the
-account name and the enterprise short name: it mails a link too, but leaves the present
-password working until the link is used. `ra` does not send it.
+so, gives the version Oracle reports, and says that the password is untouched.
+On such an environment an API account's password is reset from the portal's login page
+("Can't sign in?"), with the account name and the enterprise short name, not through
+`ra`. That reset mails a link too, but leaves the present password working until the
+link is used.
 
 It is not the login page's "forgot password", which leaves the present password
 working until the link is used.

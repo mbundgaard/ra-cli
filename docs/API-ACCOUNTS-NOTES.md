@@ -1022,11 +1022,13 @@ What was learned:
   `EBO 20.4.2.0.00002.20261111172725`, and this one reports
   `EBO 20.4.1.0.00007.20260902064312` (built in September). The copy of the page code
   RaCli has is older than the button, which fits. `reset-password` now says this when it
-  meets that answer, gives the version, says the password is untouched, and names the
-  login page's "forgot password" (with the account name and the enterprise short name)
-  as the way to a reset there. It does not send it: the owner decided against that
-  request in this noun, and it is a different thing (it leaves the old password working
-  until the link is used).
+  meets that answer, gives the version, and says the password is untouched. **Decided
+  by the owner:** `reset-password` stays on the account page's own request, with no
+  fallback; the button is expected on every environment. On a version without it, an
+  API account's password is reset from the portal's login page ("Can't sign in?", the
+  "forgot password" request), with the account name and the enterprise short name, not
+  through `ra`. That request is a different thing: it leaves the old password working
+  until the link is used.
 - **Oracle changes the order of permission IDs.** After a disable the BI account held
   the same four IDs in another order. `differs()` now ignores the order of
   `clientScopes`, `locationIdList` and `locationRefList` when it says what changed.
