@@ -61,7 +61,8 @@ No version has been released yet.
   real once; what rests on a watched page or on page code only is marked in each
   command's help and in the guide. After a write Oracle refuses, the account is read
   again and the command says what changed all the same. `reset-password` says so when
-  the Oracle version has no reset (seen on EBO 20.4.1). A type or verb that does not
+  the Oracle version has no reset (seen on EBO 20.4.1); `types` shows the version Oracle
+  reports as `serverVersion`. Every type takes redirect addresses on `create` and `update`. A type or verb that does not
   exist is answered with the ones that do. The commands wait
   up to 120 seconds for an answer. In progress.
 - `password`: `set` sets an account's password from the link Oracle mails ("set" after

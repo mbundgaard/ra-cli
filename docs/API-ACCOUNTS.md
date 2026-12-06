@@ -51,18 +51,20 @@ three things, and the table says which:
 | Verb | `bi` | `sts` | `cc` |
 | --- | --- | --- | --- |
 | `list`, `show`, `options` | run for real | run for real | run for real |
-| `create` | run for real | run for real | page code |
-| `update` | run for real (`--email`, `--level`, `--locations`, `--permissions`) | run for real (`--email`, `--all-locations`, `--locations`, `--client-scope`, `--redirect-url`, `--clear-redirect-urls`) | watched (`--email`); page code (`--role`, `--unit`) |
+| `create` | run for real (with and without `--redirect-url`) | run for real | page code |
+| `update` | run for real (`--email`, `--level`, `--locations`, `--permissions`, `--redirect-url`, `--clear-redirect-urls`) | run for real (`--email`, `--all-locations`, `--locations`, `--client-scope`, `--redirect-url`, `--clear-redirect-urls`) | watched (`--email`); page code (`--role`, `--unit`, `--redirect-url`, `--clear-redirect-urls`) |
 | `send-details` | run for real | run for real | page code |
-| `reset-password` | watched on EBO 20.4.2; refused with 404 on 20.4.1 when run for real | the same | assumed: the request watched for `bi` and `sts` |
+| `reset-password` | watched on EBO 20.4.2.0.00002.20261111172725; refused with 404 on EBO 20.4.1.0.00007.20260902064312 when run for real | the same | assumed: the request watched for `bi` and `sts` |
 | `disable`, `enable`, `delete` | run for real | run for real | page code |
 
 Nothing under `cc` can be run for real for now: the enterprise where accounts are
 tested has none. The table is updated as the commands are run.
 
 **What an Oracle environment offers depends on its version.** The account page's reset
-(`reset-password`) was watched working on `EBO 20.4.2.0`, and the same request was
-answered 404 on `EBO 20.4.1.0`: see "Resetting a password".
+(`reset-password`) was watched working on `EBO 20.4.2.0.00002.20261111172725`, and the
+same request was answered 404 on `EBO 20.4.1.0.00007.20260902064312`: see "Resetting a
+password". `ra api-accounts types` shows the version of the active company's Oracle as
+`serverVersion`.
 
 ## The steps
 
@@ -95,7 +97,7 @@ ra api-accounts types
 ```
 
 ```json
-{ "count": 3,
+{ "serverVersion": "EBO 20.4.1.0.00007.20260902064312", "count": 3,
   "types": [
     { "type": "STS", "command": "ra api-accounts sts", "api": "Simphony Transaction Services", "flag": "simphonyEnabled", "enabled": true },
     { "type": "BI", "command": "ra api-accounts bi", "api": "Business Intelligence API", "flag": "biApiEnabled", "enabled": true },
@@ -106,7 +108,9 @@ ra api-accounts types
 `type` is Oracle's value for the type and `command` is how to reach its accounts. `enabled`
 says whether Oracle offers accounts of that type for the active company, and `flag` is
 the name of Oracle's own field behind it. A company need not have all three: run `types`
-rather than assume.
+rather than assume. `serverVersion` is the version Oracle reports for itself (its
+`x-server-version` header), as Oracle sends it; it is absent when Oracle sends none.
+What an environment offers can depend on it.
 
 If Oracle refuses the question for a type, that type is shown with `"enabled": false`
 and the HTTP status under `http`, and a `notes` line says so. It usually means the login
@@ -553,13 +557,15 @@ under `duplicatesRemoved`.
 
 ### Redirect addresses
 
-An `sts` account has a fixed default redirect address, `apiaccount://callback`, which
-cannot be changed and is not sent. Beside it, Oracle's page takes at most three
+Every type has redirect addresses: `--redirect-url` on `create` and `update`, and
+`--clear-redirect-urls` on `update`. Run for real for `bi` and `sts`; for `cc` built from
+Oracle's page code. An account has a fixed default redirect address,
+`apiaccount://callback`, which cannot be changed and is not sent. Beside it, Oracle's page takes at most three
 addresses, by these rules, and so does `ra`: each starts with `https://`, has 5 to 256
 characters, and holds letters, digits and ``- ; : & = + $ , ! # ' ( ) . * / ? @ _ ` ~``
 only (no `#` right after `https://`); no address twice, upper and lower case counting.
-Oracle stored an address `ra` added and removed it again with `--clear-redirect-urls`;
-no other account read had one.
+Oracle stored the addresses `ra` gave, replaced them and removed them again, for a `bi`
+and an `sts` account; no other account read had one.
 
 ### Sending an account its details
 
@@ -603,7 +609,7 @@ has not been watched. Oracle's answer says that it took the request, **not that 
 was delivered**. `ra api-accounts` never sees the link or the password.
 
 **Not every Oracle version has it.** The reset was watched working on an environment
-that reports `EBO 20.4.2.0`. Run for real on one that reports
+that reports `EBO 20.4.2.0.00002.20261111172725`. Run for real on one that reports
 `EBO 20.4.1.0.00007.20260902064312`, the same request was answered for a `bi` and an
 `sts` account with HTTP 404 `RESOURCE_NOT_FOUND`, "Cannot connect to the URL you
 specified", and nothing about the account changed. When that happens the command says
@@ -684,7 +690,7 @@ leaves out the `HTTP <status>` lines on stderr. `--timeout` is in seconds, per r
 
 ## What is not possible yet
 
-- **Changing an account's name**, and a `bi` account's redirect addresses.
+- **Changing an account's name.**
 - **Trying again to create an account whose status is `failed`.** The portal's "Try
   again" is not built.
 - **Choosing where a mail goes.** Oracle mails the account's own address; change the

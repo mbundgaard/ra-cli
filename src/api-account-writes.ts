@@ -335,8 +335,8 @@ one level of the hierarchy or to selected locations. When any permission given i
 Oracle's page does; the output names them under "addedByRule".
 Redirect addresses are optional. A redirect address starts with https://, has 5 to 256 characters, and at most three can
 be given, beside the fixed default apiaccount://callback, which is not sent.
-They are built from Oracle's page code for BI accounts (the same field and rules as for
-STS accounts, which were run for real).
+Built from Oracle's page code, and run for real once for a BI account (on an Oracle
+reporting EBO 20.4.1): Oracle stored the address given.
 
 Creating an account makes Oracle mail a link to set the account's password to the
 address given, by itself. ra never sees that link or the password. Make sure the
@@ -410,8 +410,8 @@ each other: an account is limited to one level or to selected locations. --locat
 --permissions and --redirect-url replace what the account has; they do not add to it.
 A redirect address starts with https://, has 5 to 256 characters, and at most three can
 be given, beside the fixed default apiaccount://callback, which is not sent.
-Redirect addresses are built from Oracle's page code for BI accounts (the same field and
-rules as for STS accounts, which were run for real).
+Redirect addresses are built from Oracle's page code, and were run for real once for a
+BI account (on an Oracle reporting EBO 20.4.1): replaced and cleared as asked.
 
 Permissions: give every permission the account is to have. When any of them is a
 "totals and definitions" permission, both "definitions only" permissions are added, as

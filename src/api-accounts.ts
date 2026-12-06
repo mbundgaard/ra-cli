@@ -303,7 +303,7 @@ ${RULES}
 Run for real once (on an Oracle reporting EBO 20.4.1): create, update, send-details,
 disable, enable and delete. reset-password was watched on EBO 20.4.2; on 20.4.1 Oracle
 answers it with 404, and the command says so.
-Changing an account's name or redirect URLs is not possible yet.
+Changing an account's name is not possible yet.
 ${RESET}
 `,
   sts: `

@@ -1019,7 +1019,7 @@ What was learned:
   `RESOURCE_NOT_FOUND`, "Cannot connect to the URL you specified. Check the URL and try
   again." for both accounts, and nothing changed. The coordinator found the cause in the
   `x-server-version` header: the reset was watched working on an environment reporting
-  `EBO 20.4.2.0…` (built in November), and this one reports
+  `EBO 20.4.2.0.00002.20261111172725`, and this one reports
   `EBO 20.4.1.0.00007.20260902064312` (built in September). The copy of the page code
   RaCli has is older than the button, which fits. `reset-password` now says this when it
   meets that answer, gives the version, says the password is untouched, and names the
@@ -1042,6 +1042,13 @@ What was learned:
 **End state:** both test accounts deleted. The final `bi list` and `sts list` held the 2
 and 3 accounts that were there before, every field identical to the lists read before
 the first write.
+
+**Afterwards, redirect addresses for BI** (built for `bi` and `cc` from the page code, which
+gives every type the field): one more test account, `RACLI_TEST_BI_RU`, created with a
+redirect address, the address replaced, then cleared, the account disabled and deleted.
+Five writes, all 200 and as asked; the other BI accounts identical before and after.
+`types` now gives `serverVersion`, the `x-server-version` header as Oracle sends it, and
+showed `EBO 20.4.1.0.00007.20260902064312` there. Totals of stage 4: 27 writes, 196 reads.
 
 **Not run for real:** anything under `cc` (no such accounts there); `reset-password`
 (not in this version); `create` by locations; a create for a location without
@@ -1106,8 +1113,8 @@ RaCli has seen**; where it is used in the guide, the guide says so.
   `submit()`, `redirectURLs` from that list. Only an older CNC-only block in the add
   form is switched off (`typeSelected() === 'CNC' && false`). So the page code lets a
   BI and a CNC account have redirect addresses as an STS account does; it is not a
-  version difference as far as the copy shows. RaCli builds `--redirect-url` for `sts`
-  only (run for real); for `bi` and `cc` it would be the same field and rules.
+  version difference as far as the copy shows. RaCli now builds `--redirect-url`
+  for every type, by the same rules: run for real for `sts` and `bi`, page code for `cc`.
 - **Not in the guide at all:** deleting an account, and resetting an API account's
   password. Nothing there settles the reset on a version without the button.
 
