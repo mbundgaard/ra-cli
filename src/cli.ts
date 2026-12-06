@@ -29,7 +29,7 @@ function nonblank(value: string, flag: string): string {
   return value;
 }
 export function createProgram(store = new StateStore(), setExit: (code: number) => void = code => { process.exitCode = code; }): Command {
-  const root = new Command('ra').description('Oracle Reporting and Analytics CLI: authentication, RA portal reports and iQuery subjects. Not the licensed BI API.')
+  const root = new Command('ra').description('Oracle Simphony Reporting and Analytics from the command line: iQuery data, portal reports as PDF, guest checks, the API activity log, API accounts and password links. Not Oracle\'s licensed BI API.')
     .version(version).exitOverride().configureOutput({ writeErr: () => {} });
   root.addHelpText('after', `
 Guides: ra docs lists them, ra docs <noun> prints one (${GUIDES.map(guide => guide.noun).join(', ')}).
@@ -37,8 +37,9 @@ Read the guide for a noun before using it for the first time. To query data: ra 
 ${nounSummary()}
 ${plannedSummary()}
 
-Start: ra auth status, then ra auth config --help.
-Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.
+Start: ra auth status, then ra auth env and ra auth config --help (or ra docs auth).
+Saved logins are RaCli's own, separate from the sts, bi and cc tools. No automatic
+retries or redirects.
 Log in once. A data call renews the active company's ID token when it has run out,
 using the saved refresh token. If Oracle no longer renews it, run ra auth login.
 Help/local/dry-run stay offline. subjects list, find and show print a curated view of
@@ -48,19 +49,21 @@ subjects list --raw gives the metadata verbatim).
 subjects query returns the requested column names, then Oracle's rows unchanged.
 reports run saves a report as a PDF and prints a receipt; a report is not data to read
 figures from. reports show says which options a report takes; reports options lists the choices.
+checks finds guest checks by the portal's search criteria and reads one check's
+details, journal and receipt.
 api-activity reads Oracle's log of the calls to the customer's Simphony APIs and the
 stored request and response of a call; it saves nothing but a file named with --out.
 api-accounts reads the accounts integrations use to call those APIs: it lists them and
-shows one with its client ID and what it may reach. Its create, update, send-details
-and reset-password change something or make Oracle send a mail: they send nothing
-without --confirm, and never send anything twice. It saves nothing.
+shows one with its client ID and what it may reach. Its create, update, disable,
+enable, delete, send-details and reset-password change something or make Oracle send a
+mail: they send nothing without --confirm, and never send anything twice. It saves nothing.
 password set sets an account's password from the link Oracle mails; it needs no saved
 login and never takes the password as an argument.
 `);
   root.action(() => { root.outputHelp(); });
   registerCompanies(root, store);
   root.command('version').description('[read-only][local] Installed version').action(() => localResult('version', { version, node: process.version }));
-  const auth = root.command('auth').description('Oracle authorization-code + PKCE S256, ID tokens and renewal when needed');
+  const auth = root.command('auth').description('Log in to Oracle, check the saved login, and renew it (authorization code with PKCE; ID tokens renewed when needed)');
   const status = async () => {
     const registry = await store.loadCompanies();
     const state = registry.activeCompany ? activeState(registry) : registry.pending ?? emptyState();
