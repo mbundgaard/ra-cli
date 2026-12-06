@@ -25,6 +25,14 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'api-accounts', status: 'ready', description: 'The accounts integrations call the Simphony APIs with: read, create, change, disable and delete them' },
   { noun: 'password', status: 'ready', description: 'Set an account\'s password from the link Oracle mails, without a browser or a saved login' },
 ];
+// The nouns the owner has decided to build next. They have no commands and no guide in
+// this version; they are named so a user knows what is coming, never as something to run.
+export const PLANNED: ReadonlyArray<{ noun: string; description: string }> = [
+  { noun: 'people', description: 'Portal users, their roles and what the roles allow, and resetting a person\'s password' },
+];
+export function plannedSummary(): string {
+  return PLANNED.length ? `Planned, not in this version: ${PLANNED.map(item => `${item.noun} (${item.description.charAt(0).toLowerCase()}${item.description.slice(1)})`).join('; ')}.` : '';
+}
 const STATUS_MEANING: Record<NounStatus, string> = {
   ready: 'verified against a live system; use it',
   'in-progress': 'usable for what its guide describes, but incomplete; commands may still change',
@@ -46,6 +54,7 @@ ra docs            lists the nouns, whether each is ready, and its guide
 ra docs <noun>     prints the guide for that noun as Markdown: ${GUIDES.map(guide => guide.noun).join(', ')}
 
 ${nounSummary()}
+${plannedSummary()}
 
 The guides are part of the installed package and describe this version's commands.
 Read the guide for a noun before using it for the first time; --help on a command gives
@@ -55,9 +64,11 @@ its options and the essentials.
       if (noun === undefined) {
         const used = new Set(GUIDES.map(guide => guide.status));
         tableResult('docs', { guides: GUIDES.map(guide => ({ noun: guide.noun, status: guide.status, command: `ra docs ${guide.noun}`, description: guide.description })),
-          statuses: Object.fromEntries(Object.entries(STATUS_MEANING).filter(([status]) => used.has(status as NounStatus))) });
+          statuses: Object.fromEntries(Object.entries(STATUS_MEANING).filter(([status]) => used.has(status as NounStatus))),
+          planned: PLANNED.map(item => ({ noun: item.noun, description: item.description, note: 'planned; no commands and no guide in this version' })) });
         return;
       }
+      if (PLANNED.some(item => item.noun === noun)) throw new CliError(Exit.usage, `${noun} is planned and not in this version: it has no commands and no guide yet`, `ra docs lists what this version has: ${GUIDES.map(guide => guide.noun).join(', ')}.`);
       if (!GUIDES.some(guide => guide.noun === noun)) throw new CliError(Exit.usage, `No guide named ${JSON.stringify(noun)}; use one of: ${GUIDES.map(guide => guide.noun).join(', ')}`);
       let text: string;
       try { text = await readFile(guideFile(noun), 'utf8'); }

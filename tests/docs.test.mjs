@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { setup } from './helpers.mjs';
 import { createProgram } from '../dist/cli.js';
-import { GUIDES, guideFile, nounSummary } from '../dist/docs.js';
+import { GUIDES, PLANNED, guideFile, nounSummary, plannedSummary } from '../dist/docs.js';
 
 const nouns = () => createProgram().commands.filter(command => command.commands.length > 0).map(command => command.name());
 
@@ -66,6 +66,26 @@ test('the help with no arguments, and each noun\'s help, names the guide', async
   }
   // api-accounts reads noun, type, verb: each type's help names the guide too.
   for (const type of ['bi', 'sts', 'cc']) assert.match((await s.run(['api-accounts', type, '--help'])).stdout, /\nGuide: ra docs api-accounts\n/, type);
+});
+
+test('a planned noun is named as planned, has no command and no guide, and is never offered as one', async t => {
+  const s = await setup(t);
+  assert.deepEqual(PLANNED.map(item => item.noun), ['people']);
+  for (const { noun } of PLANNED) {
+    assert.ok(!createProgram().commands.some(command => command.name() === noun), `${noun} has a command`);
+    assert.ok(!GUIDES.some(guide => guide.noun === noun), `${noun} has a guide`);
+    await assert.rejects(fs.access(guideFile(noun)), `${noun} has a guide file`);
+    const docs = await s.run(['docs', noun]);
+    assert.equal(docs.code, 6); assert.equal(docs.stdout, ''); assert.match(docs.stderr, /is planned and not in this version: it has no commands and no guide yet/);
+    assert.equal((await s.run([noun])).code, 6);
+  }
+  assert.match(plannedSummary(), /^Planned, not in this version: people \(portal users, /);
+  const root = (await s.run([])).stdout, docs = (await s.run(['docs', '--help'])).stdout;
+  for (const help of [root, docs]) { assert.ok(help.includes(plannedSummary())); assert.doesNotMatch(help, /ra docs people|ra people/); }
+  assert.deepEqual(JSON.parse((await s.run(['docs'])).stdout).data.planned, PLANNED.map(item => ({ ...item, note: 'planned; no commands and no guide in this version' })));
+  const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
+  for (const { noun } of PLANNED) { assert.match(readme, new RegExp(`^Planned next, not in this version: \`${noun}\``, 'm')); assert.ok(!readme.includes(`| \`${noun}\` |`)); }
+  assert.equal(s.calls.length, 0);
 });
 
 test('every query in the subjects guide is accepted by the query parser', async t => {

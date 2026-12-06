@@ -52,6 +52,18 @@ per area, with an index in `research/README.md` that says what is known and what
 missing for each. That folder is evidence gathered before RaCli existed. It is not in the
 package, and nothing in it counts as verified.
 
+### What comes next, and what does not
+
+- **Planned next: `people`** (owner, 2026-12-06): portal users, their roles and what the
+  roles allow, and resetting a person's password. It is listed in `PLANNED` in
+  `src/docs.ts`, which puts one line in `ra docs`, in the help for `ra` and `ra docs`, and
+  in the README (a test keeps them in step). It has no command and no guide until it is
+  built; `ra docs people` says it is planned. The research is in `research/employees/`.
+  When it is built, remove it from `PLANNED` and follow "Adding a noun".
+- **Ruled out for now** (owner, 2026-12-06): forecasting and budget; scheduled exports;
+  locations and hierarchies, which belong to the Configuration and Content API and its
+  own tool, not to RaCli (see `research/locations/`).
+
 ### Adding a noun
 
 0. Read the area's folder in `research/`, if there is one. Treat every request in it as

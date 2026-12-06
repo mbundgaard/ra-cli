@@ -13,7 +13,7 @@ import { registerApiActivity } from './api-activity.js';
 import { registerApiAccounts } from './api-accounts.js';
 import { registerApiAccountWrites } from './api-account-writes.js';
 import { registerPassword } from './password-link.js';
-import { GUIDES, GUIDE_HINT, nounSummary, registerDocs } from './docs.js';
+import { GUIDES, GUIDE_HINT, nounSummary, plannedSummary, registerDocs } from './docs.js';
 import { CliError, Exit, localResult, reportError } from './output.js';
 const version = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export function network(command: Command): Command {
@@ -35,6 +35,7 @@ export function createProgram(store = new StateStore(), setExit: (code: number) 
 Guides: ra docs lists them, ra docs <noun> prints one (${GUIDES.map(guide => guide.noun).join(', ')}).
 Read the guide for a noun before using it for the first time. To query data: ra docs subjects.
 ${nounSummary()}
+${plannedSummary()}
 
 Start: ra auth status, then ra auth config --help.
 Company profiles are isolated from BI/STS/CC. No automatic API retries or redirects.

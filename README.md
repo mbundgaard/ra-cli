@@ -23,6 +23,8 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `api-accounts` | ready | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create, change, disable, enable and delete them, send details, reset a password, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
 | `password` | ready | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
 
+Planned next, not in this version: `people` (portal users, their roles and what the roles allow, and resetting a person's password). It has no commands yet.
+
 Ready means verified against a live system, with offline tests and a guide that matches.
 In progress means usable for what its guide describes, but incomplete.
 `ra docs` prints this list for the installed version, and `ra docs <noun>` prints the
