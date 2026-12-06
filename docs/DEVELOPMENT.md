@@ -139,8 +139,8 @@ against Oracle and the guide matches what was seen.
 - transport.ts: verified TLS, compression decoding, no redirect/retry.
 - output.ts: local output and exit codes. tableResult prints one record per line.
 
-The package is private and has no publish workflow, update checker, feedback service,
-remote setup or release automation. iQuery subjects are part of this CLI; there is no
+The package has no update checker, feedback service or telemetry; it is published from a
+GitHub release (see "Releases"). iQuery subjects are part of this CLI; there is no
 separate iQuery CLI and no runtime dependency on another project.
 
 ## Contracts
@@ -156,7 +156,132 @@ Exit codes: 0 success, 1 unexpected local failure, 6 usage, 7 not configured, 8 
 9 authentication, 10 transport, 11 API non-success, 12 state/persistence failure.
 
 Only synthetic loopback data belongs in tests. Tests must not use a real user's store,
-credentials, captured tenant data, or Oracle endpoints. Package validation checks the actual
-installed npm shim, excludes scripts/tests/source/private fixtures, and runs only help,
-version and the guides.
+credentials, captured tenant data, or Oracle endpoints. The package check
+(`scripts/package-smoke.mjs`) packs the package, refuses any file that is not on its list
+(the commands, the fonts, the eight guides, README, changelog, licence), installs the
+archive globally into a throwaway prefix and runs the installed `ra` from outside the
+repository with a throwaway home folder: help, version, every guide, `auth env`, `auth
+status` and dry runs. It never reads the user's saved login and never contacts Oracle.
 Passing local tests is not live API verification or proof of other platforms.
+
+## What ships
+
+The package holds `bin/`, the compiled `dist/` (emptied before each build, so a module
+whose source is gone cannot ship), the fonts with their licences, `README.md`,
+`CHANGELOG.md`, `LICENSE`, and the eight guides in `docs/` that `ra docs` prints. The
+notes files, `AUTHENTICATION.md`, this file, `research/`, the tests and the scripts stay
+in the repository. A guide may name a notes file "in the source repository", but may not
+link to a file that does not ship; a test checks this, and that `files` in `package.json`
+lists exactly the guides in `GUIDES`. A new noun's guide must be added to `files`.
+
+## Releases
+
+RaCli is published to npm as `@muneris/ra-cli` from a GitHub release, through npm's
+trusted publishing, the way `@muneris/sts-cli` is. Ordinary CI (`.github/workflows/ci.yml`:
+Windows, macOS and Linux, Node 22 and 24) never publishes. `.github/workflows/publish.yml`
+runs only when a **stable GitHub release is published**. Pushing commits or tags, saving a
+draft release and publishing a prerelease publish nothing.
+
+What the publishing workflow does:
+
+1. Builds and tests the tagged commit on the six systems and versions, like CI.
+2. On Ubuntu with Node 24 and npm 11, runs `scripts/release-check.mjs`: the tag must be
+   `v` and the package version; the version must be stable (`x.y.z`) and the same in
+   `package.json` and both places in `package-lock.json`; the package must not be private,
+   must publish publicly and must name `git+https://github.com/mbundgaard/ra-cli.git` as
+   its repository; `CHANGELOG.md` must have `## <version> - <yyyy-MM-dd>` and nothing under
+   `## Unreleased`; the repository must be public; and the version must not be on npm.
+   An answer it cannot read from GitHub or npm stops the release.
+3. Tests again, packs, and publishes that archive with `--provenance`, authenticated by a
+   short-lived GitHub OIDC token. No npm token exists in the repository or its secrets.
+
+### Releasing a version
+
+1. On a branch: set the version with `npm version <x.y.z> --no-git-tag-version` (it
+   changes `package.json` and `package-lock.json`), and in `CHANGELOG.md` move the notes
+   under `## Unreleased` to a new heading `## <x.y.z> - not released yet` below it, leaving
+   `## Unreleased` empty. Merge to `main` and see CI pass.
+2. On the release day, make the one edit: replace `not released yet` with the date,
+   `yyyy-MM-dd`. Commit it to `main` and see CI pass.
+3. Run the gate on that commit: `npm run release:check -- v<x.y.z>`. It reads GitHub and
+   the npm registry and changes nothing. It must print `Ready to release v<x.y.z>`.
+4. Tag that commit and publish its GitHub release:
+
+   ```sh
+   git tag v<x.y.z> <commit>
+   git push origin v<x.y.z>
+   gh release create v<x.y.z> --verify-tag --title v<x.y.z> --notes "<the version's changelog notes>"
+   ```
+
+   A release marked as a prerelease is skipped.
+5. Watch **Actions > Publish to npm**: six validation jobs, then "Publish the release
+   archive". Its last step prints `+ @muneris/ra-cli@<x.y.z>` and a provenance statement.
+6. Verify (below). If the outcome of the publish step is uncertain, look at the registry
+   before running anything again. Never re-run a publish blindly. A published version can
+   never be published again: to release another build, raise the version.
+
+Notes for the next version start again under `## Unreleased`.
+
+### Verifying a release
+
+- `npm view @muneris/ra-cli@<x.y.z> version dist.attestations --json` shows the version
+  and an `attestations` entry (the provenance).
+- The package page on npmjs.com shows the version and the provenance ("Built and signed
+  on GitHub Actions", linking to the workflow run and the commit).
+- In a clean shell, not in the repository: `npm install -g @muneris/ra-cli`, then
+  `ra --version` prints the version and `ra docs` lists the eight guides.
+
+### Once, before the first release (owner)
+
+On GitHub:
+
+- **Make `mbundgaard/ra-cli` public.** npm adds provenance only for a public repository,
+  and `--provenance` fails for a private one; the release check refuses a private
+  repository. The whole history becomes public: it was checked for customer data,
+  addresses, IDs and tokens on 2026-12-06.
+- Recommended: let only the owner create `v*` tags and publish releases (a tag ruleset),
+  since publishing a release is what publishes the package.
+
+On npm, from npm's documentation as read on 2026-12-06
+(https://docs.npmjs.com/trusted-publishers, `npm trust`, staged publishing):
+
+- A trusted publisher can only be set for a package that already exists. `@muneris/ra-cli`
+  does not exist yet, so the workflow cannot publish the first version until the package
+  has been created by hand.
+- A trusted publisher set up after 2026-09-03 allows only `npm stage publish` unless
+  **npm publish** is also ticked under "Allowed actions". This workflow runs `npm publish`.
+- A new trusted publisher must complete its first publication within **2 days**, or it
+  expires and has to be deleted and made again. Set it up just before the release.
+- Staging a package that does not exist creates it with a public placeholder version
+  `0.0.0-stage`; the staged version itself stays private until it is approved or
+  rejected. This is how `@muneris/sts-cli` was created (its `0.0.0-stage`, then a first
+  version published by hand, then trusted publishing from the next version).
+- The npm account needs two-factor authentication and publish rights in the `@muneris`
+  organisation. `npm stage` needs npm 11.15.0 or later; `npm trust` too.
+
+The first publication, so that `0.1.0` itself is published by the workflow with
+provenance:
+
+1. In a clean checkout of the release commit, with npm 11.15.0 or later and logged in
+   (`npm login`): `npm ci`, `npm test`, then `npm stage publish --access public`. npm
+   creates `@muneris/ra-cli` with the placeholder `0.0.0-stage` and stages `0.1.0`.
+2. **Reject** the staged `0.1.0` (npmjs.com, Staged Packages, Reject; or `npm stage list`
+   and `npm stage reject <id>`), so that `0.1.0` is not published by hand.
+   `npm view @muneris/ra-cli versions` must now show `[ '0.0.0-stage' ]`.
+3. Set the trusted publisher: npmjs.com, Packages, `@muneris/ra-cli`, Settings, Trusted
+   publishing, GitHub Actions: organisation or user `mbundgaard`, repository `ra-cli`,
+   workflow filename `publish.yml`, environment empty, allowed actions: tick **npm
+   publish**. Or on the command line:
+   `npm trust github @muneris/ra-cli --file publish.yml --repo mbundgaard/ra-cli --allow-publish`.
+4. Within two days: steps 3 to 6 of "Releasing a version".
+5. Afterwards: Settings, Publishing access, "Require two-factor authentication and
+   disallow tokens". Optionally `npm deprecate @muneris/ra-cli@0.0.0-stage "placeholder"`.
+
+If `npm view` in step 2 shows no package (the rejection removed it after all), stage
+again and **approve** instead: `0.1.0` is then published by hand, without provenance, as
+`@muneris/sts-cli`'s first version was. Set the trusted publisher as in step 3; it is
+used from the next version on. Publish the `v0.1.0` GitHub release all the same: its
+workflow then stops at the release check ("already on npm") and publishes nothing, which
+is expected.
+
+A manual publication with a token is not part of this process.

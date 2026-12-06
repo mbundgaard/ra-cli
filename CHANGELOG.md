@@ -4,9 +4,11 @@ Notable changes are documented here. Versions follow [Semantic Versioning](https
 The CLI grows noun by noun; each entry names the noun it concerns. `ra docs` shows which
 nouns are ready in the installed version.
 
-No version has been released yet.
-
 ## Unreleased
+
+## 0.1.0 - not released yet
+
+The first published version. Eight nouns, all verified against a live system.
 
 - `auth`: log in to Oracle Reporting and Analytics with a user name and password, with
   built-in environments MTE2, MTE4 and MTE5. The login is renewed only when a data command
@@ -24,7 +26,8 @@ No version has been released yet.
   read, `show` and `find` work as before and say the names are missing. `list` and query
   results are unchanged.
 - `docs`: `ra docs` lists the nouns, whether each is ready, and its guide; `ra docs <noun>`
-  prints the guide shipped with the installed version.
+  prints the guide shipped with the installed version. `people` (portal users, their roles
+  and what the roles allow) is named as the noun planned next; it has no commands yet.
 - `reports`: the portal's predefined reports, delivered as a PDF that resembles the
   report in the portal. `list` and `find` locate a report and mark those the account may
   not view; `show` gives a report's parts and the options it takes; `options` lists the
@@ -32,8 +35,7 @@ No version has been released yet.
   a date, a range, a list or one of Oracle's presets, and is repeated for a report that
   compares. Locations, revenue centres, order types, order channels and menu items can be chosen by ID,
   day parts by the customer's own names, and a report's own fields are set with `--set`. Tables, tiles, pie, bar, line, area and scatter
-  charts, receipts and journal tapes are drawn; a table too wide for a page is cut into several. A pay period cannot be chosen yet. The earlier raw commands (`filters`, and `run` with a section and a parameter
-  file) are removed.
+  charts, receipts and journal tapes are drawn; a table too wide for a page is cut into several. A pay period cannot be chosen yet.
 - `checks`: find guest checks for troubleshooting. `options` lists the locations that
   can be searched and a location's tender types, revenue centres, menu items, order
   types, order channels and discounts; `find` searches one location by business dates or
@@ -80,5 +82,7 @@ No version has been released yet.
   argument, and sets it with one request. The link, its token and the password are never
   printed or saved. A refused password names Oracle's rules with Oracle's sentences.
   Verified live with one reset link; a set link is not yet run.
-- New runtime dependencies for the PDF: `pdfmake` and `fontkit`, pinned, and the Roboto and Roboto Mono
-  font files (SIL Open Font License 1.1) in the package.
+- Report PDFs are made with `pdfmake` and `fontkit`, pinned to exact versions; the Roboto
+  and Roboto Mono font files (SIL Open Font License 1.1) ship in the package.
+- The package holds the commands, the eight guides that `ra docs` prints, the README,
+  this changelog and the licence.

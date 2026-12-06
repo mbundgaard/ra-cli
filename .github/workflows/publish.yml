@@ -1,0 +1,72 @@
+name: Publish to npm
+
+# Runs only when a stable GitHub release is published. Pushing commits or tags, saving a
+# draft release and publishing a prerelease do not publish anything.
+# It matches the npm trusted publisher of @muneris/ra-cli: GitHub Actions,
+# mbundgaard/ra-cli, workflow publish.yml, no environment. No npm token is used.
+# See "Releases" in docs/DEVELOPMENT.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: ${{ !github.event.release.prerelease }}
+    name: Validate Node ${{ matrix.node }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:package
+
+  publish:
+    name: Publish the release archive
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later. No dependency cache in a release build.
+      - run: npm install --global npm@11 --ignore-scripts
+      - name: Check the tag, the versions, the changelog, the repository and the registry
+        id: release
+        env:
+          RA_RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RA_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: node scripts/release-check.mjs
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:package
+      - run: npm pack
+      - name: Publish with short-lived GitHub OIDC authentication and provenance
+        env:
+          ARCHIVE: ${{ steps.release.outputs.archive }}
+        run: npm publish "./$ARCHIVE" --access public --provenance --ignore-scripts
