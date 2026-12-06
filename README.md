@@ -20,7 +20,7 @@ The CLI grows noun by noun. The noun is the first word after `ra`, the verb the 
 | `reports` | ready | RA portal reports as PDF, with dates, choices and comparisons | [docs/REPORTS.md](docs/REPORTS.md) |
 | `checks` | ready | Find guest checks by the portal's search criteria; read one check's details, journal and receipt | [docs/CHECKS.md](docs/CHECKS.md) |
 | `api-activity` | ready | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
-| `api-accounts` | in-progress | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create, change, disable, enable and delete them, send details, reset a password, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
+| `api-accounts` | ready | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create, change, disable, enable and delete them, send details, reset a password, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
 | `password` | ready | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
 
 Ready means verified against a live system, with offline tests and a guide that matches.
