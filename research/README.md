@@ -73,13 +73,13 @@ lives on it belongs to a tool for that API, not to RaCli.
 
 ## Where each file came from
 
-Two folders on the owner's machine. `RA-Test` is an earlier working folder whose
-investigation notes were never in version control. `SimphonyExport` is the export portal's
-repository.
+Two sources, named in the table by what they are: the *working folder*, an earlier
+working folder whose investigation notes were never in version control, and the *export
+portal*, the repository of the owner's export portal.
 
 | File here | Origin | Date |
 | --- | --- | --- |
-| `portal/architecture.md` | RA-Test `references/portal-investigation/docs/portal-architecture.md` | 2026-10-27 |
+| `portal/architecture.md` | working folder `references/portal-investigation/docs/portal-architecture.md` | 2026-10-27 |
 | `portal/authentication.md` | same folder, `authentication.md` | 2026-10-27 |
 | `portal/python-auth-testing.md` | same folder, `python-auth-testing.md` | 2026-10-27 |
 | `portal/old-cli-comparison.md` | same folder, `cli-iquery-comparison.md` | 2026-10-27 |
@@ -87,19 +87,19 @@ repository.
 | `reports/reporting-api.md` | same folder, `reporting-api.md` | 2026-10-27 |
 | `reports/report-50-tender-media.md` | same folder, `report-50-tender-media.md` | 2026-10-27 |
 | `reports/report-125-closed-checks.md` | same folder, `report-125-closed-checks.md` | 2026-10-27 |
-| `reports/selections-from-portal-code.md` | RA-Test `.local/oracle-public-source/locations/FINDINGS.md` | 2026-11-05 (file date) |
-| `guest-checks/guest-checks.md` | RA-Test portal investigation, `guest-checks.md` | 2026-10-27 |
+| `reports/selections-from-portal-code.md` | working folder `.local/oracle-public-source/locations/FINDINGS.md` | 2026-11-05 (file date) |
+| `guest-checks/guest-checks.md` | working folder portal investigation, `guest-checks.md` | 2026-10-27 |
 | `guest-checks/search-from-portal-code.md`, `guest-checks/plan.md` | Written in this repository | 2026-12-05 |
 | `employees/people-and-pos.md` | same folder, `people-and-pos.md` | 2026-10-27 |
 | `locations/locations-and-hierarchy.md` | same folder, `locations-and-hierarchy.md` | 2026-10-27 |
 | `api-accounts/observations.md` | same folder, `api-accounts.md` | 2026-10-27 |
 | `api-activity/observations.md` | same folder, `api-activity.md` | 2026-10-27 |
-| `api-accounts/handoff.md` | SimphonyExport `docs/API-ACCOUNTS-RA-CLI-HANDOFF.md` | 2026-11-17 |
+| `api-accounts/handoff.md` | export portal `docs/API-ACCOUNTS-RA-CLI-HANDOFF.md` | 2026-11-17 |
 | `api-accounts/browser-session.md` | The coordinator's record of a browser session with the owner, from the workspace's `briefs/` folder | 2026-12-05 |
-| `api-activity/handoff.md` | SimphonyExport `docs/API-ACTIVITY-RA-CLI-HANDOFF.md` | 2026-11-17 |
-| `enterprise-api/portal-code-followup.md` | SimphonyExport `docs/API-RA-CLI-FOLLOWUP.md` | 2026-11-17 |
-| `enterprise-api/live-reference/` | SimphonyExport `references/ra-enterprise-api/` (four files) | 2026-11-17 |
-| `subjects/iquery-plugin-protocol.md` | SimphonyExport `docs/IQUERY-PROTOCOL-RESEARCH.md` | 2026-11-06 or earlier |
+| `api-activity/handoff.md` | export portal `docs/API-ACTIVITY-RA-CLI-HANDOFF.md` | 2026-11-17 |
+| `enterprise-api/portal-code-followup.md` | export portal `docs/API-RA-CLI-FOLLOWUP.md` | 2026-11-17 |
+| `enterprise-api/live-reference/` | export portal `references/ra-enterprise-api/` (four files) | 2026-11-17 |
+| `subjects/iquery-plugin-protocol.md` | export portal `docs/IQUERY-PROTOCOL-RESEARCH.md` | 2026-11-06 or earlier |
 
 The text of each file is as it was written, apart from the stand-ins, the links between
 the files, and the lines added under each title. Those lines say where the file is from
@@ -117,7 +117,7 @@ and what has overtaken it. The originals were left where they are.
 - **Oracle's own code**: the portal's JavaScript, the excerpts cut from it, and the Excel
   plugin with its decompiled output.
 - **Raw browser captures** and the unsanitised observation files beside them.
-- **The export portal's own documents** in SimphonyExport: its report API, report runs
+- **The export portal's own documents** in its repository: its report API, report runs
   and PDF, datasets, scheduler, deliveries, Azure and the rest. `docs/REPORTS-NOTES.md`
   already carries over what RaCli needed from the report documents.
 - **The earlier C# RA CLI** and its documents. `portal/old-cli-comparison.md` describes

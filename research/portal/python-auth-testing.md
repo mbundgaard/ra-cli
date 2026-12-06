@@ -1,6 +1,6 @@
 # Python shared-auth implementation and test status
 
-> Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
+> Portal investigation of 27 October 2026 on one company in MTE5, brought in from an earlier working folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > The Python files named here were not copied; RaCli's TypeScript login replaced them.
 
@@ -15,7 +15,7 @@ Terminology: iQuery API means `/query-service/v1/...`; RA API means endpoints us
 
 ## Run locally
 
-From the investigation folder (`D:/Source/RA-Test/references/portal-investigation/python-proof`, not copied here) in an interactive terminal:
+From the earlier working folder's Python proof (not copied here) in an interactive terminal:
 
 ```powershell
 python scripts/test_login.py

@@ -12,7 +12,7 @@ Owner decisions, 2026-12-04:
 - The work is two separate tracks, in this order:
   1. **Parameters**: which parameters each report takes, and how the caller supplies them.
   2. **Rendering**: turning Oracle's answer into a PDF.
-- The knowledge comes from the owner's SimphonyExport project, which has a working
+- The knowledge comes from the owner's export portal project, which has a working
   solution in .NET. RaCli is TypeScript and takes no code or runtime dependency from it,
   so the rendering needs its own implementation here. This document carries the
   knowledge over, so that RaCli does not depend on that project's documents either.
@@ -32,7 +32,7 @@ Owner decisions, 2026-12-05:
   test company to get there (see "The survey of every report"). `ra reports options` was
   added so that the caller can see the choices.
 
-Everything below marked **(SE)** was established in SimphonyExport, partly from Oracle's
+Everything below marked **(SE)** was established in the export portal, partly from Oracle's
 public portal JavaScript and partly from live runs on its own service account. What RaCli
 itself has verified is listed under "Verified through RaCli".
 
@@ -87,7 +87,7 @@ output: the portal's Print is the browser's own print.
 
 The bearer is the **ID token**, the same one RaCli uses for subjects. Verified through
 RaCli on 2026-12-04: the catalogue, a definition and all 26 component runs of one report
-answered HTTP 200 with it. (SimphonyExport sends the access token; both work.)
+answered HTTP 200 with it. (The export portal sends the access token; both work.)
 
 ### Verified through RaCli, 2026-12-04
 
@@ -409,7 +409,7 @@ verified as listed under "What was verified, form by form":
 - `isCompareEnabled`: the report compares two selections.
 - `disableSysParam`: the page locks the parameter from session context.
 
-SimphonyExport refuses a report whose declarations it cannot honour with "one date, all
+The export portal refuses a report whose declarations it cannot honour with "one date, all
 the rest", rather than guess.
 
 ### How the page's rules are applied
@@ -505,7 +505,7 @@ own page with its title, the parameter block and the content; a footer with page
 of total and the print time; long tables continued with their header repeated; wide
 tables on a landscape page.
 
-SimphonyExport's converter does this in two halves: a reader that turns the definition
+The export portal's converter does this in two halves: a reader that turns the definition
 and the answers into a plain description of the document, and a renderer that draws that
 description. It places components on Oracle's 12-column grid, was checked against thirty
 standard reports, and uses the .NET library QuestPDF. Known limits there: number formats

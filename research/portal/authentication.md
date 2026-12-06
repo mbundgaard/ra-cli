@@ -1,6 +1,6 @@
 # Authentication and session lifecycle
 
-> Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
+> Portal investigation of 27 October 2026 on one company in MTE5, brought in from an earlier working folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > RaCli's own login is described in `docs/AUTHENTICATION.md`. RaCli has since verified that its ID token alone, without cookies, runs reports and subjects. The `enterprise/v1` and `config/sim/v2` families have not been tried with it.
 

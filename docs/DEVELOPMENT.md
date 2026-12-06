@@ -258,7 +258,10 @@ On npm, from npm's documentation as read on 2026-12-06
   rejected. This is how `@muneris/sts-cli` was created (its `0.0.0-stage`, then a first
   version published by hand, then trusted publishing from the next version).
 - The npm account needs two-factor authentication and publish rights in the `@muneris`
-  organisation. `npm stage` needs npm 11.15.0 or later; `npm trust` too.
+  organisation.
+- **The local npm must be 11.15.0 or later** for `npm stage` and `npm trust`; in npm 10
+  both are unknown commands. Check with `npm --version`; update with
+  `npm install -g npm@11`.
 
 The first publication, so that `0.1.0` itself is published by the workflow with
 provenance:

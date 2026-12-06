@@ -1,6 +1,6 @@
 # Report 50 — Tender Media
 
-> Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
+> Portal investigation of 27 October 2026 on one company in MTE5, brought in from an earlier working folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > Kept as the first record. `docs/REPORTS-NOTES.md` holds what RaCli itself verified; where the two differ, the notes are right.
 

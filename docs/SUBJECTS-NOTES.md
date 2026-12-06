@@ -234,7 +234,7 @@ Lookup lists are `GET /query-service/v1/<list>` and return
 ## The filter rules and where they come from
 
 Sources: static research of Oracle's Excel iQuery plugin and the owner's export backend
-(both in the owner's SimphonyExport project), then live tests through RaCli. The backend's
+(both in the owner's export portal project), then live tests through RaCli. The backend's
 own rule set was marked as not live-verified; several of its rules turned out wrong and
 are corrected here.
 

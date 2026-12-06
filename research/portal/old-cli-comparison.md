@@ -1,12 +1,12 @@
 # Existing RA CLI versus the observed portal APIs
 
-> Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
+> Portal investigation of 27 October 2026 on one company in MTE5, brought in from an earlier working folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > "The CLI" in this document is the earlier C# RA CLI, not RaCli. RaCli now covers both sides compared here: subjects (iQuery) and portal reports.
 
 ## Scope
 
-Static source review of `D:/Source/RA/src/RA/src/RA`, compared with the browser observations documented here. The CLI was not executed, saved sessions were not opened, credentials were not read, and cross-API token compatibility was not tested. No CLI source was modified.
+Static source review of the earlier C# RA CLI, compared with the browser observations documented here. The CLI was not executed, saved sessions were not opened, credentials were not read, and cross-API token compatibility was not tested. No CLI source was modified.
 
 ## Main conclusion
 
@@ -111,7 +111,7 @@ A practical next step is to compare a single location/date's tender or closed-ch
 
 ## Source references
 
-All relative to `D:/Source/RA/src/RA/src/RA/`:
+All relative to the root of the earlier C# RA CLI's source:
 
 - `Auth/AuthService.cs`: discovery, authorize URL, direct login, code exchange, refresh.
 - `Auth/BrowserAuthService.cs`: WebView2 flow and callback/state validation.

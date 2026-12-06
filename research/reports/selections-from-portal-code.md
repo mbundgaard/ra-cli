@@ -1,6 +1,6 @@
 # Public frontend location/RVC/order/daypart/menu mapping research
 
-> Research of 5 November 2026 into Oracle's public portal JavaScript on MTE2, brought in from the earlier RA-Test folder. The script and excerpt files it names are Oracle's code and were not copied. `docs/REPORTS-NOTES.md` holds what RaCli verified live; where the two differ, the notes are right. See the [research index](../README.md).
+> Research of 5 November 2026 into Oracle's public portal JavaScript on MTE2, brought in from an earlier working folder. The script and excerpt files it names are Oracle's code and were not copied. `docs/REPORTS-NOTES.md` holds what RaCli verified live; where the two differ, the notes are right. See the [research index](../README.md).
 
 Read-only findings. No report API requests, login, generation, backend edits, or builds performed. The helper was fetched once with credential-free requests.Session(trust_env=False), allow_redirects=False, from the approved origin:
 `https://simphony-home.mte2.oraclerestaurants.com/portal/js/jet-composites/ra-modules/1.0.0/min/report-group-utils/resource/reportUtils.js` (HTTP 200, 130731 bytes).

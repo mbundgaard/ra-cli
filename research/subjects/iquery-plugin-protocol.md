@@ -1,6 +1,6 @@
 # iQuery plugin: offline query-protocol research
 
-> Static research into Oracle's Excel iQuery plugin, brought in from the SimphonyExport repository, where it has been since that repository's first commit of 6 November 2026. "The current dataset API", "the backend" and the recommendations in section 9 are about SimphonyExport's export portal, not RaCli. The plugin files and the decompiled output were not copied. `docs/SUBJECTS-NOTES.md` records which of these request shapes RaCli has tested live; where the two differ, the notes are right. See the [research index](../README.md).
+> Static research into Oracle's Excel iQuery plugin, brought in from the export portal's repository, where it has been since that repository's first commit of 6 November 2026. "The current dataset API", "the backend" and the recommendations in section 9 are about the export portal, not RaCli. The plugin files and the decompiled output were not copied. `docs/SUBJECTS-NOTES.md` records which of these request shapes RaCli has tested live; where the two differ, the notes are right. See the [research index](../README.md).
 
 ## Scope, evidence and conclusion
 

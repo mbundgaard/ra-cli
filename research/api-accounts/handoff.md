@@ -1,6 +1,6 @@
 # API accounts: RA CLI research handoff
 
-> Research of 17 November 2026, brought in from the SimphonyExport repository, where it was written as a handoff to the RA CLI: that is this repository. "This repository" and "the export portal" in the text mean SimphonyExport, and `.local` paths are in its working folder on the research machine. See the [research index](../README.md).
+> Research of 17 November 2026, brought in from the export portal's repository, where it was written as a handoff to the RA CLI: that is this repository. "This repository" and "the export portal" in the text mean the export portal, and `.local` paths are in its working folder on the research machine. See the [research index](../README.md).
 >
 > Kept as the first record. Reading is now the noun `api-accounts` (`types`, `list`, `show`, `options`); `docs/API-ACCOUNTS-NOTES.md` holds what RaCli itself verified and answers what is left open here for reading: the bearer-only login, the response schemas of list, account, features, scopes and locations for three types, and how an account is named. Where the two differ, the notes are right. Nothing that creates or changes an account is built or has been sent; the section "What the writes will need" of the notes carries the create research forward.
 

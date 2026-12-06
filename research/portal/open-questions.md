@@ -1,6 +1,6 @@
 # Open questions and integration considerations
 
-> Portal investigation of 27 October 2026 on one company in MTE5, brought in from the earlier RA-Test folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
+> Portal investigation of 27 October 2026 on one company in MTE5, brought in from an earlier working folder. Company, location, person and check identifiers are replaced by stand-ins. It records what a browser session showed, not a contract; see the [research index](../README.md).
 >
 > The questions about reports have since been answered in `docs/REPORTS-NOTES.md`. Those about people, locations, API accounts and API activity are still open.
 

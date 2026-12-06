@@ -26,7 +26,7 @@ called merely to validate code; get explicit account, location/date and operatio
   must not know about each other's side. A form of request is built only after it has been sent
   to Oracle and judged by the answer; anything else is refused with the reason, never guessed.
   IDs are checked against Oracle's lists, because Oracle answers an unknown ID as "all". docs/REPORTS-NOTES.md holds the
-  design and evidence (SimphonyExport is a read-only reference; no code or runtime
+  design and evidence (the export portal is a read-only reference; no code or runtime
   dependency from it). Running a report is a live data call: get explicit scope. A pulled
   report and any PDF made from it are customer data and stay outside the repository; tests
   use small invented inputs.
