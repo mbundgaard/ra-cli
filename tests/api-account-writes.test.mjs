@@ -216,24 +216,40 @@ test('nothing is sent for what cannot be checked: unknown IDs, other types, uncl
   assert.deepEqual(s.posts(), []);
 });
 
-test('a write Oracle refuses is printed unchanged, and one that gets no answer is called unknown; neither is sent again', async t => {
+test('a write Oracle refuses, or does not answer, is never sent again, and the account is read to see what changed all the same', async t => {
   let answer = send => send('{"status":400,"code":"VALIDATION_ERRORS"}', 400);
   const s = await oracle(t, { [`POST biapiaccounts/${id(1)}`]: send => answer(send), 'POST biapiaccounts': send => answer(send), [`POST biapiaccounts/sendApiDetails/${id(1)}`]: send => answer(send), [`POST biapiaccounts/clearPassword/${id(1)}`]: send => answer(send) });
+  const error = result => JSON.parse(result.stderr.trim().split('\n').at(-1)).error;
   const refused = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm']);
   assert.equal(refused.code, 11); assert.equal(refused.stdout, '{"status":400,"code":"VALIDATION_ERRORS"}');
-  assert.match(refused.stderr, /Oracle answered HTTP 400 to the request to change the account; its answer is printed unchanged\. It was not sent again\. Read the account before sending anything again: ra api-accounts bi show/);
+  assert.match(error(refused).message, /^Oracle refused the request to change the account with HTTP 400; its answer is printed unchanged on stdout\. It was not sent again\. Read afterwards: the account reads as before: nothing changed\.$/);
+  assert.deepEqual(error(refused).details, { status: 400, changed: {} }); assert.match(error(refused).hint, /Read the account before sending anything again: ra api-accounts bi show/);
+  assert.equal(s.sent.at(-1).route, `biapiaccounts/${id(1)}?type=BI`); // read back after the refusal
   answer = () => {}; // Oracle takes the request and never answers
   const late = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--email', 'new@example.invalid', '--confirm', '--timeout', '1']);
   assert.equal(late.code, 10); assert.equal(late.stdout, '');
-  assert.match(late.stderr, /The request to change the account was sent and no answer came back: whether Oracle carried it out is not known\. It was not sent again.*Read the account before sending anything again/);
+  assert.match(error(late).message, /The request to change the account was sent and no answer came back: whether Oracle carried it out is not known\. It was not sent again\. Read afterwards: the account reads as before: nothing changed\./);
   const create = await s.run(['api-accounts', 'bi', 'create', '--name', 'Synthetic_New', '--email', 'a@example.invalid', '--level', '7001', '--permissions', '7002', '--confirm', '--timeout', '1']);
-  assert.equal(create.code, 10); assert.match(create.stderr, /create the account was sent and no answer came back.*Look for the name before anything else: ra api-accounts bi list\. Sending the request again could make a second account\./);
+  assert.equal(create.code, 10); assert.match(error(create).message, /no account named Synthetic_New is listed: Oracle did not make it\./); assert.match(error(create).hint, /Look for the name before anything else: ra api-accounts bi list\. Sending the request again could make a second account\./);
+  assert.deepEqual(error(create).details, { listed: false });
   const details = await s.run(['api-accounts', 'bi', 'send-details', 'Synthetic_Export', '--confirm', '--timeout', '1']);
-  assert.equal(details.code, 10); assert.match(details.stderr, /whether Oracle carried it out is not known/);
+  assert.equal(details.code, 10); assert.match(error(details).message, /whether Oracle carried it out is not known/);
   const reset = await s.run(['api-accounts', 'bi', 'reset-password', 'Synthetic_Export', '--confirm', '--timeout', '1']);
-  assert.equal(reset.code, 10); assert.match(reset.stderr, /reset the password was sent and no answer came back.*Ask the owner of the address whether a mail came before sending anything again/);
+  assert.equal(reset.code, 10); assert.match(error(reset).message, /reset the password was sent and no answer came back/); assert.match(error(reset).hint, /Ask the owner of the address whether a mail came before sending anything again/);
   assert.equal(s.posts().length, 5); // one each, never twice
   assert.deepEqual(s.posts().map(post => post.route), [`biapiaccounts/${id(1)}`, `biapiaccounts/${id(1)}`, 'biapiaccounts', `biapiaccounts/sendApiDetails/${id(1)}`, `biapiaccounts/clearPassword/${id(1)}`]);
+});
+
+test('a refused update that Oracle saved in part says which fields changed, as Oracle was seen to do', async t => {
+  // Seen on the owner's enterprise: HTTP 500 locConfiguration.not.found to an update of
+  // locations, scope and address, and the address was saved all the same.
+  const s = await oracle(t, { [`POST biapiaccounts/${id(1)}`]: (send, text) => { s.accounts.set(id(1), { ...s.accounts.get(id(1)), email: JSON.parse(text).email }); send('{"status":500,"message":"locConfiguration.not.found","code":"RESOURCE_CREATE_FAILED"}', 500); } });
+  const result = await s.run(['api-accounts', 'bi', 'update', 'Synthetic_Export', '--locations', '70001', '--email', 'new@example.invalid', '--confirm']);
+  assert.equal(result.code, 11); assert.equal(result.stdout, '{"status":500,"message":"locConfiguration.not.found","code":"RESOURCE_CREATE_FAILED"}');
+  const { error } = JSON.parse(result.stderr.trim().split('\n').at(-1));
+  assert.match(error.message, /Oracle refused the request to change the account with HTTP 500.*Read afterwards: Oracle refused or did not answer, but these fields of the account changed: email\. Read the account before anything else\./);
+  assert.deepEqual(error.details, { status: 500, changed: { email: { before: 'export@example.invalid', after: 'new@example.invalid' } } });
+  assert.equal(s.posts().length, 1);
 });
 
 test('a write Oracle accepted is reported even when the account cannot be read afterwards', async t => {

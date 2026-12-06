@@ -172,6 +172,8 @@ export function differences(asked: Wanted, held: Record<string, unknown>, places
 }
 
 const an = (type: AccountType): string => `${type.type === 'STS' ? 'an' : 'a'} ${type.type}`;
+type Afterwards = { said: string; details: Record<string, unknown> };
+type Check = () => Promise<Afterwards>;
 const NOT_SENT = 'Nothing was sent. This is what --confirm would send, once.';
 const MAIL_DETAILS = 'The account name, the enterprise short name, the authentication server, the application server and the client ID, with a link to Oracle\'s documentation. No password and no link to set one.';
 const MAIL_RESET = 'A link to set a new password for the account. ra does not see the link or the password.';
@@ -198,18 +200,46 @@ export function registerApiAccountWrites(root_: Command, store: StateStore, setE
 
   // Sends one write, once. Undefined when Oracle refused it: its answer is then printed
   // unchanged and the exit code is set. No answer at all means the outcome is unknown.
-  const send = async (request: HttpRequest, operation: string, what: string, opts: Options, after: string): Promise<{ status: number; body: Buffer } | undefined> => {
+  // Sends one write, once. A refusal is printed unchanged on stdout; an answer that never
+  // comes leaves the outcome unknown. In both cases Oracle may still have saved part of
+  // the request (seen: a refused update that saved the new address), so the account, or
+  // for a create or a delete the list, is read again and the command ends with what it
+  // found: nothing changed, or these fields changed.
+  const send = async (request: HttpRequest, operation: string, what: string, opts: Options, after: string, check: Check): Promise<{ status: number; body: Buffer }> => {
     let answer;
     try { answer = await readBody(request, operation, opts.quiet); }
     catch (error) {
-      if (error instanceof CliError && error.exitCode === Exit.network) throw new CliError(Exit.network, `The request to ${what} was sent and no answer came back: whether Oracle carried it out is not known. It was not sent again`, after);
-      throw error;
+      if (!(error instanceof CliError) || error.exitCode !== Exit.network) throw error;
+      const found = await afterwards(check);
+      throw new CliError(Exit.network, `The request to ${what} was sent and no answer came back: whether Oracle carried it out is not known. It was not sent again. Read afterwards: ${found.said}`, after, found.details);
     }
     if (answer.body === undefined) {
-      process.stderr.write(`[ra ${operation}] Oracle answered HTTP ${answer.status} to the request to ${what}; its answer is printed unchanged. It was not sent again. ${after}\n`);
-      setExit(answer.exit); return undefined;
+      const found = await afterwards(check);
+      throw new CliError(answer.exit, `Oracle refused the request to ${what} with HTTP ${answer.status}; its answer is printed unchanged on stdout. It was not sent again. Read afterwards: ${found.said}`, after, { status: answer.status, ...found.details });
     }
     return { status: answer.status!, body: answer.body };
+  };
+  const afterwards = async (check: Check): Promise<Afterwards> => {
+    try { return await check(); }
+    catch (error) { if (error instanceof CliError) return { said: `it could not be read (${error.message}), so whether part of the request was saved is not known.`, details: { readBack: error.message } }; throw error; }
+  };
+  // The account read again and compared with how it was read before the write. Fields that
+  // change by themselves (activeTokens) are left out.
+  const accountCheck = (session: Session, before: Record<string, unknown>, type: AccountType, operation: string, opts: Options): Check => async () => {
+    const back = await readBack(session, String(before.userId), operation, opts, type);
+    if (failed(back)) return { said: `the account could not be read (${back.failed}), so whether part of the request was saved is not known.`, details: { readBack: back.failed } };
+    const changed: Record<string, { before: unknown; after: unknown }> = {};
+    for (const field of new Set([...Object.keys(before), ...Object.keys(back)])) if (field !== 'activeTokens' && JSON.stringify(before[field]) !== JSON.stringify(back[field])) changed[field] = { before: before[field] ?? null, after: back[field] ?? null };
+    const names = Object.keys(changed);
+    return names.length ? { said: `Oracle refused or did not answer, but these fields of the account changed: ${names.join(', ')}. Read the account before anything else.`, details: { changed } }
+      : { said: 'the account reads as before: nothing changed.', details: { changed: {} } };
+  };
+  // For a create: is there now an account with the name? For a delete: is the account still listed?
+  const listCheck = (session: Session, type: AccountType, operation: string, opts: Options, find: (account: Account) => boolean, present: string, absent: string): Check => async () => {
+    const accounts = await reader.listOf(session, type, `${operation} read back`, opts);
+    if (!accounts) return { said: 'the list could not be read, so the outcome is not known.', details: { readBack: 'the list could not be read' } };
+    const match = accounts.find(find);
+    return match ? { said: present, details: { listed: true, userId: match.userId } } : { said: absent, details: { listed: false } };
   };
   // Reads an account after a write. A failure here is reported, not thrown: the write is done.
   const readBack = async (session: Session, userId: string, operation: string, opts: Options, type: AccountType = BI): Promise<Record<string, unknown> | { failed: string }> => {
@@ -307,8 +337,7 @@ by itself, and sending it again by hand could make a second account.
       const mail = { to: email, holds: MAIL_PASSWORD };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = `Look for the name before anything else: ra api-accounts bi list. Sending the request again could make a second account.`;
-      const answer = await send(session.authorize(write(session.state, BI.family, text, opts.timeout)), operation, 'create the account', opts, lookFor);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, BI.family, text, opts.timeout)), operation, 'create the account', opts, lookFor, listCheck(session, BI, operation, opts, account => account.username.toLowerCase() === username.toLowerCase(), `an account named ${username} is now listed: Oracle made it. Do not create it again.`, `no account named ${username} is listed: Oracle did not make it.`));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
       // The new account's ID comes from Oracle's answer. Nothing else of the answer is used or printed.
       let userId: string | undefined;
@@ -385,8 +414,7 @@ ra api-accounts bi show before sending anything again. Nothing is ever sent twic
       const relative = `${BI.family}/${detail.userId}`, body = updateBody(raw, wanted), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: NOT_SENT }); setExit(Exit.ok); return; }
-      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts bi show ${detail.userId}`);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts bi show ${detail.userId}`, accountCheck(session, raw, BI, operation, opts));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts);
       if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts bi show ${detail.userId}` }); setExit(Exit.api); return; }
@@ -469,8 +497,7 @@ itself, and sending it again by hand could make a second account.
       const mail = { to: email, holds: MAIL_PASSWORD };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = 'Look for the name before anything else: ra api-accounts sts list. Sending the request again could make a second account.';
-      const answer = await send(session.authorize(write(session.state, STS.family, text, opts.timeout)), operation, 'create the account', opts, lookFor);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, STS.family, text, opts.timeout)), operation, 'create the account', opts, lookFor, listCheck(session, STS, operation, opts, account => account.username.toLowerCase() === username.toLowerCase(), `an account named ${username} is now listed: Oracle made it. Do not create it again.`, `no account named ${username} is listed: Oracle did not make it.`));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
       let userId: string | undefined;
       try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); if (record(parsed) && typeof parsed.userId === 'string' && USER_ID.test(parsed.userId)) userId = parsed.userId; } catch { /* handled below */ }
@@ -546,8 +573,7 @@ ever sent twice.
       const relative = `${STS.family}/${detail.userId}`, body = stsUpdateBody(raw, wanted), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
-      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts sts show ${detail.userId}`);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts sts show ${detail.userId}`, accountCheck(session, raw, STS, operation, opts));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts, STS);
       if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts sts show ${detail.userId}` }); setExit(Exit.api); return; }
@@ -596,8 +622,7 @@ account does not tell. The request is never sent again by itself.
         const head = { company: key, type: type.type, ...(seen ? {} : { builtFrom: 'page code' }), account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email } };
         const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds };
         if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: seen ? NOT_SENT : `${NOT_SENT} ${FROM_CODE}` }); setExit(Exit.ok); return; }
-        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'send the account\'s details', opts, 'Whether the mail went out cannot be read from the account. Ask the owner of the address before sending again.');
-        if (!answer) return;
+        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'send the account\'s details', opts, 'Whether the mail went out cannot be read from the account. Ask the owner of the address before sending again.', accountCheck(session, opened.raw, type, operation, opts));
         const back = await readBack(session, detail.userId, operation, opts, type);
         if (failed(back)) { tableResult(operation, { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, readBack: back.failed, note: 'Oracle accepted the request. The account could not be read afterwards; the request was not sent again.' }); setExit(Exit.api); return; }
         const after = readAccount(back, type, detail.userId);
@@ -652,8 +677,7 @@ by itself.
         const head = { effect, company: key, type: type.type, account: { userId: detail.userId, username: detail.username, status: detail.status, email: detail.email }, ...(seen ? {} : { builtFrom: 'the request watched for BI and STS; not watched for CNC' }) };
         const request = { method: 'POST', url: write(session.state, relative, '', opts.timeout).url, body: null }, mail = { to: detail.email, holds: MAIL_RESET };
         if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, next: NEXT_RESET, note: NOT_SENT }); setExit(Exit.ok); return; }
-        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'reset the password', opts, 'Whether the password was reset cannot be read from the account. Ask the owner of the address whether a mail came before sending anything again.');
-        if (!answer) return;
+        const answer = await send(session.authorize(write(session.state, relative, '', opts.timeout)), operation, 'reset the password', opts, 'Whether the password was reset cannot be read from the account. Ask the owner of the address whether a mail came before sending anything again.', accountCheck(session, opened.raw, type, operation, opts));
         const sent = { ...head, sent: true, status: answer.status, answerBytes: answer.body.length, mail, next: NEXT_RESET };
         const said = `Oracle accepted the request. By Oracle's page, the account cannot sign in with a password from now until a new one is set from the link mailed to ${detail.email}. That the mail was delivered is not known.`;
         const back = await readBack(session, detail.userId, operation, opts, type);
@@ -735,8 +759,7 @@ sending anything again. Nothing is ever sent twice.
       const relative = `${CNC.family}/${detail.userId}`, body = cncUpdateBody(raw, role, wantedEmail), text = JSON.stringify(body);
       const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, changes, request, note: fromCode ? `${NOT_SENT} A new role or unit is built from Oracle's page code and has not yet been sent to Oracle by ra.` : NOT_SENT }); setExit(Exit.ok); return; }
-      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts cc show ${detail.userId}`);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, 'change the account', opts, `Read the account before sending anything again: ra api-accounts cc show ${detail.userId}`, accountCheck(session, raw, CNC, operation, opts));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), changes };
       const back = await readBack(session, detail.userId, operation, opts, CNC);
       if (failed(back)) { tableResult(operation, { ...sent, readBack: back.failed, note: `Oracle accepted the request. The account could not be read afterwards; nothing was sent again. Read it: ra api-accounts cc show ${detail.userId}` }); setExit(Exit.api); return; }
@@ -798,8 +821,7 @@ second account.
       const mail = { to: email, holds: MAIL_PASSWORD };
       if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, mail, note: `${NOT_SENT} ${FROM_CODE} Oracle would then mail the link to set the password to ${email}.` }); setExit(Exit.ok); return; }
       const lookFor = 'Look for the name before anything else: ra api-accounts cc list. Sending the request again could make a second account.';
-      const answer = await send(session.authorize(write(session.state, CNC.family, text, opts.timeout)), operation, 'create the account', opts, lookFor);
-      if (!answer) return;
+      const answer = await send(session.authorize(write(session.state, CNC.family, text, opts.timeout)), operation, 'create the account', opts, lookFor, listCheck(session, CNC, operation, opts, account => account.username.toLowerCase() === username.toLowerCase(), `an account named ${username} is now listed: Oracle made it. Do not create it again.`, `no account named ${username} is listed: Oracle did not make it.`));
       const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body), mail };
       let userId: string | undefined;
       try { const parsed: unknown = JSON.parse(answer.body.toString('utf8')); if (record(parsed) && typeof parsed.userId === 'string' && USER_ID.test(parsed.userId)) userId = parsed.userId; } catch { /* handled below */ }
@@ -894,8 +916,7 @@ Without --confirm nothing is sent: the command finds the account, reads it with 
         const relative = `${type.family}/${detail.userId}`, text = JSON.stringify(body);
         const request = { method: 'POST', url: write(session.state, relative, text, opts.timeout).url, bodyBytes: Buffer.byteLength(text), body };
         if (!opts.confirm) { tableResult(operation, { ...head, sent: false, request, confirmName: detail.username, note: `${NOT_SENT} ${STATUS_FROM_CODE} To send it: add --confirm --confirm-name ${detail.username}` }); setExit(Exit.ok); return; }
-        const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, `${verb} the account`, opts, `Read the account before sending anything again: ${command} show ${detail.userId}`);
-        if (!answer) return;
+        const answer = await send(session.authorize(write(session.state, relative, text, opts.timeout)), operation, `${verb} the account`, opts, `Read the account before sending anything again: ${command} show ${detail.userId}`, verb === 'delete' ? listCheck(session, type, operation, opts, account => account.userId === detail.userId, 'the account is still listed.', 'the account is no longer listed: Oracle deleted it.') : accountCheck(session, raw, type, operation, opts));
         const sent = { ...head, sent: true, status: answer.status, answerFields: fieldNames(answer.body) };
         if (verb === 'delete') {
           // The page takes an answer naming the account as a delete done, and one without a userId as failed.

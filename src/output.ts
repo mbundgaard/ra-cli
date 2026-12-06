@@ -4,7 +4,7 @@ export const Exit = {
 } as const;
 
 export class CliError extends Error {
-  constructor(public readonly exitCode: number, message: string, public readonly hint?: string) {
+  constructor(public readonly exitCode: number, message: string, public readonly hint?: string, public readonly details?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -42,6 +42,7 @@ export function reportError(error: unknown): number {
   process.stderr.write(JSON.stringify({ ok: false, error: {
     code: exitCode, message: error instanceof Error ? error.message : String(error),
     ...(known && error.hint ? { hint: error.hint } : {}),
+    ...(known && error.details ? { details: error.details } : {}),
   } }) + '\n');
   return exitCode;
 }
