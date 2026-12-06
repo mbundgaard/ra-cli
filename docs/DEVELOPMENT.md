@@ -69,8 +69,9 @@ package, and nothing in it counts as verified.
 0. Read the area's folder in `research/`, if there is one. Treat every request in it as
    unverified until RaCli has sent it.
 1. Add the commands in their own module, with offline tests on synthetic data.
-2. Add the noun to `GUIDES` in `src/docs.ts` with status `in-progress`, and write
-   `docs/<NOUN>.md`. A test fails while a noun has no guide.
+2. Add the noun to `GUIDES` in `src/docs.ts` with status `in-progress`, write
+   `docs/<NOUN>.md` and add it to `files` in `package.json`. A test fails while a noun has
+   no guide or its guide would not ship.
 3. Verify the commands against a live system, within the scope the owner has agreed,
    and record what was and was not verified in the noun's notes file.
 4. Set the status to `ready`, update the row in the README table, and add the noun to
