@@ -6,7 +6,7 @@ nouns are ready in the installed version.
 
 ## Unreleased
 
-## 0.1.0 - not released yet
+## 0.1.0 - 2026-12-07
 
 The first published version: nine nouns, each verified against a live system. Each
 noun's guide (`ra docs <noun>`) says what it does in full.
