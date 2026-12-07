@@ -1,6 +1,6 @@
 {
   "name": "@muneris/ra-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agent-first CLI for Oracle Simphony Reporting and Analytics: iQuery data, portal reports as PDF, guest checks, the API activity log, API accounts and password links",
   "type": "module",
   "license": "MIT",

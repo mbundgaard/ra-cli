@@ -6,6 +6,11 @@ nouns are ready in the installed version.
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-07
+
+The first version on npm. Its content is that of 0.1.0 below, which was tagged on
+GitHub but not published to npm.
+
 ## 0.1.0 - 2026-12-07
 
 The first published version: nine nouns, each verified against a live system. Each
