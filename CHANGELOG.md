@@ -6,8 +6,19 @@ nouns are ready in the installed version.
 
 ## Unreleased
 
-- `hierarchy`: new noun, read-only: the organisational hierarchy and a portal user's
-  location access. In progress.
+- `hierarchy`: new noun, read-only: the customer's organisational hierarchy (levels and
+  locations) and a portal user's location access. Ready.
+  - `access` answers "this user is at the enterprise level, so why can they not see
+    these locations?" in one command: the user's level, role and admin flags, and every
+    location outside the level with its reason (no parent, under another top level,
+    under another branch, inactive); for the logged-in user, compared with the locations
+    the login can read data for. `--user` takes another user's user name or opUserId.
+  - `tree` shows the levels with their counts and flags extra top levels and locations
+    without a parent; `list` gives every location with its hierarchy ID, reporting ID,
+    location reference, status, parent and path (`--outside`, `--name`, `--ref`);
+    `show` reads one location or level.
+- `api-activity`, `api-accounts`: the guides translate a location reference with
+  `ra hierarchy list --ref`.
 - `auth`: the login help and the guide say what the login password is for: used once to
   obtain tokens and never saved, so a temporary password is fine. Given by the user, it
   goes to `ra auth login --password`; `--interactive` remains for typing it at a hidden

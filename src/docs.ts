@@ -23,7 +23,7 @@ export const GUIDES: ReadonlyArray<{ noun: string; status: NounStatus; descripti
   { noun: 'checks', status: 'ready', description: 'Find guest checks by the portal\'s search criteria, for troubleshooting' },
   { noun: 'api-activity', status: 'ready', description: 'The log of calls to the Simphony APIs: list calls in a time window, read what one call sent and got back' },
   { noun: 'api-accounts', status: 'ready', description: 'The accounts integrations call the Simphony APIs with: read, create, change, disable and delete them' },
-  { noun: 'hierarchy', status: 'in-progress', description: 'Levels and locations, and why a portal user does not see a location: read-only' },
+  { noun: 'hierarchy', status: 'ready', description: 'Levels and locations, and why a portal user does not see a location: read-only' },
   { noun: 'password', status: 'ready', description: 'Set an account\'s password from the link Oracle mails, without a browser or a saved login' },
   { noun: 'feedback', status: 'ready', description: 'Send the author of ra a remark: a problem, a wish, a question or praise; only when asked' },
 ];

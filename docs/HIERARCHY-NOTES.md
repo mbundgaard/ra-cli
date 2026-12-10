@@ -82,7 +82,28 @@ levels are sorted by the number of locations under them, most first; ties by ID.
 
 ## What was verified live
 
-*(Filled in by the live verification, step 4.)*
+On 2026-12-10, on the company of the research (MTE5, a Hierarchy Administrator at the
+enterprise level), with the built commands (`node bin/ra.js hierarchy ...`): ten runs,
+27 read requests to Oracle and one renewal of the ID token, all answered 200. Each
+command sends its requests one after another; runs were 1.5 seconds apart. Every verb
+and every option form that reaches Oracle was run:
+
+| Run | Requests | Result |
+| --- | --- | --- |
+| `access` | 4 | 59 locations, 52 under the user's level, 7 outside: 2 "under another top level", 5 "no parent", 2 of them also "inactive". The reporting list held 52, all paired by name, none under the level missing, none outside seen, none unmatched. The same answer as the research found by hand. 1.7 s with the renewal. |
+| `tree` | 2 | 6 levels, 3 top levels (52, 2 and 0 locations; the two smaller flagged), 5 parentless locations (2 inactive), two warnings. |
+| `list` | 3 | 59 locations, 57 Active and 2 Inactive; 52 with a `reportingId`, 5 without a parent, paths up to 4 levels. For the two locations whose `locationId` was read in the research, `reportingId` was that `locationId`. |
+| `list --outside <the user's level>` | 3 | The same 7 as `access`, none with a `reportingId`. |
+| `list --ref <a reference>` | 3 | The one location with that reference. |
+| `show <a parentless location>` | 2 | 23 fields, `locationId` as in the research, the parentless warning. |
+| `show <a top level>` | 2 | A level: 17 fields, 2 locations, the top level warning. |
+| `show <a location reference>` | 1 | Refused (exit 6) after the hierarchy alone, naming the location the reference belongs to. |
+| `access --user <opUserId>` | 3 | The logged-in user read as another: the same counts and reasons, no reporting comparison. |
+| `access --user <user name>` | 4 | The People search found the user; then as above. 2.4 s. |
+
+The user part of every `access` output held the 14 fields listed above and no name or
+e-mail address. Not run live: a refusal (the tests cover it), `tree --locations` and
+`list --name`, which only filter what was read.
 
 ## The research behind it
 

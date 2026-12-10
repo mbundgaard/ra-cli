@@ -10,6 +10,10 @@ cannot see a location, when a location is missing from reports, or to find a loc
 IDs and reference. This guide is written for an agent using the `ra` command. How it
 works inside is in HIERARCHY-NOTES.md in the source repository.
 
+Every command was run against a live system on one company, by a Hierarchy
+Administrator at the enterprise level. What could not be checked is under "What is not
+known".
+
 Everything here only reads. Nothing in the hierarchy or in a user can be changed with
 `ra`: a fix is made in the portal (see "What to tell the user").
 
