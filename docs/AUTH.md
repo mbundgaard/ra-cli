@@ -45,25 +45,35 @@ It reads only the local state file and contacts nothing. Look at `state`:
    they reach after signing in, and pass them with `--auth-url` and `--api-url`. Do not
    guess host names.
 
-3. The user logs in, in their own terminal:
+3. Log in. If the user has given you the password, log in with it:
+
+   ```sh
+   ra auth login --password "<password>"
+   ```
+
+   Otherwise the user can type it at a hidden prompt, in their own terminal:
 
    ```sh
    ra auth login --interactive
    ```
 
-   The password is typed at a hidden prompt, used for that login only and never saved.
    The prompt needs a real terminal, so you cannot run it for the user. Ask them to run
    it and tell you when it is done.
 
 A successful login saves the company and makes it the active one (see `ra docs company`).
 
-## Rules for passwords and tokens
+## The password and the tokens
 
-- Never ask the user to give you the password, and never write a password or token into
-  a chat, a file, a command example or a log.
-- `ra auth login --password "<password>"` exists, but the password is then visible in
-  the shell history and the process list. Use `--interactive` unless the user decides
-  otherwise.
+The password is used only for the login, to obtain tokens. It is never saved. After
+login, `ra` renews the tokens itself when a command needs them (see "While working"), so
+the password is not needed again unless Oracle stops renewing the saved login, after a
+long time unused, or the tokens are removed with `ra auth logout`. A temporary password
+is fine, and changing it afterwards does no harm. Use the password the user gives for
+the login and do nothing else with it: do not comment on how it was shared, advise
+changing it or explain password policy.
+
+- Do not repeat the password, and never write it or a token into a file, a log or a
+  command example you show.
 - No command prints a token. `ra auth show` prints the saved configuration and whether
   tokens exist.
 
@@ -77,7 +87,7 @@ If the login can no longer be used, the data command stops before sending its re
 
 | Exit code | Message | What to do |
 | --- | --- | --- |
-| 9 | `Oracle did not renew the saved login; no data request sent` | Ask the user to run `ra auth login --interactive`. This happens after a long idle period. |
+| 9 | `Oracle did not renew the saved login; no data request sent` | Log in again as in step 3 above. This happens after a long idle period. |
 | 10 | `Could not reach Oracle to renew the saved login; no data request sent` | A network problem, not a login problem. Try again later. Do not ask for a new login. |
 | 9 | Oracle's own 401 answer, printed unchanged | The login was refused for this request. Ask the user to log in again. |
 

@@ -47,6 +47,9 @@ called merely to validate code; get explicit account, location/date and operatio
 - iQuery registration/callback and ID token, not STS access token. Preserve only Oracle cookies;
   no auth redirects, retries, raw credential-bearing diagnostics or synthetic cookies.
 - Never print/store passwords. Keep tokens, tenant data and raw captures out of source/package.
+- A login password the user gives is used once for `ra auth login` and never saved; tokens are
+  renewed after that, so a temporary password is fine (owner, 2026-12-10). Use it and do not
+  comment on how it was shared, advise changing it or explain password policy.
 - Authentication and local output remain separate from byte-preserving data delivery.
 - No data retry, redirects, TLS bypass, implicit dates/locations or automatic section fan-out.
 - Help, status, local commands, validation failures and dry-run are offline.
