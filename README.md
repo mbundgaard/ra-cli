@@ -105,6 +105,7 @@ A command reads `ra <noun> <verb>`: the noun says what it works on, the verb wha
 | `checks` | ready | Find guest checks by the portal's search criteria; read one check's details, journal and receipt | [docs/CHECKS.md](docs/CHECKS.md) |
 | `api-activity` | ready | The log of calls to the customer's Simphony APIs, and each call's stored request and response | [docs/API-ACTIVITY.md](docs/API-ACTIVITY.md) |
 | `api-accounts` | ready | The accounts integrations use to call the customer's Simphony APIs: list them, read one, see what Oracle offers; create, change, disable, enable and delete them, send details, reset a password, each only with `--confirm` | [docs/API-ACCOUNTS.md](docs/API-ACCOUNTS.md) |
+| `hierarchy` | in-progress | The organisational hierarchy (levels and locations) and a portal user's location access: which locations a user does not get, and why. Reads only | [docs/HIERARCHY.md](docs/HIERARCHY.md) |
 | `password` | ready | Set an account's password from the link Oracle mails, without a browser and without a saved login | [docs/PASSWORD.md](docs/PASSWORD.md) |
 | `feedback` | ready | Send the author of `ra` a remark: a problem, a wish, a question or praise, only when asked and only what the user wrote | [docs/FEEDBACK.md](docs/FEEDBACK.md) |
 

@@ -65,8 +65,8 @@ test('the help with no arguments, and each noun\'s help, names the guide', async
   const s = await setup(t);
   const root = await s.run([]);
   assert.equal(root.code, 0); assert.equal(root.stdout, (await s.run(['--help'])).stdout);
-  assert.match(root.stdout, /Guides: ra docs lists them, ra docs <noun> prints one \(auth, company, subjects, reports, checks, api-activity, api-accounts, password, feedback\)\./);
-  assert.equal(nounSummary(), 'Ready for use: auth, company, subjects, reports, checks, api-activity, api-accounts, password, feedback.');
+  assert.match(root.stdout, /Guides: ra docs lists them, ra docs <noun> prints one \(auth, company, subjects, reports, checks, api-activity, api-accounts, hierarchy, password, feedback\)\./);
+  assert.equal(nounSummary(), 'Ready for use: auth, company, subjects, reports, checks, api-activity, api-accounts, password, feedback. Not ready: hierarchy (in-progress).');
   assert.ok(root.stdout.includes(nounSummary()));
   for (const noun of nouns()) assert.match((await s.run([noun, '--help'])).stdout, new RegExp(`\\nGuide: ra docs ${noun}\\n`), noun);
   assert.match((await s.run(['subjects', 'query', '--help'])).stdout, /ra docs subjects/);

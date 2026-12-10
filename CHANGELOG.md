@@ -6,6 +6,8 @@ nouns are ready in the installed version.
 
 ## Unreleased
 
+- `hierarchy`: new noun, read-only: the organisational hierarchy and a portal user's
+  location access. In progress.
 - `auth`: the login help and the guide say what the login password is for: used once to
   obtain tokens and never saved, so a temporary password is fine. Given by the user, it
   goes to `ra auth login --password`; `--interactive` remains for typing it at a hidden

@@ -12,6 +12,7 @@ import { registerChecks } from './checks.js';
 import { registerApiActivity } from './api-activity.js';
 import { registerApiAccounts } from './api-accounts.js';
 import { registerApiAccountWrites } from './api-account-writes.js';
+import { registerHierarchy } from './hierarchy.js';
 import { registerPassword } from './password-link.js';
 import { registerFeedback } from './feedback.js';
 import { GUIDES, GUIDE_HINT, nounSummary, plannedSummary, registerDocs } from './docs.js';
@@ -58,6 +59,8 @@ api-accounts reads the accounts integrations use to call those APIs: it lists th
 shows one with its client ID and what it may reach. Its create, update, disable,
 enable, delete, send-details and reset-password change something or make Oracle send a
 mail: they send nothing without --confirm, and never send anything twice. It saves nothing.
+hierarchy reads the organisational hierarchy (levels and locations) and a portal user's
+location access: access says which locations a user does not get, and why.
 password set sets an account's password from the link Oracle mails; it needs no saved
 login and never takes the password as an argument.
 feedback send sends the user's remark to the author of ra, only when run; it is the only
@@ -156,6 +159,7 @@ thing that sends anything to the author, and only what the user wrote.
   registerApiActivity(root, store, setExit);
   registerApiAccounts(root, store, setExit);
   registerApiAccountWrites(root, store, setExit);
+  registerHierarchy(root, store, setExit);
   registerPassword(root, store, setExit);
   registerFeedback(root, setExit);
   registerDocs(root);
