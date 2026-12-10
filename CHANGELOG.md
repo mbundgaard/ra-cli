@@ -6,6 +6,11 @@ nouns are ready in the installed version.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-10
+
+A new noun, `hierarchy`, for the customer's locations and levels and a user's location
+access, and a clearer note for agents on the login password.
+
 - `hierarchy`: new noun, read-only: the customer's organisational hierarchy (levels and
   locations) and a portal user's location access. Ready.
   - `access` answers "this user is at the enterprise level, so why can they not see
