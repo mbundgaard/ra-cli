@@ -60,9 +60,11 @@ package, and nothing in it counts as verified.
   in the README (a test keeps them in step). It has no command and no guide until it is
   built; `ra docs people` says it is planned. The research is in `research/employees/`.
   When it is built, remove it from `PLANNED` and follow "Adding a noun".
-- **Ruled out for now** (owner, 2026-12-06): forecasting and budget; scheduled exports;
-  locations and hierarchies, which belong to the Configuration and Content API and its
-  own tool, not to RaCli (see `research/locations/`).
+- **Ruled out for now** (owner, 2026-12-06): forecasting and budget; scheduled exports.
+  Locations and hierarchies were ruled out with them as the Configuration and Content
+  API's; on 2026-12-10 the owner decided RaCli reads them through Reporting and
+  Analytics' own `enterprise/v1` requests: the noun `hierarchy`. Changing the hierarchy
+  stays out.
 
 ### Adding a noun
 
@@ -128,6 +130,11 @@ against Oracle and the guide matches what was seen.
   nothing is ever sent twice. api-account-sts.ts and api-account-cnc.ts hold the rules
   and bodies of those two types, built from Oracle's page code; the notes say what was
   watched and what was not.
+- hierarchy.ts: the noun `hierarchy` (list, tree, show, access), read-only. GET requests
+  under enterprise/v1 (the BI account family's hierarchy list, locations, one location,
+  profile, one user) and the iQuery list of locations; one POST that only reads, the
+  People search, for access --user by user name. `read()` builds every GET and refuses
+  anything else. See HIERARCHY.md for use and HIERARCHY-NOTES.md for the evidence.
 - password-link.ts: the noun `password`, one verb (set). Two POST requests on the login
   host of a mailed link, usertokenvalidator and resetPwd, with no saved login and no
   cookie; nothing else, deliberately not asking for a link (api-accounts reset-password does that). The link, its token and
@@ -164,7 +171,7 @@ Exit codes: 0 success, 1 unexpected local failure, 6 usage, 7 not configured, 8 
 Only synthetic loopback data belongs in tests. Tests must not use a real user's store,
 credentials, captured tenant data, or Oracle endpoints. The package check
 (`scripts/package-smoke.mjs`) packs the package, refuses any file that is not on its list
-(the commands, the fonts, the nine guides, README, changelog, licence, security,
+(the commands, the fonts, the ten guides, README, changelog, licence, security,
 contributing, code of conduct), installs the
 archive globally into a throwaway prefix and runs the installed `ra` from outside the
 repository with a throwaway home folder: help, version, every guide, `auth env`, `auth
@@ -178,7 +185,7 @@ Passing local tests is not live API verification or proof of other platforms.
 The package holds `bin/`, the compiled `dist/` (emptied before each build, so a module
 whose source is gone cannot ship), the fonts with their licences, `README.md`,
 `CHANGELOG.md`, `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and the
-nine guides in `docs/` that `ra docs` prints. The notes files, `AUTHENTICATION.md`, this
+ten guides in `docs/` that `ra docs` prints. The notes files, `AUTHENTICATION.md`, this
 file, `research/`, `catalog/`, the tests, the scripts and the workflows stay in the
 repository; the package check refuses them by name. A guide may name a notes file "in the
 source repository", but may not link to a file that does not ship; a test checks this,
@@ -250,7 +257,7 @@ Notes for the next version start again under `## Unreleased`.
 - The package page on npmjs.com shows the version and the provenance ("Built and signed
   on GitHub Actions", linking to the workflow run and the commit).
 - In a clean shell, not in the repository: `npm install -g @muneris/ra-cli`, then
-  `ra --version` prints the version and `ra docs` lists the nine guides.
+  `ra --version` prints the version and `ra docs` lists the ten guides.
 - MunerisTools has a commit `site: publish ra-cli v<x.y.z>`, its Pages deployment has run,
   and https://tools.muneris.cloud/ shows RA CLI with the version, the install command and
   the tabs Overview, Guides and Changelog; https://tools.muneris.cloud/llms.txt lists

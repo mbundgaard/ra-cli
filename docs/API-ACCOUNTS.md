@@ -388,18 +388,13 @@ ra api-accounts sts options --name harbour
 take.** They are different numbers for the same location, and neither is the
 reference. Use this `id` with API accounts and nowhere else.
 
-To get from a location reference to the ID the other nouns take, go by the name:
+To get from a location reference to the ID the other nouns take, use
+`ra hierarchy list --ref <locRef>`: it prints the name, the reference and that ID
+(`reportingId`) together, for every location of the company. See `ra docs hierarchy`.
+The `id` there is the same as the `id` in these lists.
 
-1. Find the reference under `locRef` in `ra api-accounts sts options` and read
-   its `locationName`.
-2. Find that name in `ra checks options` or `ra subjects lookup locations` and read
-   the ID there.
-
-On the one company where the two lists were compared, all 183 locations had the same
-name in both, and each name occurred once. Nothing makes names unique in general: if a
-name occurs twice, ask the user which location is meant.
-
-The `bi` list held a few locations more than the `sts` list. The references of levels
+The `bi` list held a few locations more than the `sts` list: on one company the `sts`
+list held only the locations under the login's own level, the `bi` list every location. The references of levels
 are texts of the customer's, not location references.
 
 ## Changing accounts

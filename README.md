@@ -84,6 +84,7 @@ ra --version
    ra checks options                # guest checks: the locations, then find and show
    ra api-activity apis             # the API log: its APIs, then list, request and response
    ra api-accounts types            # API accounts: the types, then list, show and the changes
+   ra hierarchy access              # the hierarchy: which locations a user does not get, and why
    ra password set --link "<link>" --check   # whose password link Oracle mailed; sets nothing
    ra company status                # which saved company the commands use
    ```
@@ -140,7 +141,7 @@ version, and `ra <noun> --help` gives each command's options.
 
 | Document | Contents |
 |---|---|
-| The nine guides (table above, or `ra docs <noun>`) | What to run for each noun, what to expect, what each refusal means |
+| The ten guides (table above, or `ra docs <noun>`) | What to run for each noun, what to expect, what each refusal means |
 | [Changelog](CHANGELOG.md) | Changes per version and per noun |
 | [Security](SECURITY.md) | Where the login is kept, where credentials go, reporting a vulnerability |
 | [Contributing](CONTRIBUTING.md) | Local setup, tests, the contracts to preserve |

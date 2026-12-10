@@ -167,26 +167,23 @@ filtered on.
 | `stsg2` | The location reference: a short code the customer sets for each property in Simphony's configuration. It is not the location's name, not the ID the other nouns take, and not the location number (`locNum` in subjects). |
 | `cncapi` | Nothing. Its calls carry no location. |
 
-**To translate a location reference, use `ra api-accounts sts options`.** The list of
-locations an API account can be limited to holds every location with its name and its
-location reference together, as `locationName` and `locRef`:
+**To translate a location reference, use `ra hierarchy list --ref`.** It prints the
+location with that reference, with its name and the ID the other nouns take
+(`reportingId`) together:
 
 ```sh
-ra api-accounts sts options                    # every location: id, locationName, locRef
-ra api-accounts sts options --name harbour     # only the locations with "harbour" in the name
+ra hierarchy list --ref 101                    # the location with reference 101: name, reportingId
+ra hierarchy list --name harbour               # the locations with "harbour" in the name, with locRef
 ```
 
-So a reference from the `stsg2` log is found there under `locRef`, with the location's
-name beside it; and a name the user gives leads to the reference to put in
-`--location`. On a company that has no Transaction Services accounts, use
-`ra api-accounts bi options`: its list holds the same locations. See
-`ra docs api-accounts`.
+So a reference from the `stsg2` log leads to the name and the reporting ID in one step,
+and a name the user gives leads to the reference to put in `--location`. `reportingId`
+is null for a location the login cannot read data for; `ra hierarchy show <id>` gives it
+for any location. See `ra docs hierarchy`.
 
-The `id` in that list belongs to API accounts only. It is not the location ID that
-`ra reports`, `ra subjects` and `ra checks` take. To get from a reference to that ID,
-take the name from the list above and find the name in `ra checks options` or
-`ra subjects lookup locations`. On the one company where the lists were compared, all
-183 locations had the same name in both, each name once.
+`ra api-accounts sts options` and `bi options` list name and reference together too,
+with the ID API accounts take. On one company the `sts` list held only the locations
+under the login's own level; `ra hierarchy list` holds every location.
 
 The reference itself is kept in Simphony's configuration. Oracle's Configuration and
 Content API has it too, as `locRef` in the location hierarchy, and the sibling tool for
